@@ -70,6 +70,7 @@ interface Props {
   onRemoveProject: (group: RepoGroup) => void;
   onSettings: () => void;
   onDeleteSession?: (sessionIds: string[]) => void;
+  onCloseSession?: (sessionIds: string[]) => void;
   /** Receives every session id of the trashed workspace. */
   onRestoreSession?: (sessionIds: string[]) => void;
   onEmptyTrash?: () => void;
@@ -248,6 +249,7 @@ export function WorkspaceSidebar(props: Props) {
       isSelected: selection.isSelected(v.workspace.id),
       onActivate: selection.handleRowActivate,
       onDelete: props.onDeleteSession,
+      onClose: props.onCloseSession,
       onStop: props.onStopSession,
       onStart: props.onStartSession,
       onSwitchView: props.onSwitchView,

@@ -71,6 +71,7 @@ impl SessionResponse {
             urgent: inst.is_urgent(),
             priority: inst.effective_priority(),
             priority_ask: inst.priority_ask().cloned(),
+            signal: inst.signal(),
             pinned_at: timestamp(row.pinned_at),
             archived_at: timestamp(row.archived_at),
             snoozed_until: timestamp(row.active_snoozed_until),

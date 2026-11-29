@@ -13,6 +13,8 @@ pub struct UpdatePriorityBody {
     /// 0 to 10 scores the session, `null` clears score and ask, like
     /// `aoe session priority`. Checked by hand so every bad value is a 400.
     pub value: serde_json::Value,
+    #[serde(default)]
+    pub state: Option<crate::session::priority::SessionState>,
 }
 
 #[derive(Deserialize)]
@@ -252,11 +254,14 @@ pub async fn update_session_priority(
     let bad = || {
         (
             StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({"error": "value must be an integer 0 to 10 or null"})),
+            Json(serde_json::json!({"error": "value must be an integer 0 to 10 or null, state answer, info or done"})),
         )
             .into_response()
     };
-    let Some(value) = body.ok().and_then(|Json(b)| priority_body_value(&b.value)) else {
+    let Some((value, set_state)) = body
+        .ok()
+        .and_then(|Json(b)| Some((priority_body_value(&b.value)?, b.state)))
+    else {
         return bad();
     };
 
@@ -280,6 +285,7 @@ pub async fn update_session_priority(
         move |instances| {
             if let Some(inst) = instances.iter_mut().find(|i| i.id == persist_id) {
                 inst.set_priority(value, None);
+                inst.set_state(set_state);
             }
         },
     )
@@ -304,6 +310,7 @@ pub async fn update_session_priority(
         return crate::server::api::session_gone_after_persist();
     };
     inst.set_priority(value, None);
+    inst.set_state(set_state);
 
     let response =
         SessionResponse::from_instance(&*inst, crate::claude_settings::read_tui_fullscreen());

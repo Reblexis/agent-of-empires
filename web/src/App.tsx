@@ -1330,8 +1330,10 @@ function AppContent({
   // deliberately KEEPS the per-session acp cache, draft, and stored comments
   // so a restore is faithful; only purge clears them. Trashes every session
   // in the row together.
-  const handleConfirmTrash = async () => {
-    const ids = deletingSessions.map((s) => s.id);
+  const handleConfirmTrash = () => trashNow(deletingSessions.map((s) => s.id));
+
+  /** Also the close icon of a done row, which needs no dialog. */
+  const trashNow = async (ids: string[]) => {
     if (ids.length === 0) return;
     const wasActive = activeSessionId != null && ids.includes(activeSessionId);
 
@@ -2557,6 +2559,7 @@ function AppContent({
               onRemoveProject={handleRemoveProject}
               onSettings={handleOpenSettings}
               onDeleteSession={handleDeleteSession}
+              onCloseSession={trashNow}
               onRestoreSession={handleRestoreSession}
               onEmptyTrash={handleEmptyTrash}
               onStopSession={handleStopSession}

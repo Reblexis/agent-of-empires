@@ -249,6 +249,7 @@ impl Instance {
     }
 
     /// Record the agent's score (`None` clears score and ask), stamped now.
+    /// The new score carries no state until [`Self::set_state`] names one.
     pub fn set_priority(&mut self, value: Option<u8>, ask: Option<crate::session::priority::Ask>) {
         self.priority = crate::session::priority::next_score(
             self.priority.as_ref(),
@@ -257,6 +258,26 @@ impl Instance {
             self.run_started_at,
             Utc::now(),
         );
+    }
+
+    /// Name what the session is to the user on the score just set.
+    pub fn set_state(&mut self, state: Option<crate::session::priority::SessionState>) {
+        if let Some(score) = self.priority.as_mut() {
+            score.state = state;
+        }
+    }
+
+    /// What the dashboard row shows for this session. See
+    /// docs/guides/session-priority.md, "The session state and its color".
+    pub fn signal(&self) -> Option<crate::session::priority::Signal> {
+        let sunk =
+            self.is_archived() || self.is_snoozed() || self.is_trashed() || self.pane_dead_observed;
+        crate::session::priority::effective_signal(
+            self.status,
+            sunk,
+            self.priority.as_ref(),
+            self.run_started_at,
+        )
     }
 
     /// Fold an observed `old -> self.status` change into `run_started_at`.

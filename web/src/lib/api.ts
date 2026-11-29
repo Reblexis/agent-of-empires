@@ -1982,8 +1982,12 @@ export function setSessionSnooze(id: string, minutes: number | null): Promise<Se
 }
 
 /** Score the session like `aoe session priority`: 0 to 10, `null` clears. */
-export function setSessionPriority(id: string, value: number | null): Promise<SessionResponse | null> {
-  return sessionUpdate(id, "priority", jsonInit("POST", { value }));
+export function setSessionPriority(
+  id: string,
+  value: number | null,
+  state?: "answer" | "info" | "done",
+): Promise<SessionResponse | null> {
+  return sessionUpdate(id, "priority", jsonInit("POST", { value, state }));
 }
 
 /** `false` clears both the auto and manual unread markers. */

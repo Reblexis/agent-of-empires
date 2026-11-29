@@ -1032,10 +1032,10 @@
       ]
     },
     {
-      "id": "sidebar.need-tag",
+      "id": "sidebar.session-signal",
       "kind": "vitest",
       "risk": "medium",
-      "specs": ["src/lib/sessionNeed.test.ts", "src/components/__tests__/SessionRowTriage.test.tsx"],
+      "specs": ["src/lib/sessionSignal.test.ts", "src/components/__tests__/SessionRowTriage.test.tsx"],
       "components": ["web/src/components/sidebar/SessionRow.tsx", "web/src/components/sidebar/SessionRowMenu.tsx"]
     },
     {

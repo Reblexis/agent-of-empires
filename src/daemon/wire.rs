@@ -191,6 +191,10 @@ pub struct SessionResponse {
     /// `null`; the web Inbox lists it. See docs/guides/session-inbox.md.
     #[serde(default)]
     pub priority_ask: Option<crate::session::priority::Ask>,
+    /// What the row shows (`Instance::signal`): the session's state, `unset`
+    /// when it stopped without one, `null` while it runs or is stopped.
+    #[serde(default)]
+    pub signal: Option<crate::session::priority::Signal>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pinned_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

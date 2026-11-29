@@ -882,6 +882,16 @@ Score how soon this session needs you, 0 to 10, or `clear`. An agent runs it at 
 
 ###### **Options:**
 
+* `--state <STATE>` — What the session is to the user now: `answer` (it needs one), `info` (nothing needed, worth reading) or `done` (task complete, closable). The dashboard colors the row by it; a stopped session without one shows yellow
+
+  Possible values:
+  - `answer`:
+    It needs the user's answer
+  - `info`:
+    Nothing is needed, but what it found is worth reading
+  - `done`:
+    The task is complete and the session can be closed
+
 * `--ask <KIND>` — What kind of ask it is
 
   Possible values: `check`, `do`, `evaluate`, `answer`, `decide`, `learn`

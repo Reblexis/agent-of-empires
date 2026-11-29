@@ -25,6 +25,70 @@ pub struct PriorityScore {
     /// `ANSWER_GRACE_SECS`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaced: Option<Replaced>,
+    /// What the session is to the user now, set with the score and sharing
+    /// its lifetime. See docs/guides/session-priority.md, "The session state
+    /// and its color".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<SessionState>,
+}
+
+/// What a session says it is to the user at the end of its turn.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema, clap::ValueEnum,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum SessionState {
+    /// It needs the user's answer.
+    Answer,
+    /// Nothing is needed, but what it found is worth reading.
+    Info,
+    /// The task is complete and the session can be closed.
+    Done,
+}
+
+/// What a dashboard row shows: the session's state, or `Unset` (yellow) when
+/// it stopped without a current one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Signal {
+    Answer,
+    Info,
+    Done,
+    Unset,
+}
+
+/// The row signal, derived on every read like the effective priority. `sunk`
+/// is as in [`effective_priority`]. Running and stopped rows carry none.
+pub fn effective_signal(
+    status: Status,
+    sunk: bool,
+    score: Option<&PriorityScore>,
+    run_started_at: Option<DateTime<Utc>>,
+) -> Option<Signal> {
+    if sunk {
+        return None;
+    }
+    match status {
+        Status::Running
+        | Status::Starting
+        | Status::Creating
+        | Status::Deleting
+        | Status::Stopped => None,
+        // A prompt in the pane is a question whatever the agent last said.
+        Status::Waiting => Some(Signal::Answer),
+        Status::Error => Some(Signal::Unset),
+        Status::Idle | Status::Unknown => Some(
+            match score
+                .filter(|s| is_current(s, run_started_at))
+                .and_then(|s| s.state)
+            {
+                Some(SessionState::Answer) => Signal::Answer,
+                Some(SessionState::Info) => Signal::Info,
+                Some(SessionState::Done) => Signal::Done,
+                None => Signal::Unset,
+            },
+        ),
+    }
 }
 
 /// An ask a new score replaced or dropped, and when.
@@ -357,6 +421,7 @@ pub fn next_score(
         set_at: now,
         ask: next,
         replaced,
+        state: None,
     })
 }
 
@@ -592,6 +657,7 @@ mod tests {
             set_at: t(at),
             ask: text.map(ask),
             replaced: None,
+            state: None,
         }
     }
 
@@ -1665,5 +1731,77 @@ mod tests {
             run_started_at_after(Status::Idle, Status::Running, t(100), later),
             later
         );
+    }
+
+    #[test]
+    fn a_stopped_session_shows_its_current_state_and_yellow_without_one() {
+        use SessionState::*;
+        let with = |state, at| {
+            Some(PriorityScore {
+                state,
+                ..owned(5, at, None)
+            })
+        };
+        let run = Some(t(10));
+        let cases = [
+            (
+                Status::Idle,
+                false,
+                with(Some(Answer), 20),
+                Some(Signal::Answer),
+            ),
+            (
+                Status::Idle,
+                false,
+                with(Some(Info), 20),
+                Some(Signal::Info),
+            ),
+            (
+                Status::Idle,
+                false,
+                with(Some(Done), 20),
+                Some(Signal::Done),
+            ),
+            // The agent scored but never said where it stands.
+            (Status::Idle, false, with(None, 20), Some(Signal::Unset)),
+            (Status::Idle, false, None, Some(Signal::Unset)),
+            // A state from before the last run no longer counts.
+            (
+                Status::Idle,
+                false,
+                with(Some(Done), 5),
+                Some(Signal::Unset),
+            ),
+            (
+                Status::Unknown,
+                false,
+                with(Some(Info), 20),
+                Some(Signal::Info),
+            ),
+            // A prompt in the pane needs an answer whatever was said before.
+            (
+                Status::Waiting,
+                false,
+                with(Some(Done), 20),
+                Some(Signal::Answer),
+            ),
+            (
+                Status::Error,
+                false,
+                with(Some(Done), 20),
+                Some(Signal::Unset),
+            ),
+            (Status::Running, false, with(Some(Answer), 20), None),
+            (Status::Stopped, false, with(Some(Answer), 20), None),
+            (Status::Idle, true, with(Some(Answer), 20), None),
+        ];
+        for (status, sunk, score, want) in cases {
+            assert_eq!(
+                effective_signal(status, sunk, score.as_ref(), run),
+                want,
+                "{status:?} sunk={sunk} {:?}",
+                score.as_ref().map(|s| (s.state, s.set_at))
+            );
+        }
     }
 }

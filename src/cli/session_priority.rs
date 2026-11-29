@@ -16,6 +16,12 @@ pub struct PriorityArgs {
     /// characters, listed in the web Inbox and carried by status pushes.
     /// Without one, a still-current ask is kept. See docs/guides/session-inbox.md.
     pub text: Vec<String>,
+    /// What the session is to the user now: `answer` (it needs one), `info`
+    /// (nothing needed, worth reading) or `done` (task complete, closable).
+    /// The dashboard colors the row by it; a stopped session without one
+    /// shows yellow.
+    #[arg(long, value_enum)]
+    pub state: Option<priority::SessionState>,
     /// What kind of ask it is.
     #[arg(long = "ask", value_enum)]
     pub kind: Option<priority::AskKind>,
@@ -128,9 +134,12 @@ fn resolve_home(
 /// then the ask page: written when the new ask has one, removed when a new ask
 /// or `clear` replaces the stored one. Returns the session's title and the
 /// stored value.
+// One parameter per CLI input; a struct would only restate `PriorityArgs`.
+#[allow(clippy::too_many_arguments)]
 fn set_priority(
     profile: &str,
     value: &str,
+    state: Option<priority::SessionState>,
     ask: priority::AskInput<'_>,
     page: Option<&[u8]>,
     context: Option<&str>,
@@ -158,6 +167,7 @@ fn set_priority(
             let before = stored_post(inst);
             let given = ask.is_some();
             inst.set_priority(value, ask);
+            inst.set_state(state);
             let posted_at = stored_post(inst).filter(|at| given && Some(*at) != before);
             Ok((inst.title.clone(), posted_at))
         })
@@ -297,6 +307,7 @@ pub async fn run(profile: &str, args: PriorityArgs) -> Result<()> {
     let (title, value) = set_priority(
         profile,
         &args.value,
+        args.state,
         ask,
         page.as_deref(),
         context.as_deref(),
@@ -421,6 +432,7 @@ mod tests {
         let (title, value) = set_priority(
             "default",
             "8",
+            None,
             priority::AskInput::default(),
             None,
             None,
@@ -443,6 +455,7 @@ mod tests {
         set_priority(
             "default",
             "9",
+            None,
             priority::AskInput::default(),
             None,
             None,
@@ -466,6 +479,7 @@ mod tests {
         set_priority(
             "default",
             "7",
+            None,
             priority::AskInput::default(),
             None,
             None,
@@ -481,6 +495,7 @@ mod tests {
         let (_, value) = set_priority(
             "default",
             "clear",
+            None,
             priority::AskInput::default(),
             None,
             None,
@@ -500,6 +515,7 @@ mod tests {
         set_priority(
             "default",
             "6",
+            None,
             priority::AskInput::default(),
             None,
             None,
@@ -513,6 +529,7 @@ mod tests {
                 set_priority(
                     "default",
                     bad,
+                    None,
                     priority::AskInput::default(),
                     None,
                     None,
@@ -541,7 +558,17 @@ mod tests {
             link: Some("https://example.com"),
             ..priority::AskInput::default()
         };
-        set_priority("default", "8", decide, None, None, None, Some("aaaa1111")).unwrap();
+        set_priority(
+            "default",
+            "8",
+            None,
+            decide,
+            None,
+            None,
+            None,
+            Some("aaaa1111"),
+        )
+        .unwrap();
         let text = |inst: Instance| inst.priority.and_then(|p| p.ask).map(|a| a.text);
         let inst = stored("default", "aaaa1111");
         let ask = inst.priority_ask().cloned().unwrap();
@@ -553,6 +580,7 @@ mod tests {
         set_priority(
             "default",
             "5",
+            None,
             priority::AskInput::default(),
             None,
             None,
@@ -575,7 +603,17 @@ mod tests {
                 ..priority::AskInput::default()
             },
         ] {
-            set_priority("default", "9", bad, None, None, None, Some("aaaa1111")).unwrap_err();
+            set_priority(
+                "default",
+                "9",
+                None,
+                bad,
+                None,
+                None,
+                None,
+                Some("aaaa1111"),
+            )
+            .unwrap_err();
         }
         let inst = stored("default", "aaaa1111");
         assert_eq!(inst.priority.as_ref().map(|p| p.value), Some(5));
@@ -596,6 +634,7 @@ mod tests {
         set_priority(
             "default",
             "8",
+            None,
             page("Pick"),
             Some(b"<p>40 EUR</p>"),
             None,
@@ -609,6 +648,7 @@ mod tests {
         set_priority(
             "default",
             "5",
+            None,
             priority::AskInput::default(),
             None,
             None,
@@ -621,6 +661,7 @@ mod tests {
         set_priority(
             "default",
             "6",
+            None,
             page("Other"),
             None,
             None,
@@ -633,6 +674,7 @@ mod tests {
         set_priority(
             "default",
             "8",
+            None,
             page("Pick"),
             Some(b"<p>x</p>"),
             None,
@@ -643,6 +685,7 @@ mod tests {
         set_priority(
             "default",
             "clear",
+            None,
             priority::AskInput::default(),
             None,
             None,
@@ -678,7 +721,17 @@ mod tests {
             minutes: Some(20),
             ..priority::AskInput::default()
         };
-        set_priority("default", "8", posted, None, None, None, Some("aaaa1111")).unwrap();
+        set_priority(
+            "default",
+            "8",
+            None,
+            posted,
+            None,
+            None,
+            None,
+            Some("aaaa1111"),
+        )
+        .unwrap();
         let before = stored("default", "aaaa1111").priority.unwrap();
         let title = rank(
             "default",
@@ -707,7 +760,17 @@ mod tests {
             text: Some(text),
             ..priority::AskInput::default()
         };
-        set_priority("default", "8", ask, None, Some("the notes"), None, Some(id)).unwrap();
+        set_priority(
+            "default",
+            "8",
+            None,
+            ask,
+            None,
+            Some("the notes"),
+            None,
+            Some(id),
+        )
+        .unwrap();
         stored("default", id)
             .priority_ask()
             .unwrap()
@@ -742,6 +805,7 @@ mod tests {
         set_priority(
             "default",
             "5",
+            None,
             priority::AskInput::default(),
             None,
             None,
@@ -763,7 +827,17 @@ mod tests {
             text: Some("other"),
             ..priority::AskInput::default()
         };
-        set_priority("default", "6", plain, None, None, None, Some("aaaa1111")).unwrap();
+        set_priority(
+            "default",
+            "6",
+            None,
+            plain,
+            None,
+            None,
+            None,
+            Some("aaaa1111"),
+        )
+        .unwrap();
         assert_eq!(
             crate::session::ask_page::read_context("aaaa1111").unwrap(),
             None
@@ -771,6 +845,7 @@ mod tests {
         let bare = set_priority(
             "default",
             "6",
+            None,
             priority::AskInput::default(),
             None,
             Some("x"),
@@ -795,7 +870,17 @@ mod tests {
             text: Some("need  a number "),
             ..priority::AskInput::default()
         };
-        set_priority("default", "6", same, None, None, None, Some("aaaa1111")).unwrap();
+        set_priority(
+            "default",
+            "6",
+            None,
+            same,
+            None,
+            None,
+            None,
+            Some("aaaa1111"),
+        )
+        .unwrap();
         let ask = stored("default", "aaaa1111")
             .priority_ask()
             .cloned()
@@ -828,6 +913,7 @@ mod tests {
         set_priority(
             "default",
             "6",
+            None,
             same,
             None,
             Some("newer notes"),
@@ -1040,6 +1126,7 @@ mod tests {
             set_priority(
                 "default",
                 "5",
+                None,
                 priority::AskInput::default(),
                 None,
                 None,

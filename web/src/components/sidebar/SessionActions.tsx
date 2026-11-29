@@ -11,7 +11,6 @@ import {
   updateSessionGroup,
 } from "../../lib/api";
 import { useUnreadIndicatorEnabled } from "../../lib/unreadIndicator";
-import { sessionNeed } from "../../lib/sessionNeed";
 import { useSessionColorsEnabled } from "../../lib/sessionColors";
 import { requestOpenSession } from "../../lib/sessionRoute";
 import { requestSwitchAgent } from "../../lib/switchAgentTrigger";
@@ -33,6 +32,8 @@ type Modal = "snooze" | "workdir" | "addProject" | "group" | null;
 export interface SessionActionHandlers {
   /** Receives the row's sessions, which a group slice narrows to a subset of the workspace. */
   onDelete?: (sessionIds: string[]) => void;
+  /** Closes (trashes) the row's sessions at once, without a dialog. */
+  onClose?: (sessionIds: string[]) => void;
   onStop?: (sessionId: string) => void;
   onStart?: (sessionId: string) => void;
   onSwitchView?: (sessionId: string, toStructured: boolean) => void;
@@ -151,6 +152,9 @@ export function SessionActionsMenu({
   );
 }
 
+/** Red, green and yellow rows can be told "you don't need me for this". */
+const needsSkip = (s: SessionResponse) => s.signal === "answer" || s.signal === "info" || s.signal === "unset";
+
 /** Menu actions; each closes the menu first so its dismiss listener cannot race a modal mount.
  *  Pin, unread, notify and color are in-place toggles that keep it open; the row supplies the last two. */
 function buildRowActions(
@@ -218,11 +222,12 @@ function buildRowActions(
       props.onSnooze(workspace, null);
     }),
     unread: () => props.onUnreadToggle(workspace, !model.effectiveUnread),
-    notNeeded: workspace.sessions.some((s) => sessionNeed(s) === "needs-you")
+    notNeeded: workspace.sessions.some(needsSkip)
       ? after(async () => {
-          const needing = workspace.sessions.filter((s) => sessionNeed(s) === "needs-you");
-          const results = await Promise.all(needing.map((s) => setSessionPriority(s.id, 0)));
-          if (results.some((r) => r === null)) reportError("Could not mark it not needed. Please try again.");
+          const results = await Promise.all(
+            workspace.sessions.filter(needsSkip).map((s) => setSessionPriority(s.id, 0, "done")),
+          );
+          if (results.some((r) => r === null)) reportError("Could not skip it. Please try again.");
         })
       : undefined,
     remove: after(() => props.onDelete?.(workspace.sessions.map((s) => s.id))),

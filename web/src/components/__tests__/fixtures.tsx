@@ -92,6 +92,7 @@ interface RowOptions {
   onStop?: (sessionId: string) => void;
   onStart?: (sessionId: string) => void;
   onSwitchView?: (sessionId: string, toStructured: boolean) => void;
+  onClose?: (sessionIds: string[]) => void;
 }
 
 /** A single unselected SessionRow wired to the real triage hook, as the sidebar wires it. */
@@ -103,6 +104,7 @@ function Row({
   onStop,
   onStart,
   onSwitchView,
+  onClose,
 }: RowOptions & { ws: Workspace }) {
   const triage = useSidebarTriage(useMemo(() => [ws], [ws]));
   return (
@@ -115,6 +117,7 @@ function Row({
       onStop={onStop}
       onStart={onStart}
       onSwitchView={onSwitchView}
+      onClose={onClose}
       readOnly={readOnly}
       optimistic={triage.optimisticFor(ws.id)}
       onPinToggle={triage.pinToggle}

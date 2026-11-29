@@ -723,6 +723,7 @@ mod workspace_ordering_tests {
             urgent: false,
             priority: 0,
             priority_ask: None,
+            signal: None,
             pinned_at: None,
             archived_at: None,
             snoozed_until: None,

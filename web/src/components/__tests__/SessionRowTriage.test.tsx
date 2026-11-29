@@ -115,46 +115,77 @@ describe("SessionRow row tags", () => {
   });
 });
 
-describe("SessionRow need tag", () => {
-  it("says in one word where the session stands", () => {
-    const cases: [Partial<SessionResponse>, string | null][] = [
-      [{ status: "Idle", priority: 8 }, "needs you 8"],
-      [{ status: "Waiting", priority: 5 }, "needs you 5"],
-      [{ status: "Error", priority: 4 }, "stuck"],
-      [{ status: "Running", priority: 0 }, "working"],
-      [{ status: "Idle", priority: 2 }, "done"],
-      [{ status: "Stopped", priority: 0 }, null],
-      [{ status: "Idle", priority: 6, snoozed_until: inMinutes(90) }, null],
+describe("SessionRow signal", () => {
+  const dot = () => testId("sidebar-session-signal");
+  const name = () => screen.getByTestId("sidebar-session-name");
+
+  it("colors the dot and the name by the state the agent set", () => {
+    const cases: [Partial<SessionResponse>, string | null, string | null, string | null][] = [
+      // signal fields, data-signal, name tone, number
+      [{ status: "Idle", signal: "answer", priority: 8 }, "answer", "info", "8"],
+      [{ status: "Idle", signal: "info", priority: 3 }, "info", "info", "3"],
+      [{ status: "Idle", signal: "done", priority: 0 }, "done", "done", null],
+      // A stale number never shows beside grey or yellow.
+      [{ status: "Idle", signal: "done", priority: 5 }, "done", "done", null],
+      [{ status: "Idle", signal: "unset", priority: 4 }, "unset", "unset", null],
+      [{ status: "Running", signal: null, priority: 0 }, null, null, null],
+      // Unread no longer decides the highlight.
+      [{ status: "Idle", signal: "done", priority: 0, unread: true }, "done", "done", null],
     ];
-    for (const [over, want] of cases) {
-      renderRow(ws(over));
-      expect(testId("sidebar-session-need")?.textContent ?? null, JSON.stringify(over)).toBe(want);
+    for (const [over, signal, tone, number] of cases) {
+      renderRow(ws(over), { unread: true });
+      const why = JSON.stringify(over);
+      expect(dot()?.getAttribute("data-signal") ?? null, why).toBe(signal);
+      expect(name().getAttribute("data-tone"), why).toBe(tone);
+      expect(testId("sidebar-session-priority")?.textContent ?? null, why).toBe(number);
+      expect(testId("sidebar-unread-dot"), why).toBeNull();
       cleanup();
     }
   });
 
-  it("Skip scores a session that needs you 0", () => {
-    openRowMenu(ws({ status: "Idle", priority: 7 }));
+  it("an answer's dot runs orange to red and information's dark to light green", () => {
+    const colorAt = (signal: "answer" | "info", priority: number) => {
+      renderRow(ws({ status: "Idle", signal, priority }));
+      const color = dot()!.style.color;
+      cleanup();
+      return color;
+    };
+    expect(colorAt("answer", 2)).not.toBe(colorAt("answer", 9));
+    expect(colorAt("info", 2)).not.toBe(colorAt("info", 9));
+    expect(colorAt("answer", 5)).not.toBe(colorAt("info", 5));
+  });
+
+  it("Skip marks a red, green or yellow row done and is absent on a grey one", () => {
+    openRowMenu(ws({ status: "Idle", signal: "answer", priority: 7 }));
     click("sidebar-context-menu-not-needed");
-    expect(firstRequest(fetchSpy)).toEqual({ url: "/api/sessions/s1/priority", method: "POST", body: { value: 0 } });
+    expect(firstRequest(fetchSpy)).toEqual({
+      url: "/api/sessions/s1/priority",
+      method: "POST",
+      body: { value: 0, state: "done" },
+    });
     cleanup();
-    openRowMenu(ws({ status: "Idle", priority: 2 }));
+    openRowMenu(ws({ status: "Idle", signal: "done", priority: 0 }));
     expect(testId("sidebar-context-menu-not-needed")).toBeNull();
+  });
+
+  it("a done row has a close icon that closes it at once", () => {
+    const onClose = vi.fn();
+    renderRow(ws({ id: "sess-done", status: "Idle", signal: "done" }), { onClose });
+    click("sidebar-session-close");
+    expect(onClose).toHaveBeenCalledWith(["sess-done"]);
+    cleanup();
+    for (const [over, options] of [
+      [{ signal: "answer", priority: 5 }, { onClose }],
+      [{ signal: "done" }, { onClose, readOnly: true }],
+    ] as const) {
+      renderRow(ws({ status: "Idle", ...over }), options);
+      expect(testId("sidebar-session-close")).toBeNull();
+      cleanup();
+    }
   });
 });
 
 describe("SessionRow unread", () => {
-  it.each([
-    ["live idle unread row", {}, {}, true],
-    ["archived row (#2571)", { archived_at: PAST }, {}, false],
-    ["snoozed row (#2571)", { snoozed_until: inMinutes(90) }, {}, false],
-    ["active row", {}, { isActive: true }, false],
-    ["disabled feature", {}, { unread: false }, false],
-  ])("dot on a %s: %s", (_name, over, options, shown) => {
-    renderRow(ws({ unread: true, ...over }), { unread: true, ...options });
-    expect(testId("sidebar-unread-dot") != null).toBe(shown);
-  });
-
   it("hides the menu item when the feature is disabled", () => {
     openRowMenu(ws({ unread: true }), { unread: false });
     expect(testId("sidebar-context-menu-unread")).toBeNull();
@@ -166,9 +197,8 @@ describe("SessionRow unread", () => {
     const toggle = () => testId("sidebar-context-menu-unread")!;
     expect(toggle().getAttribute("aria-pressed")).toBe(String(unread));
     click("sidebar-context-menu-unread");
-    // The dot and the toggle flip optimistically before the PATCH lands, with the menu still open.
-    await vi.waitFor(() => expect(testId("sidebar-unread-dot") != null).toBe(next));
-    expect(toggle().getAttribute("aria-pressed")).toBe(String(next));
+    // The toggle flips optimistically before the PATCH lands, with the menu still open.
+    await vi.waitFor(() => expect(toggle().getAttribute("aria-pressed")).toBe(String(next)));
     expect(testId("sidebar-context-menu")).not.toBeNull();
     await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled());
     expect(firstRequest(fetchSpy)).toEqual({

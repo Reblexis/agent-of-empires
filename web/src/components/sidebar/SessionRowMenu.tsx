@@ -103,7 +103,7 @@ export interface SingleRowActions {
   openSnooze: () => void;
   unsnooze: () => void;
   unread: () => void;
-  /** Present only while the row needs the user. */
+  /** Present only while the row is red, green or yellow. */
   notNeeded?: () => void;
   remove: () => void;
 }

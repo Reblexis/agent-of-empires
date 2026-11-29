@@ -46,6 +46,10 @@ export interface SessionResponse {
   /** The agent's current ask of the user, listed in the Inbox; null without
    *  one. See docs/guides/session-inbox.md. */
   priority_ask?: PriorityAsk | null;
+  /** What the row shows: the state the agent set with its score, `unset`
+   *  (yellow) when it stopped without one, null while running or stopped.
+   *  See docs/guides/session-priority.md, "The session state and its color". */
+  signal?: "answer" | "info" | "done" | "unset" | null;
   /** The session's forecast card in brief, for the sidebar chip and to tell
    *  the session band when to refetch the full card. Null when the session
    *  has no card. See docs/guides/session-forecast.md. */

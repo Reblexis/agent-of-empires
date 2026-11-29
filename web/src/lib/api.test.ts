@@ -389,7 +389,11 @@ const requestCases: RequestCase[] = [
   ],
   ["PATCH /api/sessions/s1/snooze", () => api.setSessionSnooze("s1", 60), { body: { minutes: 60 } }],
   ["PATCH /api/sessions/s1/unread", () => api.setSessionUnread("s1", true), { body: { unread: true } }],
-  ["POST /api/sessions/s1/priority", () => api.setSessionPriority("s1", 0), { body: { value: 0 } }],
+  [
+    "POST /api/sessions/s1/priority",
+    () => api.setSessionPriority("s1", 0, "done"),
+    { body: { value: 0, state: "done" } },
+  ],
   [
     "DELETE /api/workspaces",
     () => api.deleteWorkspace(["a", "b"], { delete_worktree: true }),

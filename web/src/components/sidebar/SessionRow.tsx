@@ -1,14 +1,11 @@
 import { memo, useRef, useState } from "react";
-import { Pin } from "lucide-react";
+import { Pin, X } from "lucide-react";
 import type { Workspace } from "../../lib/types";
 import { renameSession } from "../../lib/api";
-import { isSessionActive } from "../../lib/session";
-import { useIdleDecayWindowMs } from "../../lib/idleDecay";
 import { sessionRowChromeClass } from "../../lib/sessionRowChrome";
 import { useSessionColorsEnabled } from "../../lib/sessionColors";
 import { useSidebarCompact } from "../../lib/sidebarCompact";
-import { workspacePriority } from "../../lib/sidebarSort";
-import { NEED_LABEL, workspaceNeed, type SessionNeed } from "../../lib/sessionNeed";
+import { signalColor, signalShowsPriority, workspaceSignal } from "../../lib/sessionSignal";
 import type { OptimisticTriage } from "../../lib/sidebarOptimistic";
 import { reportError, reportInfo } from "../../lib/toastBus";
 import { StatusGlyph } from "../StatusGlyph";
@@ -20,12 +17,12 @@ import type { RowActivate, RowBulkApi } from "./types";
 import { useLongPress } from "./useLongPress";
 import { prefetchScreen } from "../../lib/screenCache";
 
-const NEED_TONE: Record<SessionNeed, string> = {
-  "needs-you": "bg-status-error/20 text-status-error-text",
-  stuck: "bg-status-warning/15 text-status-warning",
-  working: "bg-surface-800/60 text-text-dim font-medium",
-  done: "text-status-running",
-};
+const SIGNAL_TITLE = {
+  answer: "Needs your answer",
+  info: "Information for you",
+  done: "Task complete",
+  unset: "Stopped without saying where it stands",
+} as const;
 
 export interface SessionRowProps extends SessionActionHandlers {
   workspace: Workspace;
@@ -40,13 +37,11 @@ export interface SessionRowProps extends SessionActionHandlers {
 
 export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   const { workspace, isActive, isSelected, onActivate, readOnly, indented, bulkApi } = props;
-  const idleDecayWindowMs = useIdleDecayWindowMs();
   const sessionColorsEnabled = useSessionColorsEnabled();
   const compact = useSidebarCompact();
   const { model, setNotify, setColor } = useSessionRowModel(workspace, props.optimistic, isActive);
   const { label, sessionId, isDeleting, navigationSession } = model;
-  const rowPriority = workspacePriority(workspace);
-  const need = workspaceNeed(workspace);
+  const signal = workspaceSignal(workspace);
 
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState(label);
@@ -103,14 +98,19 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
     );
   }
 
-  const attention = model.needsAttention && !model.showUnreadGlyph;
-  const labelTone = model.showUnreadGlyph
-    ? "text-status-unread font-semibold"
-    : isSessionActive({ status: model.status, idle_entered_at: model.idleEnteredAt }, idleDecayWindowMs)
-      ? model.textClass
-      : isActive
-        ? "text-text-primary"
-        : "text-text-secondary";
+  // The state the agent set decides the highlight, nothing else (docs/guides/session-priority.md).
+  const tone = signal ? (signal.signal === "answer" ? "info" : signal.signal) : null;
+  const labelTone =
+    tone === "info"
+      ? "text-status-unread font-semibold"
+      : tone === "done"
+        ? "text-text-dim"
+        : tone === "unset"
+          ? "text-[#facc15]"
+          : isActive
+            ? "text-text-primary"
+            : "text-text-secondary";
+  const closable = signal?.signal === "done" && !readOnly && !!props.onClose && !isDeleting;
   const navigationSessionId = navigationSession?.id ?? null;
   const sessionPath = navigationSessionId ? `/session/${encodeURIComponent(navigationSessionId)}` : "/";
 
@@ -124,7 +124,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
         aria-current={isActive && sessionPath === window.location.pathname ? "page" : undefined}
         data-active-session-row={isActive || undefined}
         data-testid="sidebar-session-row"
-        title={model.needsAttention ? `${label} · ${model.attentionHint}` : label}
+        title={label}
         draggable={false}
         onKeyDown={(e) => {
           if (
@@ -178,28 +178,31 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
       >
         {isSelected && <span className="sr-only">Selected</span>}
         <div className="flex items-center gap-2">
-          <span
-            className={`text-sm shrink-0 leading-none font-mono ${model.showUnreadGlyph ? "text-status-unread font-semibold" : model.textClass} ${
-              attention ? "motion-safe:animate-pulse font-semibold" : ""
-            }`}
-            data-attention={attention ? "true" : undefined}
-            aria-label={attention ? `${model.status} · ${model.attentionHint}` : undefined}
-          >
-            {model.showUnreadGlyph ? (
-              <span title="Unread" aria-label="Unread" data-testid="sidebar-unread-dot">
-                ●
-              </span>
-            ) : (
+          {signal ? (
+            <span
+              data-testid="sidebar-session-signal"
+              data-signal={signal.signal}
+              title={SIGNAL_TITLE[signal.signal]}
+              aria-label={SIGNAL_TITLE[signal.signal]}
+              className="text-sm shrink-0 leading-none font-mono"
+              style={{ color: signalColor(signal) }}
+            >
+              ●
+            </span>
+          ) : (
+            <span className={`text-sm shrink-0 leading-none font-mono ${model.textClass}`}>
               <StatusGlyph
                 status={model.status}
                 createdAt={model.createdAt}
                 idleEnteredAt={model.idleEnteredAt}
                 dormant={model.dormant}
               />
-            )}
-          </span>
+            </span>
+          )}
           <div className="min-w-0 flex-1">
             <span
+              data-testid="sidebar-session-name"
+              data-tone={tone}
               className={`flex items-center gap-1.5 text-[13px] md:text-[14px] ${labelTone} ${model.effectivePinned ? "font-semibold" : ""} ${model.effectiveArchived || model.effectiveSnoozed ? "italic opacity-70" : ""}`}
             >
               {sessionColorsEnabled && model.sessionColorDot && (
@@ -221,14 +224,15 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                   ✦
                 </span>
               )}
-              {!compact && need && (
+              {!compact && signal && signalShowsPriority(signal) && (
                 <span
-                  data-testid="sidebar-session-need"
-                  data-need={need}
-                  title={need === "needs-you" ? `Needs you, priority ${rowPriority}` : NEED_LABEL[need]}
-                  className={`inline-flex shrink-0 items-center rounded px-1 text-[10px] font-mono font-semibold tabular-nums whitespace-nowrap ${NEED_TONE[need]}`}
+                  data-testid="sidebar-session-priority"
+                  title={`Priority ${signal.priority}`}
+                  aria-label={`Priority ${signal.priority}`}
+                  className="inline-flex shrink-0 items-center justify-center rounded bg-surface-800/60 px-1 min-w-[1.25rem] text-[10px] font-mono font-semibold tabular-nums"
+                  style={{ color: signalColor(signal) }}
                 >
-                  {need === "needs-you" ? `${NEED_LABEL[need]} ${rowPriority}` : NEED_LABEL[need]}
+                  {signal.priority}
                 </span>
               )}
               <span className="truncate" title={label}>
@@ -238,6 +242,22 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
             </span>
             {!compact && <RowSubRows first={model.firstSession} />}
           </div>
+          {closable && (
+            <button
+              type="button"
+              data-testid="sidebar-session-close"
+              title="Close session"
+              aria-label="Close session"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                props.onClose?.(workspace.sessions.map((s) => s.id));
+              }}
+              className="shrink-0 cursor-pointer rounded p-1 text-text-dim hover:bg-surface-800 hover:text-text-primary"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </a>
       <SessionActionsMenu

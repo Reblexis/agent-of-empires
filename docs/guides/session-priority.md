@@ -129,6 +129,9 @@ pressing of theirs: answer, then yellow, then info, then done.
 A session that runs again for any reason (a restart included) loses its state
 with its score and goes yellow when it stops without setting a new one.
 
+**Close.** A grey (done) row carries a close icon; pressing it moves the
+session to the trash at once, with no dialog. It is hidden in read-only mode.
+
 **Skip.** The menu of a row that is red, green or yellow has **Skip** ("you
 don't need me for this"), which scores the session 0 with state `done`: the
 ask drops, the row turns grey and the session leaves the Inbox. Through the
