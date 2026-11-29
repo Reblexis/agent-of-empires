@@ -89,37 +89,57 @@ running session's effective priority is still 0.
   session's own number.
 - **TUI row**: the effective priority shows as a number before the title when
   it is above 0.
-- **Web sidebar row**: the session's [need tag](#the-need-tag), a word
-  readable at a glance.
+- **Web sidebar row**: the [state's color](#the-session-state-and-its-color)
+  on the dot and the name, with the priority number beside a red or green dot.
 - **API**: `GET /api/sessions` carries `priority` (the effective value) and
   `priority_ask` (the current ask `{kind, text, objective, link, value, minutes, due, options, page, posted_at, request, refined_at, merged_into, answered_at}`, or `null`) on
   each session.
 - **Inbox** (web): the unread sessions above 0, highest first, as asks; see
   [session-inbox.md](session-inbox.md).
 
-## The need tag
+## The session state and its color
 
-Each live row on the web dashboard says in one word where the session stands,
-so the list answers "does this one need me" without opening it:
+With its score the agent says what the session is to you now:
 
-| Tag | When |
-|---|---|
-| **needs you** (red, with the number) | `Waiting`, or `Idle` with effective priority 4 or more. |
-| **stuck** (amber) | `Error`. |
-| **working** (dim) | `Running`, `Starting` or `Creating`. |
-| **done** (green) | `Idle` with effective priority 0 to 3. |
+```sh
+aoe session priority 7 --state answer "Approve the ad budget"   # it needs your answer
+aoe session priority 4 --state info "Backtest finished: 17.1 vs 22.7"   # nothing needed, worth reading
+aoe session priority 0 --state done   # task complete, the session can be closed
+```
 
-`Stopped`, `Deleting`, `Unknown`, archived, snoozed and trashed rows carry no
-tag. A row holding several sessions shows the most pressing of theirs, in the
-order of the table.
+The state shares the score's lifetime: it is current exactly while the score
+is, and a score set without `--state` carries none.
 
-**Skip.** When a row says needs you, its menu has **Skip** ("you don't need me for this"), which
-scores the session 0, exactly like `aoe session priority 0 --session <id>`: the
-ask drops, the tag turns to done and the session leaves the Inbox. Its next
-turn scores itself again. Through the API:
-`POST /api/sessions/{id}/priority` with `{"value": <0-10 or null>}`, `null`
-clearing like `clear`; `400` for anything else, refused in read-only mode and, as color is, on
-non-structured sessions in CityHall mode; `200` with the session.
+Each row on the web dashboard shows it as a colored dot and a colored name, and
+nothing else decides a row's highlight:
+
+| The session | Dot | Name | Number |
+|---|---|---|---|
+| `Running`, `Starting`, `Creating` | the spinner | plain | none |
+| `done` | grey | grey | none |
+| `answer`, or `Waiting` | orange (priority 1) to bright red (10) | blue | the priority |
+| `info` | dark green (priority 1) to light green (10) | blue | the priority |
+| stopped its turn without a current state, or `Error` | yellow | yellow | none |
+
+Yellow marks a problem: the agent forgot to say where it stands, or it failed.
+`Stopped`, `Deleting`, archived, snoozed and trashed rows keep their plain
+glyph and carry no color. A row holding several sessions shows the most
+pressing of theirs: answer, then yellow, then info, then done.
+
+A session that runs again for any reason (a restart included) loses its state
+with its score and goes yellow when it stops without setting a new one.
+
+**Skip.** The menu of a row that is red, green or yellow has **Skip** ("you
+don't need me for this"), which scores the session 0 with state `done`: the
+ask drops, the row turns grey and the session leaves the Inbox. Through the
+API: `POST /api/sessions/{id}/priority` with
+`{"value": <0-10 or null>, "state": <"answer" | "info" | "done", optional>}`,
+`null` clearing like `clear`; `400` for anything else, refused in read-only
+mode and, as color is, on non-structured sessions in CityHall mode; `200` with
+the session.
+
+`GET /api/sessions` carries the row's `signal` on each session: `answer`,
+`info`, `done`, `unset` (yellow) or `null`.
 
 ## Telling agents to score
 
@@ -127,6 +147,6 @@ aoe only stores and ranks. Agents score because their instructions tell them
 to; for Claude Code that is a line in the user's `CLAUDE.md`, for example:
 
 > At the end of every turn in an aoe session, run
-> `aoe session priority <0-10> --ask <kind> --objective "<focus objective>" "<one line>"`
+> `aoe session priority <0-10> --state <answer|info|done> --ask <kind> --objective "<focus objective>" "<one line>"`
 > scoring how much doing the ask now moves the focus and saying exactly what the
 > user should do (scale here, ask in docs/guides/session-inbox.md).

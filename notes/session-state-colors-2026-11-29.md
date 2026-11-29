@@ -1,0 +1,9 @@
+# Session state colors (task #1915), 29 Nov 2026
+
+Viktor, 29 Nov 2026 (speech), the first ask: "these kinds of like needs you tags. On the sessions, so it's like, okay, this session needs you, this session doesn't really need you, it's still in progress ... when I have like a lot of sessions running, I have to like go to the session to only to realize that it's still running".
+
+Word tags (needs you, working, done, stuck) went live 29 Nov 14:45 PST (binary 4cb48c00). Viktor, on seeing them, verbatim:
+
+"let's not use tags on that instead.. let's jsut make sure we properly communicate with colors.. the agent shoudl have it in its global prompt to set state of the session properly.. it already sets priority... another thing it shoudl set is like "task complete/ session closable" when it finishes and satisfies its criteria.. then thiis should be market just as like grey essentially irrielvant jsut grey dot with no prioirty .. then if there is answer needed from me .. then it should be orange to bright red based on priority.. then there are sessions that serve just infromation and they should also have priority based on how useful the informtaino is .. so if it doesnt need me but has useful infromtaion.. based on focus.. it should still have priority and then the color is dark green to light green.. and then also the session names should be highlighted correspondingly just grey if done and blue if it is either useful infromation or needing me.. the current highglighting reasoning should be gotten rid of if agent forgets to update after it completes the session it shoiuld go yellow though.. indicating a problem.. so if the session is not running (would be blue, but the color/state was not set set it to yellow).. make sure it works robustly and well"
+
+The rule is in docs/guides/session-priority.md, "The session state and its color".
