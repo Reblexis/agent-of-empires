@@ -236,7 +236,7 @@ fn priority_body_value(value: &serde_json::Value) -> Option<Option<u8>> {
         .map(|v| Some(v as u8))
 }
 
-/// The dashboard's Not needed: the same score `aoe session priority` stores.
+/// The dashboard's Skip: the same score `aoe session priority` stores.
 /// See docs/guides/session-priority.md, "The need tag".
 pub async fn update_session_priority(
     State(state): State<Arc<AppState>>,

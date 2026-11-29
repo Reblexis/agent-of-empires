@@ -133,7 +133,7 @@ describe("SessionRow need tag", () => {
     }
   });
 
-  it("Not needed scores a session that needs you 0", () => {
+  it("Skip scores a session that needs you 0", () => {
     openRowMenu(ws({ status: "Idle", priority: 7 }));
     click("sidebar-context-menu-not-needed");
     expect(firstRequest(fetchSpy)).toEqual({ url: "/api/sessions/s1/priority", method: "POST", body: { value: 0 } });

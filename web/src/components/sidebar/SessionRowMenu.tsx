@@ -428,7 +428,7 @@ function TriageRow({
       )}
       {a.notNeeded && (
         <QuickAction onClick={a.notNeeded} testId="sidebar-context-menu-not-needed" glyph={glyph(BellOff)}>
-          Not needed
+          Skip
         </QuickAction>
       )}
       {unreadEnabled && (

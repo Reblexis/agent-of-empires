@@ -113,7 +113,7 @@ so the list answers "does this one need me" without opening it:
 tag. A row holding several sessions shows the most pressing of theirs, in the
 order of the table.
 
-**Not needed.** When a row says needs you, its menu has **Not needed**, which
+**Skip.** When a row says needs you, its menu has **Skip** ("you don't need me for this"), which
 scores the session 0, exactly like `aoe session priority 0 --session <id>`: the
 ask drops, the tag turns to done and the session leaves the Inbox. Its next
 turn scores itself again. Through the API:
