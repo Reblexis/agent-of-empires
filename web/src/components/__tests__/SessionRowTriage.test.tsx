@@ -115,22 +115,31 @@ describe("SessionRow row tags", () => {
   });
 });
 
-describe("SessionRow priority badge", () => {
-  it("shows the session's priority when it is above zero", () => {
-    renderRow(ws({ priority: 8 }));
-    const badge = screen.getByTestId("sidebar-session-priority");
-    expect(badge.textContent).toBe("8");
-    expect(badge.getAttribute("aria-label")).toBe("Priority 8");
+describe("SessionRow need tag", () => {
+  it("says in one word where the session stands", () => {
+    const cases: [Partial<SessionResponse>, string | null][] = [
+      [{ status: "Idle", priority: 8 }, "needs you 8"],
+      [{ status: "Waiting", priority: 5 }, "needs you 5"],
+      [{ status: "Error", priority: 4 }, "stuck"],
+      [{ status: "Running", priority: 0 }, "working"],
+      [{ status: "Idle", priority: 2 }, "done"],
+      [{ status: "Stopped", priority: 0 }, null],
+      [{ status: "Idle", priority: 6, snoozed_until: inMinutes(90) }, null],
+    ];
+    for (const [over, want] of cases) {
+      renderRow(ws(over));
+      expect(testId("sidebar-session-need")?.textContent ?? null, JSON.stringify(over)).toBe(want);
+      cleanup();
+    }
   });
 
-  it("shows nothing for a session that does not need you", () => {
-    renderRow(ws({ status: "Running", priority: 0 }));
-    expect(testId("sidebar-session-priority")).toBeNull();
-  });
-
-  it("hides the badge on a snoozed row even if a stale priority came in", () => {
-    renderRow(ws({ priority: 6, snoozed_until: inMinutes(90) }));
-    expect(testId("sidebar-session-priority")).toBeNull();
+  it("Not needed scores a session that needs you 0", () => {
+    openRowMenu(ws({ status: "Idle", priority: 7 }));
+    click("sidebar-context-menu-not-needed");
+    expect(firstRequest(fetchSpy)).toEqual({ url: "/api/sessions/s1/priority", method: "POST", body: { value: 0 } });
+    cleanup();
+    openRowMenu(ws({ status: "Idle", priority: 2 }));
+    expect(testId("sidebar-context-menu-not-needed")).toBeNull();
   });
 });
 

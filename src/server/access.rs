@@ -257,6 +257,7 @@ pub(super) const CITYHALL_MUTATION_ALLOW: &[(&str, &str)] = &[
     ("PATCH", "/api/sessions/{id}/group"),
     ("PATCH", "/api/sessions/{id}/notifications"),
     ("PATCH", "/api/sessions/{id}/pin"),
+    ("POST", "/api/sessions/{id}/priority"),
     ("PATCH", "/api/sessions/{id}/snooze"),
     ("PATCH", "/api/sessions/{id}/unread"),
     ("PATCH", "/api/sessions/{id}/worktree-name"),

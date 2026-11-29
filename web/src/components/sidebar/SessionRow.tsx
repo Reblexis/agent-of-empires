@@ -8,6 +8,7 @@ import { sessionRowChromeClass } from "../../lib/sessionRowChrome";
 import { useSessionColorsEnabled } from "../../lib/sessionColors";
 import { useSidebarCompact } from "../../lib/sidebarCompact";
 import { workspacePriority } from "../../lib/sidebarSort";
+import { NEED_LABEL, workspaceNeed, type SessionNeed } from "../../lib/sessionNeed";
 import type { OptimisticTriage } from "../../lib/sidebarOptimistic";
 import { reportError, reportInfo } from "../../lib/toastBus";
 import { StatusGlyph } from "../StatusGlyph";
@@ -18,6 +19,13 @@ import { useSessionRowModel } from "./useSessionRowModel";
 import type { RowActivate, RowBulkApi } from "./types";
 import { useLongPress } from "./useLongPress";
 import { prefetchScreen } from "../../lib/screenCache";
+
+const NEED_TONE: Record<SessionNeed, string> = {
+  "needs-you": "bg-status-error/20 text-status-error-text",
+  stuck: "bg-status-warning/15 text-status-warning",
+  working: "bg-surface-800/60 text-text-dim font-medium",
+  done: "text-status-running",
+};
 
 export interface SessionRowProps extends SessionActionHandlers {
   workspace: Workspace;
@@ -38,6 +46,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   const { model, setNotify, setColor } = useSessionRowModel(workspace, props.optimistic, isActive);
   const { label, sessionId, isDeleting, navigationSession } = model;
   const rowPriority = workspacePriority(workspace);
+  const need = workspaceNeed(workspace);
 
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState(label);
@@ -212,16 +221,14 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                   ✦
                 </span>
               )}
-              {!compact && rowPriority > 0 && !model.effectiveArchived && !model.effectiveSnoozed && (
+              {!compact && need && (
                 <span
-                  data-testid="sidebar-session-priority"
-                  title={`Priority ${rowPriority}: how soon this session needs you`}
-                  aria-label={`Priority ${rowPriority}`}
-                  className={`inline-flex shrink-0 items-center justify-center rounded px-1 min-w-[1.25rem] text-[10px] font-mono font-semibold tabular-nums ${
-                    rowPriority >= 7 ? "bg-red-950/40 text-red-300" : "bg-surface-800/60 text-text-secondary"
-                  }`}
+                  data-testid="sidebar-session-need"
+                  data-need={need}
+                  title={need === "needs-you" ? `Needs you, priority ${rowPriority}` : NEED_LABEL[need]}
+                  className={`inline-flex shrink-0 items-center rounded px-1 text-[10px] font-mono font-semibold tabular-nums whitespace-nowrap ${NEED_TONE[need]}`}
                 >
-                  {rowPriority}
+                  {need === "needs-you" ? `${NEED_LABEL[need]} ${rowPriority}` : NEED_LABEL[need]}
                 </span>
               )}
               <span className="truncate" title={label}>

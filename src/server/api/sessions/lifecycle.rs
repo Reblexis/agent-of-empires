@@ -9,6 +9,13 @@ pub struct UpdatePinBody {
 }
 
 #[derive(Deserialize)]
+pub struct UpdatePriorityBody {
+    /// 0 to 10 scores the session, `null` clears score and ask, like
+    /// `aoe session priority`. Checked by hand so every bad value is a 400.
+    pub value: serde_json::Value,
+}
+
+#[derive(Deserialize)]
 pub struct UpdateColorBody {
     /// A palette member (`red` / `amber` / `green`) sets the label; `null`
     /// clears it. Validated against `crate::session::is_valid_session_color`.
@@ -211,6 +218,92 @@ pub async fn update_session_color(
         return crate::server::api::session_gone_after_persist();
     };
     let _ = inst.set_color(new_color);
+
+    let response =
+        SessionResponse::from_instance(&*inst, crate::claude_settings::read_tui_fullscreen());
+    (StatusCode::OK, Json(serde_json::json!(response))).into_response()
+}
+
+/// `Some(None)` for `null` (clear), `Some(Some(v))` for an integer 0 to 10,
+/// `None` for anything else.
+fn priority_body_value(value: &serde_json::Value) -> Option<Option<u8>> {
+    if value.is_null() {
+        return Some(None);
+    }
+    value
+        .as_u64()
+        .filter(|v| *v <= u64::from(crate::session::priority::MAX_PRIORITY))
+        .map(|v| Some(v as u8))
+}
+
+/// The dashboard's Not needed: the same score `aoe session priority` stores.
+/// See docs/guides/session-priority.md, "The need tag".
+pub async fn update_session_priority(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    body: Result<Json<UpdatePriorityBody>, axum::extract::rejection::JsonRejection>,
+) -> impl IntoResponse {
+    if let Some(resp) = cityhall_block_non_structured(&state, &id).await {
+        return resp;
+    }
+    if state.read_only {
+        return crate::server::api::read_only_response();
+    }
+    let bad = || {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "value must be an integer 0 to 10 or null"})),
+        )
+            .into_response()
+    };
+    let Some(value) = body.ok().and_then(|Json(b)| priority_body_value(&b.value)) else {
+        return bad();
+    };
+
+    let lock = state.instance_lock(&id).await;
+    let _guard = lock.lock().await;
+
+    let profile = {
+        let instances = state.instances.read().await;
+        let Some(inst) = instances.iter().find(|i| i.id == id) else {
+            return session_not_found();
+        };
+        inst.source_profile.clone()
+    };
+
+    // Persist first; only mutate memory once disk is durable. See #1589.
+    let persist_id = id.clone();
+    if persist_session_update(
+        profile,
+        "priority update",
+        state.file_watch.clone(),
+        move |instances| {
+            if let Some(inst) = instances.iter_mut().find(|i| i.id == persist_id) {
+                inst.set_priority(value, None);
+            }
+        },
+    )
+    .await
+    .is_err()
+    {
+        return persist_failed_response();
+    }
+    if value.is_none() {
+        // `clear` drops the ask, so its page and context go with it, as on the CLI.
+        let _ = crate::session::ask_page::clear_page(&id);
+        let _ = crate::session::ask_page::clear_context(&id);
+    }
+
+    let mut instances = state.instances.write().await;
+    let Some(inst) = instances.iter_mut().find(|i| i.id == id) else {
+        tracing::warn!(
+            target: "http.api.sessions",
+            session = %id,
+            "priority update: instance vanished after persist"
+        );
+        return crate::server::api::session_gone_after_persist();
+    };
+    inst.set_priority(value, None);
 
     let response =
         SessionResponse::from_instance(&*inst, crate::claude_settings::read_tui_fullscreen());
@@ -1637,4 +1730,26 @@ pub async fn update_session_unread(
         }
     };
     (StatusCode::OK, Json(serde_json::json!(response))).into_response()
+}
+
+#[cfg(test)]
+mod priority_body_tests {
+    use super::priority_body_value;
+    use serde_json::json;
+
+    #[test]
+    fn a_priority_is_an_integer_0_to_10_or_null() {
+        let cases = [
+            (json!(0), Some(Some(0))),
+            (json!(10), Some(Some(10))),
+            (json!(null), Some(None)),
+            (json!(11), None),
+            (json!(-1), None),
+            (json!(2.5), None),
+            (json!("7"), None),
+        ];
+        for (input, want) in cases {
+            assert_eq!(priority_body_value(&input), want, "{input}");
+        }
+    }
 }

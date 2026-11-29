@@ -89,12 +89,37 @@ running session's effective priority is still 0.
   session's own number.
 - **TUI row**: the effective priority shows as a number before the title when
   it is above 0.
-- **Web sidebar row**: a small numeric badge when above 0.
+- **Web sidebar row**: the session's [need tag](#the-need-tag), a word
+  readable at a glance.
 - **API**: `GET /api/sessions` carries `priority` (the effective value) and
   `priority_ask` (the current ask `{kind, text, objective, link, value, minutes, due, options, page, posted_at, request, refined_at, merged_into, answered_at}`, or `null`) on
   each session.
 - **Inbox** (web): the unread sessions above 0, highest first, as asks; see
   [session-inbox.md](session-inbox.md).
+
+## The need tag
+
+Each live row on the web dashboard says in one word where the session stands,
+so the list answers "does this one need me" without opening it:
+
+| Tag | When |
+|---|---|
+| **needs you** (red, with the number) | `Waiting`, or `Idle` with effective priority 4 or more. |
+| **stuck** (amber) | `Error`. |
+| **working** (dim) | `Running`, `Starting` or `Creating`. |
+| **done** (green) | `Idle` with effective priority 0 to 3. |
+
+`Stopped`, `Deleting`, `Unknown`, archived, snoozed and trashed rows carry no
+tag. A row holding several sessions shows the most pressing of theirs, in the
+order of the table.
+
+**Not needed.** When a row says needs you, its menu has **Not needed**, which
+scores the session 0, exactly like `aoe session priority 0 --session <id>`: the
+ask drops, the tag turns to done and the session leaves the Inbox. Its next
+turn scores itself again. Through the API:
+`POST /api/sessions/{id}/priority` with `{"value": <0-10 or null>}`, `null`
+clearing like `clear`; `400` for anything else, refused in read-only mode and, as color is, on
+non-structured sessions in CityHall mode; `200` with the session.
 
 ## Telling agents to score
 

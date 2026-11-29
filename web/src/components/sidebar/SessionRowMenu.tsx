@@ -3,6 +3,7 @@ import {
   Archive,
   ArrowLeftRight,
   ChevronRight,
+  BellOff,
   CircleDot,
   CircleStop,
   FolderPen,
@@ -102,6 +103,8 @@ export interface SingleRowActions {
   openSnooze: () => void;
   unsnooze: () => void;
   unread: () => void;
+  /** Present only while the row needs the user. */
+  notNeeded?: () => void;
   remove: () => void;
 }
 
@@ -421,6 +424,11 @@ function TriageRow({
       {shape.showUnsnooze && (
         <QuickAction onClick={a.unsnooze} testId="sidebar-context-menu-unsnooze" glyph={glyph(Moon)}>
           Unsnooze
+        </QuickAction>
+      )}
+      {a.notNeeded && (
+        <QuickAction onClick={a.notNeeded} testId="sidebar-context-menu-not-needed" glyph={glyph(BellOff)}>
+          Not needed
         </QuickAction>
       )}
       {unreadEnabled && (

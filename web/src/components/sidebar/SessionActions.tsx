@@ -4,12 +4,14 @@ import type { SessionResponse, Workspace } from "../../lib/types";
 import {
   attachSessionProject,
   createSession,
+  setSessionPriority,
   setWorktreeName,
   smartRenameSession,
   summarizeSession,
   updateSessionGroup,
 } from "../../lib/api";
 import { useUnreadIndicatorEnabled } from "../../lib/unreadIndicator";
+import { sessionNeed } from "../../lib/sessionNeed";
 import { useSessionColorsEnabled } from "../../lib/sessionColors";
 import { requestOpenSession } from "../../lib/sessionRoute";
 import { requestSwitchAgent } from "../../lib/switchAgentTrigger";
@@ -216,6 +218,13 @@ function buildRowActions(
       props.onSnooze(workspace, null);
     }),
     unread: () => props.onUnreadToggle(workspace, !model.effectiveUnread),
+    notNeeded: workspace.sessions.some((s) => sessionNeed(s) === "needs-you")
+      ? after(async () => {
+          const needing = workspace.sessions.filter((s) => sessionNeed(s) === "needs-you");
+          const results = await Promise.all(needing.map((s) => setSessionPriority(s.id, 0)));
+          if (results.some((r) => r === null)) reportError("Could not mark it not needed. Please try again.");
+        })
+      : undefined,
     remove: after(() => props.onDelete?.(workspace.sessions.map((s) => s.id))),
   };
 }
