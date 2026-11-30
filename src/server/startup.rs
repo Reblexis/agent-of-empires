@@ -924,6 +924,7 @@ pub async fn start_server(config: ServerConfig<'_>) -> anyhow::Result<()> {
     );
 
     super::systemd_reconcile::spawn(state.clone());
+    super::activity_log::spawn(state.clone());
 
     // File-watch wire-up.
     init_disk_watch_subscriptions(state.clone()).await;
