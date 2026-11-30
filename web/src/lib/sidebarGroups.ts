@@ -9,7 +9,7 @@ import {
   workspaceIsSunk,
 } from "./sidebarSort";
 import { MULTI_REPO_GROUP_ID, SCRATCH_GROUP_ID } from "../hooks/useRepoGroups";
-import { sessionTask, taskLabel } from "./sessionTask";
+import { sessionTask, taskLabel, type TaskInfo } from "./sessionTask";
 
 // Bucket for sessions with no `group_path`; also a localStorage collapse key.
 export const UNGROUPED_GROUP_ID = "__ungrouped__";
@@ -59,6 +59,8 @@ export interface SidebarGroup {
   pinned: boolean;
   /** Pinned with no live workspace. */
   pinnedEmpty: boolean;
+  /** By-task axis: the task this card is for; `number` null is the No task card. */
+  task?: { number: number | null; title: string | null; progress: number | null };
 }
 
 function isSyntheticRepoGroup(id: string): boolean {
@@ -220,7 +222,7 @@ export function buildTaskGroups(
     sortMode: SidebarSortMode;
     pluginSort?: PluginSortContext;
     pluginAttention?: ReadonlySet<string>;
-    taskTitles: ReadonlyMap<number, string>;
+    tasks: ReadonlyMap<number, TaskInfo>;
     isCollapsed: (groupId: string) => boolean;
     areSubsessionsHidden: (parentWorkspaceId: string) => boolean;
   },
@@ -255,7 +257,12 @@ export function buildTaskGroups(
 
   const groups: SidebarGroup[] = [];
   for (const [task, views] of byTask) {
-    views.sort((a, b) => compareWorkspace(a.workspace, b.workspace));
+    // Inside a card the most pressing session comes first; the chosen sort mode orders equals.
+    views.sort((a, b) => {
+      const [ra, pa] = pressing(a.workspace.sessions);
+      const [rb, pb] = pressing(b.workspace.sessions);
+      return ra - rb || pa - pb || compareWorkspace(a.workspace, b.workspace);
+    });
     // A view is a subsession when its first session's parent sits in another view of this group.
     const viewOf = new Map<string, SidebarWorkspaceView>();
     for (const v of views) for (const s of v.workspace.sessions) viewOf.set(s.id, v);
@@ -284,7 +291,8 @@ export function buildTaskGroups(
       if (!hidden) for (const sub of subs) ordered.push({ ...sub, isSubsession: true });
     }
     const id = task == null ? NO_TASK_GROUP_ID : `task:${task}`;
-    const name = task == null ? "No task" : taskLabel(task, opts.taskTitles);
+    const name = task == null ? "No task" : taskLabel(task, opts.tasks);
+    const info = task == null ? undefined : opts.tasks.get(task);
     groups.push({
       id,
       kind: "sessionGroup",
@@ -300,6 +308,7 @@ export function buildTaskGroups(
       registeredProjects: [],
       pinned: false,
       pinnedEmpty: false,
+      task: { number: task, title: info?.title ?? null, progress: info?.progress ?? null },
     });
   }
 

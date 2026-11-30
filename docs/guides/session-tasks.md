@@ -43,18 +43,33 @@ and that session as its parent, and opens it.
 ## The list by task
 
 The sidebar's grouping axis **By task** is the default. Each task that has a
-live session is a heading: the task's number and, when the planner timeline
-knows it, its title. Sessions without a task sit under **No task**, last.
+live session is a **card**, never a folder row:
 
-Headings are ordered by their most pressing session, by the
-[state colors](session-priority.md#the-session-state-and-its-color): answer
-first, then yellow, information, running and done; a higher priority first
-within one color. A collapsed heading still shows its most pressing dot.
+- on top its number, one word on where it stands (`1 needs you`, `2 working`,
+  `1 to read`, `1 unreported`, `done`: the most pressing of its sessions, by
+  the [state colors](session-priority.md#the-session-state-and-its-color)),
+  and its progress when the planner timeline knows one, otherwise how many
+  sessions it has;
+- under that the task's title in full, wrapped, when the planner timeline
+  knows it;
+- a bar of its progress when known;
+- then its sessions, the most pressing first, each with its dot, priority and
+  close icon. A session
+  title wraps to two lines, and drops the task number it starts with, which the
+  card already shows.
 
-Under a heading, a subsession follows its parent, indented. A parent with
-subsessions has a toggle that hides them; hidden, its dot is the most pressing
-of its own and theirs. A subsession whose parent is not in the list (trashed,
-archived) is listed like a top session.
+The card's left edge takes the color of its most pressing session. Pressing
+the card's top hides or shows its sessions.
+
+Sessions without a task sit in a **No task** card with a dashed outline, last.
+Cards are ordered by their most pressing session: answer first, then yellow,
+information, running and done; a higher priority first within one color.
+
+Anything with children has the card look: a session with subsessions is a card
+inside its task's card, the parent on top with the same one-word summary of
+its subsessions, and the subsessions inside. Its toggle hides them; hidden,
+the parent's dot is the most pressing of its own and theirs. A subsession whose
+parent is not in the list (trashed, archived) is listed like a top session.
 
 ## A session shows its task
 

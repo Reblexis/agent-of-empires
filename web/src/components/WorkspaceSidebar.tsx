@@ -30,6 +30,7 @@ import { useSuppressClickAfterDrag } from "./sidebar/dnd";
 import { filterFlat, filterNested, filterOrg, makeRowFilter, renderedOrder, sunkViews } from "./sidebar/filterGroups";
 import { FlatGroupList, NestedGroupList, OrgGroupList, type ListContext } from "./sidebar/GroupLists";
 import { OwnerCoreTree } from "./sidebar/OwnerCore";
+import { TaskCardList } from "./sidebar/TaskCardList";
 import { SessionRow } from "./sidebar/SessionRow";
 import { FacetPanel, SidebarToolbar } from "./sidebar/SidebarToolbar";
 import { TrashMenu } from "./sidebar/TrashMenu";
@@ -424,6 +425,8 @@ export function WorkspaceSidebar(props: Props) {
                 onToggleOrg={props.onToggleOrg}
                 onToggleOrgRepo={props.onToggleOrgRepo}
               />
+            ) : axis === "task" ? (
+              <TaskCardList ctx={ctx} groups={filteredGroups} onToggleGroup={props.onToggleGroup} />
             ) : (
               <FlatGroupList
                 ctx={ctx}

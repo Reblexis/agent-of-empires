@@ -1,19 +1,8 @@
 import { describe, expect, it } from "vitest";
-import {
-  plannerGroups,
-  plannerState,
-  taskSessions,
-  wallNow,
-  type PlannerTask,
-} from "../plannerTimeline";
+import { plannerGroups, plannerState, taskSessions, wallNow, type PlannerTask } from "../plannerTimeline";
 import type { SessionResponse } from "../types";
 
-const task = (
-  id: string,
-  startDate: string | null,
-  dueDate: string | null,
-  extra = {},
-): PlannerTask => ({
+const task = (id: string, startDate: string | null, dueDate: string | null, extra = {}): PlannerTask => ({
   id,
   number: 1,
   title: id,
@@ -53,12 +42,7 @@ describe("planner time and precision", () => {
     const groups = plannerGroups([...tasks].reverse(), "2026-10-26T14:30:00");
     expect(groups.now.map((t) => t.id)).toEqual(["window", "due-only"]);
     expect(groups.upcoming.map((t) => t.id)).toEqual(["next", "later"]);
-    expect(groups.flexible.map((t) => t.id)).toEqual([
-      "today",
-      "month",
-      "year",
-      "undated",
-    ]);
+    expect(groups.flexible.map((t) => t.id)).toEqual(["today", "month", "year", "undated"]);
     expect(groups.overdue.map((t) => t.id)).toEqual(["overdue"]);
     expect(plannerGroups([], "2026-10-26T14:30:00")).toEqual({
       now: [],
@@ -69,48 +53,37 @@ describe("planner time and precision", () => {
   });
 
   it("expands due precision inclusively and orders by time then priority", () => {
-    const rows = [
-      task("leap", null, "2028-02"),
-      task("hour", "2028-02-29T12", "2028-02-29T12"),
-    ];
-    expect(
-      plannerGroups(rows, "2028-02-29T12:59:59").now.map((t) => t.id),
-    ).toEqual(["hour"]);
-    expect(
-      plannerGroups(rows, "2028-02-29T13:00:00").overdue.map((t) => t.id),
-    ).toEqual(["hour"]);
-    expect(
-      plannerGroups(rows, "2028-03-01T00:00:00").overdue.map((t) => t.id),
-    ).toEqual(["hour", "leap"]);
+    const rows = [task("leap", null, "2028-02"), task("hour", "2028-02-29T12", "2028-02-29T12")];
+    expect(plannerGroups(rows, "2028-02-29T12:59:59").now.map((t) => t.id)).toEqual(["hour"]);
+    expect(plannerGroups(rows, "2028-02-29T13:00:00").overdue.map((t) => t.id)).toEqual(["hour"]);
+    expect(plannerGroups(rows, "2028-03-01T00:00:00").overdue.map((t) => t.id)).toEqual(["hour", "leap"]);
     const current = [
       task("low", null, "2028-02-29T17", { priority: 1 }),
       task("high-late", null, "2028-02-29T19", { priority: 9 }),
       task("high-early", null, "2028-02-29T18", { priority: 9 }),
     ];
-    expect(
-      plannerGroups(current, "2028-02-29T13:00:00").now.map((t) => t.id),
-    ).toEqual(["high-early", "high-late", "low"]);
+    expect(plannerGroups(current, "2028-02-29T13:00:00").now.map((t) => t.id)).toEqual([
+      "high-early",
+      "high-late",
+      "low",
+    ]);
     const flexible = [
       task("year", null, "2028", { priority: 9 }),
       task("month-low", null, "2028-02", { priority: 1 }),
       task("month-high", null, "2028-02", { priority: 9 }),
     ];
-    expect(
-      plannerGroups(flexible, "2028-02-29T13:00:00").flexible.map((t) => t.id),
-    ).toEqual(["month-high", "month-low", "year"]);
-    const timed = [
-      task("low", "2026-10-27T09", null),
-      task("high", "2026-10-27T09", null, { priority: 9 }),
-    ];
-    expect(
-      plannerGroups(timed, "2026-10-26T14:00:00").upcoming.map((t) => t.id),
-    ).toEqual(["high", "low"]);
+    expect(plannerGroups(flexible, "2028-02-29T13:00:00").flexible.map((t) => t.id)).toEqual([
+      "month-high",
+      "month-low",
+      "year",
+    ]);
+    const timed = [task("low", "2026-10-27T09", null), task("high", "2026-10-27T09", null, { priority: 9 })];
+    expect(plannerGroups(timed, "2026-10-26T14:00:00").upcoming.map((t) => t.id)).toEqual(["high", "low"]);
   });
 });
 
 it("rejects invalid planner data rather than fabricating an empty schedule", async () => {
-  const { validPlannerSnapshot, plannerWindow } =
-    await import("../plannerTimeline");
+  const { validPlannerSnapshot, plannerWindow } = await import("../plannerTimeline");
   const snapshot = {
     tasks: [task("a", null, "2026-10-26")],
     timeZone: "America/Los_Angeles",
@@ -127,10 +100,7 @@ it("rejects invalid planner data rather than fabricating an empty schedule", asy
     "2026-10-26T13:00:60",
     "wrong",
   ]) {
-    expect(
-      validPlannerSnapshot({ ...snapshot, tasks: [task("a", invalid, null)] }),
-      invalid,
-    ).toBe(false);
+    expect(validPlannerSnapshot({ ...snapshot, tasks: [task("a", invalid, null)] }), invalid).toBe(false);
   }
   for (const change of [
     { timeZone: "Invalid/Zone" },
@@ -139,9 +109,7 @@ it("rejects invalid planner data rather than fabricating an empty schedule", asy
     { tasks: [{ ...snapshot.tasks[0], number: 0 }] },
     { tasks: [task("a", "2026-10-27", "2026-10-26")] },
   ]) {
-    expect(
-      validPlannerSnapshot({ ...snapshot, ...change } as typeof snapshot),
-    ).toBe(false);
+    expect(validPlannerSnapshot({ ...snapshot, ...change } as typeof snapshot)).toBe(false);
   }
   for (const [start, due, expected] of [
     [null, null, "Anytime"],
@@ -156,8 +124,7 @@ it("rejects invalid planner data rather than fabricating an empty schedule", asy
 
 describe("task state", () => {
   it("shows expected time against time spent, and progress, exactly as the planner returns them", () => {
-    const state = (extra: Partial<PlannerTask>) =>
-      plannerState(task("a", null, null, extra));
+    const state = (extra: Partial<PlannerTask>) => plannerState(task("a", null, null, extra));
     expect(state({})).toBe("");
     expect(
       state({
@@ -168,19 +135,12 @@ describe("task state", () => {
         expectedClockMinutes: 120,
       }),
     ).toBe("20% · own 35m of 1h · clock 1h 10m of 2h");
-    expect(state({ progress: 0, expectedMinutes: 30 })).toBe(
-      "0% · own - of 30m",
-    );
+    expect(state({ progress: 0, expectedMinutes: 30 })).toBe("0% · own - of 30m");
     expect(state({ clockMinutes: 5 })).toBe("clock 5m");
   });
 
   it("gives a task every live session on it, subsessions after their parent", () => {
-    const s = (
-      id: string,
-      own: number | null,
-      parent: string | null = null,
-      extra = {},
-    ) =>
+    const s = (id: string, own: number | null, parent: string | null = null, extra = {}) =>
       ({
         id,
         title: id,
@@ -189,10 +149,8 @@ describe("task state", () => {
         parent_session_id: parent,
         ...extra,
       }) as SessionResponse;
-    const t = (refs: string[] = []) =>
-      task("a", null, null, { number: 42, sessionRefs: refs });
-    const ids = (refs: string[], list: SessionResponse[]) =>
-      taskSessions(t(refs), list).map((x) => x.id);
+    const t = (refs: string[] = []) => task("a", null, null, { number: 42, sessionRefs: refs });
+    const ids = (refs: string[], list: SessionResponse[]) => taskSessions(t(refs), list).map((x) => x.id);
     const p = s("aaaaaaaa11111111", 42);
     const child = s("bbbbbbbb11111111", null, p.id);
     const other = s("cccccccc11111111", 7, p.id);
@@ -214,13 +172,7 @@ describe("task state", () => {
       fetchedAt: "2026-10-26T20:00:00Z",
       truncated: false,
     };
-    for (const bad of [
-      { progress: 101 },
-      { ownMinutes: -1 },
-      { sessionRefs: ["not hex"] },
-    ])
-      expect(
-        validPlannerSnapshot({ ...base, tasks: [task("a", null, null, bad)] }),
-      ).toBe(false);
+    for (const bad of [{ progress: 101 }, { ownMinutes: -1 }, { sessionRefs: ["not hex"] }])
+      expect(validPlannerSnapshot({ ...base, tasks: [task("a", null, null, bad)] })).toBe(false);
   });
 });

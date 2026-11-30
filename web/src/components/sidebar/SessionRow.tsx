@@ -5,6 +5,7 @@ import { renameSession } from "../../lib/api";
 import { sessionRowChromeClass } from "../../lib/sessionRowChrome";
 import { useSessionColorsEnabled } from "../../lib/sessionColors";
 import { useSidebarCompact } from "../../lib/sidebarCompact";
+import { titleInCard } from "../../lib/sessionTask";
 import { sessionsSignal, signalColor, signalShowsPriority, workspaceSignal } from "../../lib/sessionSignal";
 import type { OptimisticTriage } from "../../lib/sidebarOptimistic";
 import { reportError, reportInfo } from "../../lib/toastBus";
@@ -35,6 +36,9 @@ export interface SessionRowProps extends SessionActionHandlers {
   isSubsession?: boolean;
   /** By-task axis: this parent's subsessions and the toggle that hides them. */
   subsessions?: { count: number; hidden: boolean; onToggle: () => void };
+  /** By-task cards: the row sits in a card for `task` (null in the No task card). Its title wraps to two lines and
+   *  drops the task number it starts with; the branch tag is left out. */
+  inCard?: { task: number | null };
   /** The sessions the dot speaks for, when not the row's own (a parent with hidden subsessions). */
   signalSessions?: SessionResponse[];
   optimistic: OptimisticTriage;
@@ -186,12 +190,20 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
         {...longPress.handlers}
         data-selected={isSelected || undefined}
         className={`block w-full text-left py-2 cursor-pointer select-none [-webkit-touch-callout:none] transition-colors duration-75 ${
-          compact ? (indented ? "pl-3 pr-1" : "px-2") : indented ? "pl-6 pr-3" : "px-3"
+          props.inCard
+            ? "px-1.5 rounded-md"
+            : compact
+              ? indented
+                ? "pl-3 pr-1"
+                : "px-2"
+              : indented
+                ? "pl-6 pr-3"
+                : "px-3"
         } ${sessionRowChromeClass(isActive, isSelected)} ${isDeleting ? "opacity-50 pointer-events-none" : ""} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500`}
       >
         {isSelected && <span className="sr-only">Selected</span>}
-        <div className={`flex items-center gap-2 ${props.isSubsession ? "pl-5" : ""}`}>
-          {props.isSubsession && (
+        <div className={`flex items-center gap-2 ${props.isSubsession && !props.inCard ? "pl-5" : ""}`}>
+          {props.isSubsession && !props.inCard && (
             <span aria-hidden="true" data-testid="sidebar-subsession-mark" className="shrink-0 text-text-dim">
               └
             </span>
@@ -269,10 +281,14 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                   {signal.priority}
                 </span>
               )}
-              <span className="truncate" title={label}>
-                {label}
+              <span
+                className={props.inCard ? "line-clamp-2 min-w-0 break-words leading-snug" : "truncate"}
+                title={label}
+                data-testid={props.inCard ? "sidebar-session-card-title" : undefined}
+              >
+                {props.inCard ? titleInCard(label, props.inCard.task) : label}
               </span>
-              {!compact && <RowTrailingBadges workspace={workspace} model={model} />}
+              {!compact && !props.inCard && <RowTrailingBadges workspace={workspace} model={model} />}
             </span>
             {!compact && <RowSubRows first={model.firstSession} />}
           </div>

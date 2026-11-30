@@ -1054,6 +1054,20 @@
       "components": ["web/src/components/live-terminal/TermRow.tsx", "web/src/lib/liveTermLines.ts"]
     },
     {
+      "id": "terminal.phone-read-view",
+      "kind": "vitest",
+      "risk": "medium",
+      "specs": ["src/components/__tests__/ReadingPane.test.tsx", "src/lib/readingBox.test.ts"],
+      "components": ["web/src/components/ReadingPane.tsx", "web/src/components/TerminalView.tsx"]
+    },
+    {
+      "id": "sidebar.task-cards",
+      "kind": "vitest",
+      "risk": "medium",
+      "specs": ["src/components/__tests__/TaskCardList.test.tsx"],
+      "components": ["web/src/components/sidebar/TaskCardList.tsx"]
+    },
+    {
       "id": "sidebar.list-by-task",
       "kind": "vitest",
       "risk": "medium",

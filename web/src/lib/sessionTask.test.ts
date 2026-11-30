@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildTaskGroups, NO_TASK_GROUP_ID } from "./sidebarGroups";
-import { parseTaskInput, sessionTask, taskLabel } from "./sessionTask";
+import { parseTaskInput, sessionTask, taskLabel, titleInCard } from "./sessionTask";
 import type { SessionResponse, Workspace } from "./types";
 
 const s = (id: string, over: Partial<SessionResponse> = {}) =>
@@ -12,7 +12,7 @@ const build = (workspaces: Workspace[], hidden: string[] = [], titles: [number, 
   buildTaskGroups(workspaces, {
     idleDecayWindowMs: 0,
     sortMode: "attention",
-    taskTitles: new Map(titles),
+    tasks: new Map(titles.map(([n, title]) => [n, { title, progress: null }])),
     isCollapsed: () => false,
     areSubsessionsHidden: (id) => hidden.includes(id),
   });
@@ -37,7 +37,7 @@ describe("a session's task", () => {
       [{}, null],
     ];
     for (const [over, want] of cases) expect(sessionTask(s("x", over), byId), JSON.stringify(over)).toBe(want);
-    expect(taskLabel(12, new Map([[12, "Call the painter"]]))).toBe("#12 Call the painter");
+    expect(taskLabel(12, new Map([[12, { title: "Call the painter", progress: null }]]))).toBe("#12 Call the painter");
     expect(taskLabel(13, new Map())).toBe("#13");
     const typed: [string, number | null | "invalid"][] = [
       ["1915", 1915],
@@ -48,6 +48,15 @@ describe("a session's task", () => {
       ["-3", "invalid"],
     ];
     for (const [raw, want] of typed) expect(parseTaskInput(raw), raw).toBe(want);
+    const titles: [string, number | null, string][] = [
+      ["#1915 aoe shows which sessions need you", 1915, "aoe shows which sessions need you"],
+      ["#1915 aoe shows", 1916, "#1915 aoe shows"],
+      ["#19150 other task", 1915, "#19150 other task"],
+      ["Daily goals", 12, "Daily goals"],
+      ["#12", 12, "#12"],
+      ["#12 x", null, "#12 x"],
+    ];
+    for (const [title, task, want] of titles) expect(titleInCard(title, task), title).toBe(want);
   });
 });
 
@@ -68,6 +77,17 @@ describe("the list by task", () => {
     );
     expect(groups.map((g) => g.displayName)).toEqual(["#4 Expected time", "#3", "#5", "#2", "#6", "#1", "No task"]);
     expect(groups.at(-1)!.id).toBe(NO_TASK_GROUP_ID);
+  });
+
+  it("orders a card's sessions by how pressing they are", () => {
+    const groups = build([
+      ws(s("done", { task: 8, signal: "done" })),
+      ws(s("info", { task: 8, signal: "info", priority: 9 })),
+      ws(s("running", { task: 8, status: "Running", signal: null })),
+      ws(s("ask-low", { task: 8, signal: "answer", priority: 2 })),
+      ws(s("ask-high", { task: 8, signal: "answer", priority: 7 })),
+    ]);
+    expect(shape(groups)).toEqual([["#8", ["ask-high", "ask-low", "info", "running", "done"]]]);
   });
 
   it("lists a subsession right after its parent, under the parent's task", () => {

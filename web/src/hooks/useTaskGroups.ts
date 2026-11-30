@@ -3,20 +3,22 @@ import type { Workspace } from "../lib/types";
 import { getPlannerTimeline } from "../lib/api";
 import { buildTaskGroups, type SidebarGroup } from "../lib/sidebarGroups";
 import type { PluginSortContext, SidebarSortMode } from "../lib/sidebarSort";
+import type { TaskInfo } from "../lib/sessionTask";
 import { useIdleDecayWindowMs } from "../lib/idleDecay";
 import { useCollapsedKeys } from "./useCollapsedKeys";
 
 const TITLES_REFRESH_MS = 5 * 60_000;
 
 /** Task titles from the planner timeline, for the by-task headings; empty when the planner is not configured. */
-export function useTaskTitles(enabled: boolean): ReadonlyMap<number, string> {
-  const [titles, setTitles] = useState<ReadonlyMap<number, string>>(() => new Map());
+export function useTaskTitles(enabled: boolean): ReadonlyMap<number, TaskInfo> {
+  const [titles, setTitles] = useState<ReadonlyMap<number, TaskInfo>>(() => new Map());
   useEffect(() => {
     if (!enabled) return;
     let live = true;
     const load = async () => {
       const snapshot = await getPlannerTimeline().catch(() => null);
-      if (live && snapshot?.tasks) setTitles(new Map(snapshot.tasks.map((t) => [t.number, t.title])));
+      if (live && snapshot?.tasks)
+        setTitles(new Map(snapshot.tasks.map((t) => [t.number, { title: t.title, progress: t.progress ?? null }])));
     };
     void load();
     const timer = setInterval(() => void load(), TITLES_REFRESH_MS);
@@ -38,7 +40,7 @@ export function useTaskGroups(
   groups: SidebarGroup[];
   toggleGroupCollapsed: (groupId: string) => void;
   toggleSubsessions: (parentWorkspaceId: string) => void;
-  taskTitles: ReadonlyMap<number, string>;
+  taskTitles: ReadonlyMap<number, TaskInfo>;
 } {
   const idleDecayWindowMs = useIdleDecayWindowMs();
   // Fetched on every axis: the open session's header shows its task too.
@@ -54,7 +56,7 @@ export function useTaskGroups(
             sortMode,
             pluginSort,
             pluginAttention,
-            taskTitles,
+            tasks: taskTitles,
             isCollapsed,
             areSubsessionsHidden,
           })

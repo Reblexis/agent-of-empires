@@ -10,10 +10,26 @@ export function sessionTask(
   return parent?.task ?? null;
 }
 
+/** What the planner timeline knows of a task. */
+export interface TaskInfo {
+  title: string;
+  /** Percent done, when the planner has one. */
+  progress: number | null;
+}
+
 /** `#1915 Make aoe mark ...`, or `#1915` alone when the planner does not know the task. */
-export function taskLabel(task: number, titles: ReadonlyMap<number, string>): string {
-  const title = titles.get(task);
+export function taskLabel(task: number, tasks: ReadonlyMap<number, TaskInfo>): string {
+  const title = tasks.get(task)?.title;
   return title ? `#${task} ${title}` : `#${task}`;
+}
+
+/** A session title without the task number it starts with, which its card already shows. */
+export function titleInCard(title: string, task: number | null): string {
+  if (task == null) return title;
+  const rest = title.trimStart();
+  const lead = `#${task}`;
+  if (!rest.startsWith(lead) || !/^\s/.test(rest.slice(lead.length))) return title;
+  return rest.slice(lead.length).trimStart() || title;
 }
 
 /** `12` or `#12` is task 12, blank is none; anything else is not a task. */
