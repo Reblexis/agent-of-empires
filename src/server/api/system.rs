@@ -27,6 +27,10 @@ use crate::session::config::settings_schema::{
 #[derive(Deserialize)]
 pub struct DashboardPresenceBody {
     pub active: bool,
+    #[serde(default)]
+    pub session: Option<String>,
+    #[serde(default, rename = "idleS")]
+    pub idle_s: Option<u64>,
 }
 
 /// `POST /api/presence`. Records or clears this browser's foreground presence.
@@ -44,6 +48,7 @@ pub async fn post_dashboard_presence(
         .map(crate::server::push::sha256_token)
         .unwrap_or(owner.0);
     state.set_web_presence(client, body.active);
+    crate::server::activity_log::record_view(client, body.session, body.active, body.idle_s);
     StatusCode::NO_CONTENT
 }
 

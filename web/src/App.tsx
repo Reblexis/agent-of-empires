@@ -347,7 +347,6 @@ function AppContent({
   onLogout: () => void;
   resolvedTheme: ResolvedTheme | null;
 }) {
-  useDashboardPresence();
   // Wire the localStorage write chokepoint and pull the server-side UI-state
   // blob into localStorage. AppContent only mounts past auth, so this runs as
   // the authenticated user. Background (does NOT gate render): blocking first
@@ -372,6 +371,7 @@ function AppContent({
   const pluginPageMatch = useMatch("/plugins/:pluginId/:pageId");
   // A plugin page's split pane shows `?session=` as the routed session, docks and all.
   const activeSessionId = sessionMatch?.params.sessionId ?? (pluginPageMatch ? searchParams.get("session") : null);
+  useDashboardPresence(activeSessionId ?? askMatch?.params.sessionId ?? null);
   const selectPluginPageSession = useCallback(
     (id: string | null) =>
       setSearchParams(

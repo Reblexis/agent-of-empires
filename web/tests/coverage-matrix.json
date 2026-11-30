@@ -53,6 +53,14 @@
       "description": "Authenticated read-only planner projection, server-only credentials, now and future windows in planner timezone, precision, loading/empty/stale/retry, persistent dock tab and mobile navigation."
     },
     {
+      "id": "activity.log",
+      "kind": "live-playwright",
+      "risk": "high",
+      "specs": ["tests/live/activity-log.spec.ts", "src/hooks/useDashboardPresence.test.ts"],
+      "components": ["web/src/hooks/useDashboardPresence.ts"],
+      "description": "The open session, focus, idle time and session states are appended to the private activity log."
+    },
+    {
       "id": "terminal.multi-device-sync",
       "kind": "live-playwright",
       "risk": "high",
