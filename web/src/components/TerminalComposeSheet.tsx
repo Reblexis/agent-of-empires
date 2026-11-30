@@ -1,5 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import { shrinkImage } from "../lib/shrinkImage";
+import { escapePastePath } from "./live-terminal/keySequences";
 
 // Per terminal, in memory: closing keeps the draft and a delivered send clears it.
 const drafts = new Map<string, string>();
@@ -11,16 +13,40 @@ interface Props {
   /** Whether the pane will receive the text. */
   onSubmit: (text: string, submit: boolean) => boolean;
   onClose: (refocusTerminal: boolean) => void;
+  /** Uploads one picture and resolves to the path the agent can read, or null. Without it there is no Picture button. */
+  uploadImage?: (file: File) => Promise<string | null>;
 }
 
 /**
  * A native textarea for writing a prompt with autocorrect, dictation, and long-press paste, delivered as one paste.
  * It is uncontrolled so a React re-render never rewrites text iOS dictation is still inserting.
  */
-export function TerminalComposeSheet({ draftKey, bottomInset, onSubmit, onClose }: Props) {
+export function TerminalComposeSheet({ draftKey, bottomInset, onSubmit, onClose, uploadImage }: Props) {
   const textRef = useRef<HTMLTextAreaElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const [empty, setEmpty] = useState(() => !drafts.get(draftKey)?.trim());
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [attaching, setAttaching] = useState(false);
+  const [attachError, setAttachError] = useState<string | null>(null);
+
+  // Each uploaded picture's path joins the draft, as a desktop paste types it into the terminal.
+  const attach = async (files: File[]) => {
+    if (!uploadImage || files.length === 0) return;
+    setAttaching(true);
+    setAttachError(null);
+    const paths = await Promise.all(files.map(async (f) => uploadImage(await shrinkImage(f))));
+    const ok = paths.filter((p): p is string => p != null).map(escapePastePath);
+    const ta = textRef.current;
+    if (ta && ok.length > 0) {
+      const lead = ta.value && !/\s$/.test(ta.value) ? " " : "";
+      ta.value = `${ta.value}${lead}${ok.join(" ")} `;
+      drafts.set(draftKey, ta.value);
+      setEmpty(false);
+      grow();
+    }
+    if (ok.length < files.length) setAttachError("A picture could not be uploaded.");
+    setAttaching(false);
+  };
 
   const grow = useCallback(() => {
     const ta = textRef.current;
@@ -99,11 +125,42 @@ export function TerminalComposeSheet({ draftKey, bottomInset, onSubmit, onClose 
           style={{ fontSize: "16px" }}
           className="w-full max-h-[40vh] resize-none overflow-y-auto bg-surface-950 border border-surface-700 rounded-md px-2 py-1.5 text-text-primary placeholder:text-text-dim focus:border-brand-600 focus:outline-none"
         />
+        {attachError && (
+          <p role="alert" className="text-xs text-status-error">
+            {attachError}
+          </p>
+        )}
         {/* preventDefault keeps the keyboard up until the terminal input takes focus. */}
         <div className="flex items-center gap-2" onMouseDown={(e) => e.preventDefault()}>
           <button type="button" className={`${action} text-text-secondary`} onClick={() => onClose(false)}>
             Close
           </button>
+          {uploadImage && (
+            <>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                data-testid="compose-picture-input"
+                onChange={(e) => {
+                  const files = Array.from(e.currentTarget.files ?? []);
+                  e.currentTarget.value = "";
+                  void attach(files);
+                }}
+              />
+              <button
+                type="button"
+                disabled={attaching}
+                data-testid="compose-picture"
+                className={`${action} border border-surface-700 text-text-primary active:bg-surface-800`}
+                onClick={() => fileRef.current?.click()}
+              >
+                {attaching ? "Uploading…" : "Picture"}
+              </button>
+            </>
+          )}
           <span className="flex-1" />
           <button
             type="button"

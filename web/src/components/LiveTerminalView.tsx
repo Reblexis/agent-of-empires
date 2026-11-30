@@ -431,6 +431,7 @@ export function LiveTerminalView({ session, active = true, surface = "agent", te
           bottomInset={keyboardHeight}
           onSubmit={submitCompose}
           onClose={closeCompose}
+          uploadImage={uploadPastedImage}
         />
       )}
     </div>

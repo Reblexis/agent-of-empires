@@ -1040,6 +1040,13 @@
       ]
     },
     {
+      "id": "terminal.compose-picture",
+      "kind": "vitest",
+      "risk": "medium",
+      "specs": ["src/components/__tests__/TerminalComposeSheet.test.tsx", "src/lib/shrinkImage.test.ts"],
+      "components": ["web/src/components/TerminalComposeSheet.tsx", "web/src/lib/shrinkImage.ts"]
+    },
+    {
       "id": "terminal.session-links",
       "kind": "vitest",
       "risk": "medium",

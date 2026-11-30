@@ -105,3 +105,61 @@ describe("TerminalComposeSheet", () => {
     expect(renderSheet("escape-all").text.value).toBe("keep me");
   });
 });
+
+describe("TerminalComposeSheet pictures", () => {
+  const png = (name: string) => new File(["x"], name, { type: "image/png" });
+  const choose = (files: File[]) =>
+    fireEvent.change(screen.getByTestId("compose-picture-input"), { target: { files } });
+
+  it("has no Picture button without an uploader", () => {
+    renderSheet("pic-none");
+    expect(screen.queryByTestId("compose-picture")).toBeNull();
+  });
+
+  it("uploads each chosen picture and adds its path to the message", async () => {
+    const uploadImage = vi.fn(async (f: File) => `/repo/.aoe-pasted-images/my ${f.name}`);
+    const onSubmit = vi.fn(() => true);
+    render(
+      <TerminalComposeSheet
+        draftKey="pic-ok"
+        bottomInset={0}
+        onSubmit={onSubmit}
+        onClose={vi.fn()}
+        uploadImage={uploadImage}
+      />,
+    );
+    const text = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    fireEvent.input(text, { target: { value: "see this" } });
+    choose([png("a.png"), png("b.png")]);
+    await vi.waitFor(() => expect(text.value).toContain("b.png"));
+    expect(uploadImage).toHaveBeenCalledTimes(2);
+    // The typed text stays, and a path with a space is escaped as a desktop paste escapes it.
+    expect(text.value.startsWith("see this ")).toBe(true);
+    expect(text.value).not.toContain("my a.png");
+    expect(text.value).toMatch(/a\.png/);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(onSubmit).toHaveBeenCalledWith(text.value, true);
+  });
+
+  it("a picture alone can be sent, and a failed upload adds nothing and says so", async () => {
+    const uploadImage = vi.fn(async (f: File) => (f.name === "bad.png" ? null : "/p/ok.png"));
+    render(
+      <TerminalComposeSheet
+        draftKey="pic-fail"
+        bottomInset={0}
+        onSubmit={vi.fn(() => true)}
+        onClose={vi.fn()}
+        uploadImage={uploadImage}
+      />,
+    );
+    const text = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    choose([png("bad.png")]);
+    await vi.waitFor(() => expect(screen.getByRole("alert").textContent).toBe("A picture could not be uploaded."));
+    expect(text.value).toBe("");
+    expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", true);
+    choose([png("ok.png")]);
+    await vi.waitFor(() => expect(text.value).toBe("/p/ok.png "));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", false);
+  });
+});
