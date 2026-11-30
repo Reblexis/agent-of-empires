@@ -29,6 +29,7 @@ This document contains the help content for the `aoe` command-line program.
 * [`aoe session set-worktree-name`↴](#aoe-session-set-worktree-name)
 * [`aoe session capture`↴](#aoe-session-capture)
 * [`aoe session current`↴](#aoe-session-current)
+* [`aoe session link`↴](#aoe-session-link)
 * [`aoe session add-project`↴](#aoe-session-add-project)
 * [`aoe session set-session-id`↴](#aoe-session-set-session-id)
 * [`aoe session verify-pointers`↴](#aoe-session-verify-pointers)
@@ -469,6 +470,7 @@ Manage session lifecycle (start, stop, attach, etc.)
 * `set-worktree-name` — Edit a managed worktree session's workdir directory name (and, optionally, its git branch). Moves the worktree directory in place; the session must not be running. See #1723
 * `capture` — Capture tmux pane output
 * `current` — Auto-detect current session
+* `link` — Print the link text for a session: its title and its `aoe:<id>` token, which the web dashboard turns into a link that opens the session. An agent pastes it into its reply. See docs/guides/session-links.md
 * `add-project` — Attach another repo to an existing session, creating a worktree for it and restarting the agent. Moving the session's working directory is refused while its resume target is a known conversation bound to that directory. Explicitly clear the resume target to start a new conversation after attaching. An implicitly preallocated ID is re-linked. See #3103
 * `set-session-id` — Set the resume target for a session; an agent whose exact native resume AoE cannot resolve is refused
 * `verify-pointers` — Check that every tab records the conversation it actually runs: no conversation on two tabs, no aoe one-shot recorded as a conversation, no pane running a different ID than recorded. Exits non-zero on any violation
@@ -630,6 +632,18 @@ Auto-detect current session
 
 * `-q`, `--quiet` — Just session name (for scripting)
 * `--json` — Output as JSON
+
+
+
+## `aoe session link`
+
+Print the link text for a session: its title and its `aoe:<id>` token, which the web dashboard turns into a link that opens the session. An agent pastes it into its reply. See docs/guides/session-links.md
+
+**Usage:** `aoe session link [SESSION]`
+
+###### **Arguments:**
+
+* `<SESSION>` — Session ID or title. Defaults to `$AOE_INSTANCE_ID`, the session this command runs in
 
 
 

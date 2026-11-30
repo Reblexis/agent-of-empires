@@ -117,6 +117,45 @@ export interface LinkSpan {
   href: string;
 }
 
+/** A session token in pane text: `aoe:` and 8 to 16 hex characters of a session id (docs/guides/session-links.md). */
+const SESSION_TOKEN_RE = /(?<![\w:/])aoe:([0-9a-f]{8,16})(?![0-9a-zA-Z])/g;
+export const SESSION_HREF_PREFIX = "aoe:";
+
+export interface SessionLinkTarget {
+  id: string;
+  title: string;
+}
+
+let sessionLinkTargets: readonly SessionLinkTarget[] = [];
+
+/** The sessions a token may name; the app sets it whenever its session list changes. */
+export function setSessionLinkTargets(targets: readonly SessionLinkTarget[]): void {
+  sessionLinkTargets = targets;
+}
+
+/** The one session an `aoe:<prefix>` href names, or null for none or several. */
+export function resolveSessionHref(href: string): SessionLinkTarget | null {
+  if (!href.startsWith(SESSION_HREF_PREFIX)) return null;
+  const prefix = href.slice(SESSION_HREF_PREFIX.length);
+  const hits = sessionLinkTargets.filter((t) => t.id.startsWith(prefix));
+  return hits.length === 1 ? hits[0]! : null;
+}
+
+/** Spans for the session tokens of one row; the session's title right before a token joins its link. */
+function sessionSpans(text: string): LinkSpan[] {
+  if (!text.includes(SESSION_HREF_PREFIX)) return NO_LINKS;
+  const spans: LinkSpan[] = [];
+  for (const m of text.matchAll(SESSION_TOKEN_RE)) {
+    const href = m[0];
+    const target = resolveSessionHref(href);
+    if (!target) continue;
+    const lead = `${target.title} `;
+    const start = target.title && text.slice(0, m.index).endsWith(lead) ? m.index - lead.length : m.index;
+    spans.push({ start, end: m.index + href.length, href });
+  }
+  return spans;
+}
+
 /** Shared by every row without links, so memoized rows keep identity. */
 export const NO_LINKS: LinkSpan[] = [];
 
@@ -189,7 +228,7 @@ export function computeRowLinks(
   const resumeAt: number[] = new Array<number>(rows.length).fill(0);
   for (let i = 0; i < rows.length; i++) {
     const text = texts[i]!;
-    const explicit = explicitSpans(rows[i]!);
+    const explicit = [...explicitSpans(rows[i]!), ...sessionSpans(text)];
     const spans: LinkSpan[] = result[i] === NO_LINKS ? [...explicit] : [...result[i]!, ...explicit];
     for (const m of matchesFor(i)) {
       if (m.index < resumeAt[i]!) continue;

@@ -4,10 +4,13 @@ import {
   clusterSpanAt,
   computeRowLinks,
   findCursorCharIndex,
+  resolveSessionHref,
+  SESSION_HREF_PREFIX,
   splitCellRuns,
   textWidth,
   type LinkSpan,
 } from "../../lib/liveTermLines";
+import { requestOpenSession } from "../../lib/sessionRoute";
 
 function segStyle(style: AnsiStyle): CSSProperties | undefined {
   const css: CSSProperties = {};
@@ -89,6 +92,27 @@ function LinkedRow({ segs, links }: { segs: AnsiSegment[]; links: LinkSpan[] }) 
             runSpan(`${i}-${j}-${k}`, run.text, run.fixed, run.cells, segStyle(seg.style)),
           );
           if (!part.href) return <Fragment key={`${i}-${j}`}>{runs}</Fragment>;
+          if (part.href.startsWith(SESSION_HREF_PREFIX)) {
+            const target = resolveSessionHref(part.href);
+            if (!target) return <Fragment key={`${i}-${j}`}>{runs}</Fragment>;
+            return (
+              <a
+                key={`${i}-${j}`}
+                href={`/session/${encodeURIComponent(target.id)}`}
+                title={target.title}
+                data-testid="terminal-session-link"
+                onClick={(e) => {
+                  // Middle-click and modified clicks keep the browser's href behavior.
+                  if (e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+                  e.preventDefault();
+                  requestOpenSession(target.id);
+                }}
+                className="underline cursor-pointer"
+              >
+                {runs}
+              </a>
+            );
+          }
           return (
             <a
               key={`${i}-${j}`}

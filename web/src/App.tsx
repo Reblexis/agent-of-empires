@@ -23,6 +23,7 @@ import { AcpPrefsProvider } from "./lib/acpPrefs";
 import { safeGetItem, safeRemoveItem, safeSetItem } from "./lib/safeStorage";
 import { isAutomatedSession } from "./lib/onboarding";
 import { useWorkspaces } from "./hooks/useWorkspaces";
+import { setSessionLinkTargets } from "./lib/liveTermLines";
 import { useLastSessionRestore } from "./hooks/useLastSessionRestore";
 import { SCRATCH_GROUP_ID, useRepoGroups } from "./hooks/useRepoGroups";
 import { useSessionGroups } from "./hooks/useSessionGroups";
@@ -407,6 +408,10 @@ function AppContent({
     applySession,
   } = useSessions();
   const workspaces = useWorkspaces(sessions);
+  // The sessions a terminal's `aoe:<id>` token may open (docs/guides/session-links.md).
+  useEffect(() => {
+    setSessionLinkTargets(sessions.filter((s) => !s.trashed_at).map((s) => ({ id: s.id, title: s.title })));
+  }, [sessions]);
   // Creates whose outcome the wizard never learned keep reconciling here, past its unmount.
   useEffect(() => {
     startPendingCreates({

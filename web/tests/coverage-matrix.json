@@ -1032,6 +1032,13 @@
       ]
     },
     {
+      "id": "terminal.session-links",
+      "kind": "vitest",
+      "risk": "medium",
+      "specs": ["src/lib/liveTermLines.test.ts", "src/components/__tests__/MobileLiveTerminal.linkify.test.tsx"],
+      "components": ["web/src/components/live-terminal/TermRow.tsx", "web/src/lib/liveTermLines.ts"]
+    },
+    {
       "id": "sidebar.session-signal",
       "kind": "vitest",
       "risk": "medium",

@@ -7,6 +7,8 @@ import {
   ansiToLines,
   clusterSpanAt,
   computeRowLinks,
+  resolveSessionHref,
+  setSessionLinkTargets,
   findCursorCharIndex,
   isHttpUrl,
   lineText,
@@ -472,5 +474,37 @@ describe("computeRowLinks", () => {
     const a = computeRowLinks([stable, row("plain")], 80, matchCache, spanCache);
     const b = computeRowLinks([stable, row("other")], 80, matchCache, spanCache);
     expect(b[0]).toBe(a[0]);
+  });
+});
+
+describe("session links", () => {
+  const row = (text: string): AnsiSegment[] => [{ text, style: {} }];
+  const spansOf = (text: string) =>
+    computeRowLinks([row(text)], 200)[0]!.map((s) => [text.slice(s.start, s.end), s.href]);
+
+  it("a token opens the one session it names, with the title before it part of the link", () => {
+    setSessionLinkTargets([
+      { id: "8c923571aaaa0000", title: "#1985 Session memory" },
+      { id: "0c1f9badbbbb0000", title: "#1915 aoe shows" },
+      { id: "0c1f9badcccc1111", title: "twin" },
+    ]);
+    const cases: [string, unknown][] = [
+      ["see aoe:8c923571 for it", [["aoe:8c923571", "aoe:8c923571"]]],
+      ["waiting on #1985 Session memory aoe:8c923571.", [["#1985 Session memory aoe:8c923571", "aoe:8c923571"]]],
+      // A renamed session's old title is not part of the link.
+      ["waiting on Old name aoe:8c923571", [["aoe:8c923571", "aoe:8c923571"]]],
+      // No session, two sessions, or not a token: plain text.
+      ["aoe:deadbeef", []],
+      ["aoe:0c1f9bad", []],
+      ["aoe:0c1f9badbbbb is one", [["aoe:0c1f9badbbbb", "aoe:0c1f9badbbbb"]]],
+      [
+        "xaoe:8c923571 aoe:8c92 https://x.test/aoe:8c923571",
+        [["https://x.test/aoe:8c923571", "https://x.test/aoe:8c923571"]],
+      ],
+    ];
+    for (const [text, want] of cases) expect(spansOf(text), text).toEqual(want);
+    expect(resolveSessionHref("aoe:8c923571")).toEqual({ id: "8c923571aaaa0000", title: "#1985 Session memory" });
+    expect(resolveSessionHref("https://x.test")).toBeNull();
+    setSessionLinkTargets([]);
   });
 });

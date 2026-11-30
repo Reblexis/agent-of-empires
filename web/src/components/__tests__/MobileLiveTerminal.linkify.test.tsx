@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 // Output URLs render as new-tab anchors (#2685); the cursor row is not linkified.
 
-import { describe, expect, it } from "vitest";
-import { render } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render } from "@testing-library/react";
 import { Row } from "../live-terminal/TermRow";
-import { computeRowLinks } from "../../lib/liveTermLines";
+import { computeRowLinks, setSessionLinkTargets } from "../../lib/liveTermLines";
+import { OPEN_SESSION_EVENT } from "../../lib/sessionRoute";
 import type { AnsiSegment } from "../../lib/ansi";
 
 const renderRow = (text: string, cursorCol: number | null = null) =>
@@ -63,5 +64,24 @@ describe("Row URL linkification", () => {
     const container = renderRow("no links here");
     expect(container.querySelector("a")).toBeNull();
     expect(container.textContent).toBe("no links here");
+  });
+});
+
+describe("Row session links", () => {
+  it("a session token is a link that opens the session in place, and an unknown one is plain text", () => {
+    setSessionLinkTargets([{ id: "8c923571aaaa0000", title: "#1985 Session memory" }]);
+    const container = renderRow("waiting on #1985 Session memory aoe:8c923571 and aoe:deadbeef");
+    const anchors = [...container.querySelectorAll("a")];
+    expect(anchors.map((a) => a.textContent)).toEqual(["#1985 Session memory aoe:8c923571"]);
+    const a = anchors[0]!;
+    expect(a.getAttribute("href")).toBe("/session/8c923571aaaa0000");
+    expect(a.getAttribute("title")).toBe("#1985 Session memory");
+    expect(a.getAttribute("target")).toBeNull();
+    const opened = vi.fn();
+    window.addEventListener(OPEN_SESSION_EVENT, opened);
+    expect(fireEvent.click(a)).toBe(false); // default navigation prevented
+    expect((opened.mock.calls[0]![0] as CustomEvent).detail.sessionId).toBe("8c923571aaaa0000");
+    window.removeEventListener(OPEN_SESSION_EVENT, opened);
+    setSessionLinkTargets([]);
   });
 });

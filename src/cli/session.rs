@@ -41,6 +41,11 @@ pub enum SessionCommands {
     /// Auto-detect current session
     Current(CurrentArgs),
 
+    /// Print the link text for a session: its title and its `aoe:<id>` token,
+    /// which the web dashboard turns into a link that opens the session. An
+    /// agent pastes it into its reply. See docs/guides/session-links.md.
+    Link(LinkArgs),
+
     /// Attach another repo to an existing session, creating a worktree for it
     /// and restarting the agent. Moving the session's working directory is
     /// refused while its resume target is a known conversation bound to that
@@ -300,6 +305,38 @@ pub struct CaptureArgs {
 }
 
 #[derive(Args)]
+pub struct LinkArgs {
+    /// Session ID or title. Defaults to `$AOE_INSTANCE_ID`, the session this
+    /// command runs in.
+    pub session: Option<String>,
+}
+
+/// The link text for a session: its title, then the token of its first 8 id
+/// characters. See docs/guides/session-links.md.
+pub fn session_link_text(title: &str, id: &str) -> String {
+    let short: String = id.chars().take(8).collect();
+    format!("{title} aoe:{short}")
+}
+
+async fn link_session(profile: &str, args: LinkArgs) -> Result<()> {
+    let env_id = std::env::var("AOE_INSTANCE_ID").ok();
+    let id = super::session_forecast::resolve_target(
+        profile,
+        args.session.as_deref(),
+        env_id.as_deref(),
+    )?;
+    let title = crate::session::list_profiles()?
+        .iter()
+        .filter_map(|p| Storage::open_unwatched(p).and_then(|s| s.load()).ok())
+        .flatten()
+        .find(|i| i.id == id)
+        .map(|i| i.title)
+        .unwrap_or_default();
+    println!("{}", session_link_text(&title, &id));
+    Ok(())
+}
+
+#[derive(Args)]
 pub struct CurrentArgs {
     /// Just session name (for scripting)
     #[arg(short = 'q', long)]
@@ -436,6 +473,7 @@ pub async fn run(profile: &str, command: SessionCommands) -> Result<()> {
         SessionCommands::Rename(args) => rename_session(profile, args).await,
         SessionCommands::SetWorktreeName(args) => set_worktree_name(profile, args).await,
         SessionCommands::Current(args) => current_session(args).await,
+        SessionCommands::Link(args) => link_session(profile, args).await,
         SessionCommands::SetSessionId(args) => set_session_id(profile, args).await,
         SessionCommands::VerifyPointers => verify_pointers(profile).await,
         SessionCommands::AddProject(args) => add_project(profile, args).await,
