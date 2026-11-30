@@ -365,7 +365,11 @@ fn subsession_refusal(instances: &[Instance], id: &str, parent_id: &str) -> Opti
     match parent {
         None => Some("the parent session does not exist"),
         Some(p) if p.is_sub_session() => Some("a subsession cannot have subsessions"),
-        Some(_) if instances.iter().any(|i| i.parent_session_id.as_deref() == Some(id)) => {
+        Some(_)
+            if instances
+                .iter()
+                .any(|i| i.parent_session_id.as_deref() == Some(id)) =>
+        {
             Some("a session with subsessions cannot become a subsession")
         }
         Some(_) => None,

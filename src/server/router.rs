@@ -113,7 +113,10 @@ pub(super) fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/sessions/{id}/pin", patch(api::update_session_pin))
         .route("/api/sessions/{id}/color", patch(api::update_session_color))
         .route("/api/sessions/{id}/task", patch(api::update_session_task))
-        .route("/api/sessions/{id}/parent", patch(api::update_session_parent))
+        .route(
+            "/api/sessions/{id}/parent",
+            patch(api::update_session_parent),
+        )
         .route(
             "/api/sessions/{id}/priority",
             post(api::update_session_priority),

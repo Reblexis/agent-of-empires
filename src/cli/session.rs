@@ -333,8 +333,11 @@ pub fn parse_task_arg(raw: &str) -> Result<Option<u32>> {
 async fn task_session(profile: &str, args: TaskArgs) -> Result<()> {
     let task = parse_task_arg(&args.task)?;
     let env_id = std::env::var("AOE_INSTANCE_ID").ok();
-    let id =
-        super::session_forecast::resolve_target(profile, args.session.as_deref(), env_id.as_deref())?;
+    let id = super::session_forecast::resolve_target(
+        profile,
+        args.session.as_deref(),
+        env_id.as_deref(),
+    )?;
     let home = crate::session::list_profiles()?
         .into_iter()
         .find(|p| {
