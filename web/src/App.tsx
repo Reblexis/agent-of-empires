@@ -1955,7 +1955,7 @@ function AppContent({
         // session. See #3088 review.
         return <FilesPane key={activeSessionId ?? "none"} sessionId={activeSessionId} />;
       }
-      if (id === "timeline") return <TimelinePane />;
+      if (id === "timeline") return <TimelinePane sessions={sessions} />;
       if (id === "inbox")
         return (
           <InboxPane

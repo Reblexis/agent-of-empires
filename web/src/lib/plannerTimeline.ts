@@ -1,3 +1,5 @@
+import type { SessionResponse } from "./types";
+
 export interface PlannerTask {
   id: string;
   number: number;
@@ -7,6 +9,13 @@ export interface PlannerTask {
   priority: number | null;
   status: "open" | "missed" | "done";
   isTemplate?: boolean;
+  progress?: number | null;
+  expectedMinutes?: number | null;
+  expectedClockMinutes?: number | null;
+  ownMinutes?: number | null;
+  clockMinutes?: number | null;
+  runningSince?: string | null;
+  sessionRefs?: string[];
 }
 
 export interface PlannerSnapshot {
@@ -43,6 +52,8 @@ function bound(point: string | null, end: boolean): string | null {
   return `${year}-${month}-${day ?? (end ? String(lastDay) : "01")}T${hour || (end ? "23" : "00")}:${minute}:${second}`;
 }
 
+const validAmount = (n: unknown, max = Infinity) => n == null || (typeof n === "number" && n >= 0 && n <= max);
+
 export function validPlannerSnapshot(value: PlannerSnapshot): boolean {
   try {
     wallNow(new Date(), value.timeZone);
@@ -64,6 +75,10 @@ export function validPlannerSnapshot(value: PlannerSnapshot): boolean {
           Number.isInteger(t.number) &&
           t.number > 0 &&
           ["open", "missed", "done"].includes(t.status) &&
+          validAmount(t.progress, 100) &&
+          [t.expectedMinutes, t.expectedClockMinutes, t.ownMinutes, t.clockMinutes].every((m) => validAmount(m)) &&
+          (t.runningSince == null || Number.isFinite(Date.parse(t.runningSince))) &&
+          (t.sessionRefs ?? []).every((ref) => /^[0-9a-f]{8}([0-9a-f]{8})?$/.test(ref)) &&
           validPoint(t.startDate) &&
           validPoint(t.dueDate) &&
           (!t.startDate || !t.dueDate || bound(t.startDate, false)! <= bound(t.dueDate, true)!)
@@ -113,4 +128,39 @@ export function plannerWindow(task: PlannerTask): string {
       ? task.dueDate.split("T")[1]!
       : format(task.dueDate);
   return `${format(task.startDate)} to ${due}`;
+}
+
+function minutes(total: number): string {
+  const whole = Math.round(total);
+  const hours = Math.floor(whole / 60);
+  if (hours === 0) return `${whole}m`;
+  return whole % 60 ? `${hours}h ${whole % 60}m` : `${hours}h`;
+}
+
+/** Progress and time spent as the planner returned them; "" when it records neither. */
+export function plannerState(task: PlannerTask): string {
+  const spent = (label: string, actual?: number | null, expected?: number | null) =>
+    actual == null && expected == null
+      ? null
+      : `${label} ${actual == null ? "-" : minutes(actual)}${expected == null ? "" : ` of ${minutes(expected)}`}`;
+  return [
+    task.progress == null ? null : `${task.progress}%`,
+    spent("own", task.ownMinutes, task.expectedMinutes),
+    spent("clock", task.clockMinutes, task.expectedClockMinutes),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+type TaskSession = Pick<SessionResponse, "id" | "title"> &
+  Partial<Pick<SessionResponse, "status" | "archived_at" | "trashed_at">>;
+
+/** The one live session a task belongs to, or null when there is none or several. */
+export function taskSession<T extends TaskSession>(task: PlannerTask, sessions: readonly T[]): T | null {
+  const live = sessions.filter((s) => !s.archived_at && !s.trashed_at);
+  const titled = live.filter((s) => new RegExp(`^#${task.number}(?!\\d)`).test(s.title));
+  const found = titled.length
+    ? titled
+    : live.filter((s) => (task.sessionRefs ?? []).some((ref) => s.id.startsWith(ref)));
+  return found.length === 1 ? found[0]! : null;
 }

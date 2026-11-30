@@ -122,3 +122,27 @@ it("aborts an upstream wait at the client deadline before unmount", async () => 
   });
   expect(signal.aborted).toBe(true);
 });
+
+it("shows what a task is at and opens its session on click", async () => {
+  const opened: unknown[] = [];
+  const listen = (e: Event) => opened.push((e as CustomEvent).detail.sessionId);
+  window.addEventListener("aoe-open-session", listen);
+  const row = { ...snapshot.tasks[0]!, progress: 20, ownMinutes: 35, expectedMinutes: 60 };
+  get.mockResolvedValue({
+    ...snapshot,
+    tasks: [
+      { ...row, runningSince: "2026-10-26T20:00:00Z" },
+      { ...row, id: "b", number: 43, title: "No session" },
+    ],
+  });
+  const session = { id: "8c9235711bc24df2", title: "#42 Review", status: "Running" };
+  render(<TimelinePane sessions={[session] as never} />);
+  await flush();
+  expect(screen.getAllByText(/20% · own 35m of 1h/)).toHaveLength(2);
+  expect(screen.getByText("you")).toBeTruthy();
+  expect(screen.getByText("agent")).toBeTruthy();
+  expect(screen.getAllByRole("button")).toHaveLength(1);
+  act(() => screen.getByRole("button", { name: /Synthetic review/ }).click());
+  expect(opened).toEqual(["8c9235711bc24df2"]);
+  window.removeEventListener("aoe-open-session", listen);
+});

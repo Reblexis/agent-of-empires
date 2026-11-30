@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plannerGroups, wallNow, type PlannerTask } from "../plannerTimeline";
+import { plannerGroups, plannerState, taskSession, wallNow, type PlannerTask } from "../plannerTimeline";
 
 const task = (id: string, startDate: string | null, dueDate: string | null, extra = {}): PlannerTask => ({
   id,
@@ -114,4 +114,42 @@ it("rejects invalid planner data rather than fabricating an empty schedule", asy
     ["2026-10-26", "2026-10-27", "2026-10-26 to 2026-10-27"],
   ])
     expect(plannerWindow(task("a", start, due))).toBe(expected);
+});
+
+describe("task state", () => {
+  it("shows expected time against time spent, and progress, exactly as the planner returns them", () => {
+    const state = (extra: Partial<PlannerTask>) => plannerState(task("a", null, null, extra));
+    expect(state({})).toBe("");
+    expect(
+      state({ progress: 20, ownMinutes: 35, expectedMinutes: 60, clockMinutes: 70, expectedClockMinutes: 120 }),
+    ).toBe("20% · own 35m of 1h · clock 1h 10m of 2h");
+    expect(state({ progress: 0, expectedMinutes: 30 })).toBe("0% · own - of 30m");
+    expect(state({ clockMinutes: 5 })).toBe("clock 5m");
+    // runningSince never adds to what the planner already counted.
+    expect(state({ ownMinutes: 3, startedAt: "2020-01-01", runningSince: "2020-01-01T00:00:00Z" } as never)).toBe(
+      "own 3m",
+    );
+  });
+
+  it("gives a task one live session or none", () => {
+    const a = { id: "8c9235711bc24df2", title: "#42 Timeline" };
+    const b = { id: "57871537aaaaaaaa", title: "Markets" };
+    const t = (refs: string[]) => task("a", null, null, { number: 42, sessionRefs: refs });
+    expect(taskSession(t(["57871537"]), [a, b])).toBe(a);
+    expect(taskSession(t(["57871537"]), [b])).toBe(b);
+    expect(taskSession(t(["57871537aaaaaaaa", "57871537"]), [b])).toBe(b);
+    expect(taskSession(t([]), [b])).toBeNull();
+    expect(taskSession(t([]), [a, { ...a, id: "1111111111111111" }])).toBeNull();
+    expect(taskSession(t(["57871537", "22222222"]), [b, { id: "2222222222222222", title: "x" }])).toBeNull();
+    expect(taskSession(t([]), [{ ...a, title: "#421 Other" }])).toBeNull();
+    expect(taskSession(t([]), [{ ...a, archived_at: "2026-11-29" }])).toBeNull();
+    expect(taskSession(t(["57871537"]), [{ ...b, trashed_at: "2026-11-29" }])).toBeNull();
+  });
+
+  it("rejects state it cannot show honestly", async () => {
+    const { validPlannerSnapshot } = await import("../plannerTimeline");
+    const base = { timeZone: "UTC", fetchedAt: "2026-10-26T20:00:00Z", truncated: false };
+    for (const bad of [{ progress: 101 }, { ownMinutes: -1 }, { sessionRefs: ["not hex"] }])
+      expect(validPlannerSnapshot({ ...base, tasks: [task("a", null, null, bad)] })).toBe(false);
+  });
 });

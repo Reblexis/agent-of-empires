@@ -2,14 +2,20 @@ import { useEffect, useState } from "react";
 import { getPlannerTimeline } from "../lib/api";
 import {
   plannerGroups,
+  plannerState,
   plannerWindow,
+  taskSession,
   validPlannerSnapshot,
   wallNow,
   type PlannerSnapshot,
   type PlannerTask,
 } from "../lib/plannerTimeline";
+import { requestOpenSession } from "../lib/sessionRoute";
+import type { SessionResponse } from "../lib/types";
 
-export function TimelinePane() {
+const NO_SESSIONS: SessionResponse[] = [];
+
+export function TimelinePane({ sessions = NO_SESSIONS }: { sessions?: SessionResponse[] }) {
   const [snapshot, setSnapshot] = useState<PlannerSnapshot | null>(null);
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => new Date());
@@ -66,17 +72,41 @@ export function TimelinePane() {
       <section aria-label={label} className="mt-4">
         <h3 className="text-[11px] font-medium text-text-dim mb-2">{label}</h3>
         <ol className="border-l border-surface-700 ml-1 space-y-3">
-          {tasks.map((task) => (
-            <li key={task.id} className="pl-3 min-w-0">
-              <div
-                className={`text-xs leading-relaxed break-words ${overdue ? "text-status-error" : "text-text-primary"}`}
-              >
+          {tasks.map((task) => {
+            const owner = taskSession(task, sessions);
+            const state = plannerState(task);
+            const title = (
+              <>
                 <span className="text-text-dim font-mono text-[10px] mr-1.5">#{task.number}</span>
                 {task.title}
-              </div>
-              <div className="text-[11px] text-text-dim mt-0.5 font-mono break-words">{plannerWindow(task)}</div>
-            </li>
-          ))}
+              </>
+            );
+            const tone = `text-xs leading-relaxed break-words ${overdue ? "text-status-error" : "text-text-primary"}`;
+            const agent = owner?.status === "Running";
+            return (
+              <li key={task.id} className="pl-3 min-w-0">
+                {owner ? (
+                  <button
+                    type="button"
+                    className={`${tone} block w-full text-left cursor-pointer hover:underline`}
+                    onClick={() => requestOpenSession(owner.id)}
+                  >
+                    {title}
+                  </button>
+                ) : (
+                  <div className={tone}>{title}</div>
+                )}
+                <div className="text-[11px] text-text-dim mt-0.5 font-mono break-words">{plannerWindow(task)}</div>
+                {(state || task.runningSince || agent) && (
+                  <div className="text-[11px] text-text-secondary mt-0.5 font-mono break-words">
+                    {state && <span className="mr-2">{state}</span>}
+                    {task.runningSince && <span className="text-brand-400 mr-2">you</span>}
+                    {agent && <span className="text-status-running">agent</span>}
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ol>
       </section>
     );
