@@ -39,7 +39,7 @@ export function TerminalView({ session, active = true }: Props) {
     );
   }
   return (
-    <div className="relative h-full min-h-0">
+    <div className="relative flex min-h-0 flex-1 flex-col">
       <LiveTerminalView session={session} active={active} />
       {coarse && unreadable !== session.id && (
         <button
