@@ -121,11 +121,12 @@ nothing else decides a row's highlight:
 |---|---|---|---|
 | `Running`, `Starting`, `Creating` | the spinner | plain | none |
 | `done` | grey | grey | none |
-| `answer`, or `Waiting` | orange (priority 1) to bright red (10) | blue | the priority |
-| `info` | dark green (priority 1) to light green (10) | blue | the priority |
+| `answer`, or `Waiting` | orange (priority 1) to bright red (10) | blue until visited | the priority |
+| `info` | dark green (priority 1) to light green (10) | blue until visited | the priority |
 | stopped its turn without a current score, or `Error` | yellow | yellow | none |
 
-Yellow marks a problem: the agent ended its turn without reporting, or it failed.
+A blue name is the unread marker: opening the session turns the name plain,
+and the dot and number keep their color. Yellow marks a problem: the agent ended its turn without reporting, or it failed.
 `Stopped`, `Deleting`, archived, snoozed and trashed rows keep their plain
 glyph and carry no color. A row holding several sessions shows the most
 pressing of theirs: answer, then yellow, then info, then done.

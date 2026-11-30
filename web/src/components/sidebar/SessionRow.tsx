@@ -99,7 +99,14 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   }
 
   // The state the agent set decides the highlight, nothing else (docs/guides/session-priority.md).
-  const tone = signal ? (signal.signal === "answer" ? "info" : signal.signal) : null;
+  // Blue marks an answer or information not yet visited; the dot keeps its color after the visit.
+  const tone = !signal
+    ? null
+    : signal.signal === "answer" || signal.signal === "info"
+      ? model.effectiveUnread
+        ? "info"
+        : null
+      : signal.signal;
   const labelTone =
     tone === "info"
       ? "text-status-unread font-semibold"

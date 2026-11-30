@@ -122,8 +122,11 @@ describe("SessionRow signal", () => {
   it("colors the dot and the name by the state the agent set", () => {
     const cases: [Partial<SessionResponse>, string | null, string | null, string | null][] = [
       // signal fields, data-signal, name tone, number
-      [{ status: "Idle", signal: "answer", priority: 8 }, "answer", "info", "8"],
-      [{ status: "Idle", signal: "info", priority: 3 }, "info", "info", "3"],
+      [{ status: "Idle", signal: "answer", priority: 8, unread: true }, "answer", "info", "8"],
+      [{ status: "Idle", signal: "info", priority: 3, unread: true }, "info", "info", "3"],
+      // Once visited the name is plain again; the dot and number keep their color.
+      [{ status: "Idle", signal: "answer", priority: 8, unread: false }, "answer", null, "8"],
+      [{ status: "Idle", signal: "info", priority: 3, unread: false }, "info", null, "3"],
       [{ status: "Idle", signal: "done", priority: 0 }, "done", "done", null],
       // A stale number never shows beside grey or yellow.
       [{ status: "Idle", signal: "done", priority: 5 }, "done", "done", null],
