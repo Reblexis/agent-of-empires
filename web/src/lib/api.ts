@@ -2279,6 +2279,19 @@ export async function getAskPage(id: string): Promise<string | null> {
   }
 }
 
+export interface ReadingMessage {
+  role: "user" | "assistant";
+  text: string;
+}
+
+/** The conversation as text for the phone's Read view (docs/guides/web/terminal.md); null when the request fails. */
+export function getSessionReading(
+  id: string,
+  signal?: AbortSignal,
+): Promise<{ available: boolean; messages: ReadingMessage[] } | null> {
+  return fetchJson(`/api/sessions/${encodeURIComponent(id)}/reading`, { signal, cache: "no-store" });
+}
+
 /** Type one message into a terminal session. Null on success, else the error. */
 export async function sendSessionMessage(id: string, message: string, deliveryId?: string): Promise<string | null> {
   try {

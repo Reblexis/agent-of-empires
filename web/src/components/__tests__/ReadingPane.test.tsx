@@ -1,0 +1,119 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+
+import { ReadingPane } from "../ReadingPane";
+import { PHONE_VIEW_KEY, TerminalView } from "../TerminalView";
+import type { SessionResponse } from "../../lib/types";
+
+vi.mock("../LiveTerminalView", () => ({ LiveTerminalView: () => <div data-testid="live-terminal" /> }));
+const coarse = vi.hoisted(() => ({ value: true }));
+vi.mock("../../hooks/useIsCoarsePointer", () => ({ useIsCoarsePointer: () => coarse.value }));
+
+const REPLY = "Fixed the bug.\n\n- one\n- two\n\n> **▶ NEEDS YOU**\n> Merge it?";
+let reading: { available: boolean; messages: { role: string; text: string }[] };
+let fetchSpy: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  coarse.value = true;
+  window.localStorage.clear();
+  reading = {
+    available: true,
+    messages: [
+      { role: "user", text: "fix the bug" },
+      { role: "assistant", text: REPLY },
+    ],
+  };
+  fetchSpy = vi.fn(async (url: string) => {
+    const body = url.endsWith("/reading") ? reading : url.endsWith("/paste-image") ? { path: "/p/shot one.png" } : {};
+    return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) };
+  });
+  vi.stubGlobal("fetch", fetchSpy);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const pane = () => render(<ReadingPane sessionId="s1" active onShowTerminal={vi.fn()} onUnavailable={vi.fn()} />);
+const posted = (suffix: string) => fetchSpy.mock.calls.filter(([url]) => String(url).endsWith(suffix));
+
+describe("the phone Read view", () => {
+  it("shows the conversation as text, lists as lists and the closing box as a card", async () => {
+    pane();
+    await vi.waitFor(() => expect(screen.getByTestId("reading-user").textContent).toBe("fix the bug"));
+    const reply = screen.getByTestId("reading-assistant");
+    expect(reply.querySelectorAll("li")).toHaveLength(2);
+    const box = screen.getByTestId("reading-box");
+    expect(box.getAttribute("data-box")).toBe("answer");
+    expect(box.textContent).toContain("Merge it?");
+  });
+
+  it("sends the typed message to the session and clears the box", async () => {
+    pane();
+    const text = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    expect(screen.getByTestId("reading-send")).toHaveProperty("disabled", true);
+    fireEvent.change(text, { target: { value: "  yes merge  " } });
+    fireEvent.click(screen.getByTestId("reading-send"));
+    await vi.waitFor(() => expect(posted("/send")).toHaveLength(1));
+    expect(JSON.parse(posted("/send")[0]![1].body).message).toBe("yes merge");
+    await vi.waitFor(() => expect(text.value).toBe(""));
+  });
+
+  it("keeps the message when sending fails", async () => {
+    fetchSpy.mockImplementation(async (url: string) =>
+      url.endsWith("/send")
+        ? { ok: false, status: 500, json: async () => ({ error: "x" }), text: async () => "{}" }
+        : { ok: true, status: 200, json: async () => reading, text: async () => "{}" },
+    );
+    pane();
+    const text = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    fireEvent.change(text, { target: { value: "hello" } });
+    fireEvent.click(screen.getByTestId("reading-send"));
+    await vi.waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/not sent/));
+    expect(text.value).toBe("hello");
+  });
+
+  it("Picture uploads the image and adds its path to the message", async () => {
+    pane();
+    fireEvent.change(screen.getByTestId("reading-picture-input"), {
+      target: { files: [new File(["x"], "a.png", { type: "image/png" })] },
+    });
+    const text = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    await vi.waitFor(() => expect(text.value).toContain("one.png"));
+    expect(posted("/paste-image")).toHaveLength(1);
+  });
+});
+
+describe("which view a session opens in", () => {
+  const session = { id: "s1" } as SessionResponse;
+
+  it("a touch device opens the Read view without mounting the terminal, and remembers a switch", async () => {
+    render(<TerminalView session={session} />);
+    expect(screen.getByTestId("reading-pane")).not.toBeNull();
+    expect(screen.queryByTestId("live-terminal")).toBeNull();
+    fireEvent.click(screen.getByTestId("reading-show-terminal"));
+    expect(screen.getByTestId("live-terminal")).not.toBeNull();
+    expect(window.localStorage.getItem(PHONE_VIEW_KEY)).toBe("terminal");
+    fireEvent.click(screen.getByTestId("terminal-show-reading"));
+    expect(screen.getByTestId("reading-pane")).not.toBeNull();
+    expect(window.localStorage.getItem(PHONE_VIEW_KEY)).toBe("read");
+  });
+
+  it("a session with no readable transcript opens in the terminal and offers no Read", async () => {
+    reading = { available: false, messages: [] };
+    render(<TerminalView session={session} />);
+    await vi.waitFor(() => expect(screen.getByTestId("live-terminal")).not.toBeNull());
+    expect(screen.queryByTestId("terminal-show-reading")).toBeNull();
+    expect(window.localStorage.getItem(PHONE_VIEW_KEY)).toBeNull();
+  });
+
+  it("a desktop keeps the terminal and never shows Read", () => {
+    coarse.value = false;
+    render(<TerminalView session={session} />);
+    expect(screen.getByTestId("live-terminal")).not.toBeNull();
+    expect(screen.queryByTestId("terminal-show-reading")).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
