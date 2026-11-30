@@ -38,6 +38,7 @@ pub mod poller;
 pub mod priority;
 pub(crate) mod projection;
 pub mod projects;
+pub mod reading;
 pub(crate) mod recovery;
 pub mod restart;
 pub mod sandbox_store_reclaim;

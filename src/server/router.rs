@@ -156,6 +156,7 @@ pub(super) fn build_router(state: Arc<AppState>) -> Router {
             post(api::post_inbox_message)
                 .layer(axum::extract::DefaultBodyLimit::max(72 * 1024 * 1024)),
         )
+        .route("/api/sessions/{id}/reading", get(api::get_session_reading))
         .route(
             "/api/sessions/{id}/forecast",
             get(api::get_session_forecast),
