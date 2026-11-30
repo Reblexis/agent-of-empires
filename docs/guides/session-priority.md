@@ -158,3 +158,9 @@ to; for Claude Code that is a line in the user's `CLAUDE.md`, for example:
 > `aoe session priority <0-10> --state <answer|info|done> --ask <kind> --objective "<focus objective>" "<one line>"`
 > scoring how much doing the ask now moves the focus and saying exactly what the
 > user should do (scale here, ask in docs/guides/session-inbox.md).
+
+An instruction alone is forgotten, most often by a turn that parks waiting on
+background work, so pair it with a stop hook that refuses a turn's end when the
+turn ran no `aoe session priority ... --state ...`, and tells the agent to run
+it. For Claude Code that is a `Stop` hook reading the transcript; it must let
+the stop through when `stop_hook_active` is set, so it asks once per turn.
