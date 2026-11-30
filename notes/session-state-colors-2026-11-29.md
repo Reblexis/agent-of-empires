@@ -21,3 +21,5 @@ On the list-by-task design (artifact Q3J4TJjcxQvQDM1EFb2kPn), 29 Nov 2026: "i me
 ## Phone (#2072), 30 Nov 2026
 
 Viktor, 30 Nov 11:30 PST, from his phone, verbatim: "i think one thing we should do is make aoe more usable and readable from the pjoen like so its easier to use right bow its mostly very difficyulit to read the outpus  i took a screeenshot and i cannot paste it either? or heneeally upload pictures?"
+
+On the list by task as built, 30 Nov 2026 14:00 PST, verbatim: "also id like this to look better to be more nicely strcutured and readbale like nicely sen what belongs to what the titlesof hte tasks clear etc.. jus tdo better /design" and "and it definitely shouldnt look like forlder". Design: artifact Q3J4TJjcxQvQDM1EFb2kPn, boards "Tasks, laptop sidebar" and "Tasks, phone".
