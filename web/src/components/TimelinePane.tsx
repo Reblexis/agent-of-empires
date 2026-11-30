@@ -97,10 +97,9 @@ export function TimelinePane({ sessions = NO_SESSIONS }: { sessions?: SessionRes
                   <div className={tone}>{title}</div>
                 )}
                 <div className="text-[11px] text-text-dim mt-0.5 font-mono break-words">{plannerWindow(task)}</div>
-                {(state || task.runningSince || agent) && (
+                {(state || agent) && (
                   <div className="text-[11px] text-text-secondary mt-0.5 font-mono break-words">
                     {state && <span className="mr-2">{state}</span>}
-                    {task.runningSince && <span className="text-brand-400 mr-2">you</span>}
                     {agent && <span className="text-status-running">agent</span>}
                   </div>
                 )}

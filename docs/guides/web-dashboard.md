@@ -176,8 +176,7 @@ AoE never expands templates. Done tasks and templates are omitted.
 Under its window, a task shows the state the planner records, and nothing where
 none is recorded: progress as a percentage, then own time and clock time, each as
 actual of expected (`own 45m of 1h`), with `-` for an actual never counted. Times appear exactly as the planner
-computed them; AoE never recomputes them. `you` marks a task the person has
-started and not paused. `agent` marks a task whose session is Running.
+computed them; AoE never recomputes them. `agent` marks a task whose session is Running.
 
 A task belongs to one session: the only live session whose title starts with the
 task's number (`#42`), or, when no title does, the only live session the task's
@@ -208,7 +207,7 @@ The server reads the planner's help (`usage=1`) for `timeZone`, and its open and
 missed tasks (`status=open|missed`, `limit=500`). Each request has a ten-second
 deadline and a two-MiB response limit. It projects only id, number, title, start,
 due, priority, status, `progress`, `expectedMinutes`, `expectedClockMinutes`,
-`ownMinutes`, `clockMinutes`, `runningSince` and `sessionRefs` (the session ids in
+`ownMinutes`, `clockMinutes` and `sessionRefs` (the session ids in
 the description, never its text), with `timeZone`, `fetchedAt` and `truncated`; descriptions,
 keys and other upstream metadata are excluded. A failure in any read fails the
 snapshot. The planner retains ownership of recurrence, precision and task state.

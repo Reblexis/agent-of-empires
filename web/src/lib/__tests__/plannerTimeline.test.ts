@@ -125,10 +125,6 @@ describe("task state", () => {
     ).toBe("20% · own 35m of 1h · clock 1h 10m of 2h");
     expect(state({ progress: 0, expectedMinutes: 30 })).toBe("0% · own - of 30m");
     expect(state({ clockMinutes: 5 })).toBe("clock 5m");
-    // runningSince never adds to what the planner already counted.
-    expect(state({ ownMinutes: 3, startedAt: "2020-01-01", runningSince: "2020-01-01T00:00:00Z" } as never)).toBe(
-      "own 3m",
-    );
   });
 
   it("gives a task one live session or none", () => {

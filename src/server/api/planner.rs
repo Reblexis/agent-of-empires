@@ -32,8 +32,6 @@ struct Task {
     own_minutes: Option<f64>,
     #[serde(default)]
     clock_minutes: Option<f64>,
-    #[serde(default)]
-    running_since: Option<String>,
     /// Read only to find session ids; the text never leaves the server.
     #[serde(default, skip_serializing)]
     description: Option<String>,
@@ -138,7 +136,6 @@ async fn snapshot(url: reqwest::Url, token: String) -> Result<serde_json::Value,
             .iter()
             .flatten()
             .any(|m| *m < 0.0)
-            || t.running_since.as_ref().is_some_and(|s| s.len() > 40)
     }) {
         return Err(());
     }
