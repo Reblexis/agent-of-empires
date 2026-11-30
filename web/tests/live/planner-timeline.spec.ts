@@ -58,7 +58,15 @@ test("planner is authenticated, read-only, redacted and fails closed", async ({ 
     }
     if (mode.startsWith("invalid:")) {
       const field = mode.split(":")[1];
-      const invalid = { id: "", number: 0, title: "x".repeat(801), status: "unknown", priority: -1 };
+      const invalid = {
+        id: "",
+        number: 0,
+        title: "x".repeat(801),
+        status: "unknown",
+        priority: -1,
+        progress: 101,
+        ownMinutes: -1,
+      };
       const row = {
         id: "a",
         number: 1,
@@ -109,7 +117,11 @@ test("planner is authenticated, read-only, redacted and fails closed", async ({ 
                         dueDate: "2026-10-26T15:00",
                         status: "open",
                         priority: 5,
-                        description: token,
+                        description: `${token} Session 8c923571, owner aoe 57871537aaaaaaaa, thread 9017fbdf-5ce5-48dc-9c04-aabbccddeeff.`,
+                        progress: 20,
+                        expectedMinutes: 60,
+                        ownMinutes: 35,
+                        runningSince: "2026-10-26T20:00:00Z",
                         arbitrarySecret: token,
                       },
                     ]
@@ -143,7 +155,17 @@ test("planner is authenticated, read-only, redacted and fails closed", async ({ 
     expect(JSON.parse(body)).toMatchObject({
       timeZone: "America/Los_Angeles",
       truncated: false,
-      tasks: [{ id: "synthetic", title: "Synthetic appointment" }],
+      tasks: [
+        {
+          id: "synthetic",
+          title: "Synthetic appointment",
+          progress: 20,
+          expectedMinutes: 60,
+          ownMinutes: 35,
+          runningSince: "2026-10-26T20:00:00Z",
+          sessionRefs: ["8c923571", "57871537aaaaaaaa"],
+        },
+      ],
     });
     for (const method of ["POST", "PATCH", "DELETE", "PUT"])
       expect((await fetch(url, { method, headers })).status).toBe(405);
@@ -163,6 +185,8 @@ test("planner is authenticated, read-only, redacted and fails closed", async ({ 
       "invalid:title",
       "invalid:status",
       "invalid:priority",
+      "invalid:progress",
+      "invalid:ownMinutes",
       "invalid:timeZone",
     ]) {
       mode = failureMode;

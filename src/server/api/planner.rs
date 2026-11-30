@@ -22,6 +22,38 @@ struct Task {
     status: String,
     #[serde(default, skip_serializing)]
     is_template: bool,
+    #[serde(default)]
+    progress: Option<f64>,
+    #[serde(default)]
+    expected_minutes: Option<f64>,
+    #[serde(default)]
+    expected_clock_minutes: Option<f64>,
+    #[serde(default)]
+    own_minutes: Option<f64>,
+    #[serde(default)]
+    clock_minutes: Option<f64>,
+    #[serde(default)]
+    running_since: Option<String>,
+    /// Read only to find session ids; the text never leaves the server.
+    #[serde(default, skip_serializing)]
+    description: Option<String>,
+    #[serde(default, skip_deserializing)]
+    session_refs: Vec<String>,
+}
+
+/// Session ids a description names: whole 8 or 16 hex digit words, never part
+/// of a dashed id such as a transcript uuid.
+fn session_refs(text: &str) -> Vec<String> {
+    let mut refs: Vec<String> = text
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+        .filter(|w| {
+            matches!(w.len(), 8 | 16) && w.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        })
+        .map(str::to_owned)
+        .collect();
+    let mut seen = std::collections::HashSet::new();
+    refs.retain(|r| seen.insert(r.clone()));
+    refs
 }
 
 #[derive(Deserialize)]
@@ -96,11 +128,25 @@ async fn snapshot(url: reqwest::Url, token: String) -> Result<serde_json::Value,
             || t.title.len() > 800
             || !matches!(t.status.as_str(), "open" | "missed")
             || t.priority.is_some_and(|p| !(0.0..=10.0).contains(&p))
+            || t.progress.is_some_and(|p| !(0.0..=100.0).contains(&p))
+            || [
+                t.expected_minutes,
+                t.expected_clock_minutes,
+                t.own_minutes,
+                t.clock_minutes,
+            ]
+            .iter()
+            .flatten()
+            .any(|m| *m < 0.0)
+            || t.running_since.as_ref().is_some_and(|s| s.len() > 40)
     }) {
         return Err(());
     }
     let mut seen = std::collections::HashSet::new();
     tasks.retain(|task| seen.insert(task.id.clone()));
+    for task in &mut tasks {
+        task.session_refs = session_refs(task.description.as_deref().unwrap_or_default());
+    }
     Ok(serde_json::json!({
         "tasks": tasks,
         "timeZone": help.time_zone,
@@ -165,5 +211,19 @@ pub async fn get_planner_timeline(State(state): State<Arc<AppState>>) -> Respons
             StatusCode::BAD_GATEWAY,
             serde_json::json!({"error": "planner_unavailable"}),
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::session_refs;
+
+    #[test]
+    fn a_description_yields_only_whole_session_ids() {
+        assert_eq!(
+            session_refs("Session 8c923571. Owner: aoe 57871537aaaaaaaa, again 8c923571; thread 9017fbdf-5ce5-48dc-9c04-aabbccddeeff, sha 403ff2fe2, (deadbeef)"),
+            ["8c923571", "57871537aaaaaaaa", "deadbeef"]
+        );
+        assert!(session_refs("no ids, DEADBEEF, 1234567").is_empty());
     }
 }

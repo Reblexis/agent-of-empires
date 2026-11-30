@@ -173,6 +173,18 @@ precision, never invented appointment times. Missing bounds stay unbounded.
 Recurring work comes only from ordinary instances already emitted by the planner;
 AoE never expands templates. Done tasks and templates are omitted.
 
+Under its window, a task shows the state the planner records, and nothing where
+none is recorded: progress as a percentage, then own time and clock time, each as
+actual of expected (`own 45m of 1h`), with `-` for an actual never counted. Times appear exactly as the planner
+computed them; AoE never recomputes them. `you` marks a task the person has
+started and not paused. `agent` marks a task whose session is Running.
+
+A task belongs to one session: the only live session whose title starts with the
+task's number (`#42`), or, when no title does, the only live session the task's
+description names by id (8 or 16 hex digits). Archived and trashed sessions are
+not live. Clicking a task with a session opens it. With several candidates or
+none, the task has no session and is not clickable.
+
 The pane fetches on open and every minute while mounted, refreshes on return to
 the page, and updates now every 15 seconds. Only one fetch runs at a time. It
 shows loading, empty and unavailable states, keeps the last successful snapshot
@@ -195,6 +207,8 @@ errors return a generic 502 with no upstream body or secret. Responses are
 The server reads the planner's help (`usage=1`) for `timeZone`, and its open and
 missed tasks (`status=open|missed`, `limit=500`). Each request has a ten-second
 deadline and a two-MiB response limit. It projects only id, number, title, start,
-due, priority and status, with `timeZone`, `fetchedAt` and `truncated`; descriptions,
+due, priority, status, `progress`, `expectedMinutes`, `expectedClockMinutes`,
+`ownMinutes`, `clockMinutes`, `runningSince` and `sessionRefs` (the session ids in
+the description, never its text), with `timeZone`, `fetchedAt` and `truncated`; descriptions,
 keys and other upstream metadata are excluded. A failure in any read fails the
 snapshot. The planner retains ownership of recurrence, precision and task state.
