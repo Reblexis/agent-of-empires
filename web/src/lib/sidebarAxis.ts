@@ -7,13 +7,14 @@ import { safeGetItem, safeSetItem } from "./safeStorage";
  *  the nested `repo+group` axis that keeps repository headers and nests
  *  user groups inside each one. Per-browser, like the sort mode. See
  *  #1234, #1720, #3283. */
-export type SidebarAxis = "repo" | "org" | "group" | "repo+group";
+export type SidebarAxis = "task" | "repo" | "org" | "group" | "repo+group";
 
-export const SIDEBAR_AXIS_KEY = "aoe-sidebar-axis";
+// A new key since by-task became the default, so a browser that stored the old default lands on it once.
+export const SIDEBAR_AXIS_KEY = "aoe-sidebar-axis-v2";
 
 export function loadSidebarAxis(): SidebarAxis {
   const value = safeGetItem(SIDEBAR_AXIS_KEY);
-  return value === "org" || value === "group" || value === "repo+group" ? value : "repo";
+  return value === "repo" || value === "org" || value === "group" || value === "repo+group" ? value : "task";
 }
 
 export function saveSidebarAxis(axis: SidebarAxis): void {

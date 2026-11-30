@@ -27,6 +27,11 @@ export const test = base.extend({
       if (!("sidebarActiveOnly" in saved))
         localStorage.setItem(key, JSON.stringify({ ...saved, sidebarActiveOnly: false }));
     });
+    // Likewise the grouping: existing scenarios were written against the by-repo list; the by-task default is
+    // covered by the sessionTask and row regressions.
+    await page.addInitScript(() => {
+      if (localStorage.getItem("aoe-sidebar-axis-v2") === null) localStorage.setItem("aoe-sidebar-axis-v2", "repo");
+    });
     await page.addInitScript(() => {
       const state = window as typeof window & {
         __mockedRequests: Array<{ path: string; method: string }>;

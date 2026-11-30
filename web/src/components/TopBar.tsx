@@ -19,6 +19,8 @@ import { reportError } from "../lib/toastBus";
 interface Props {
   activeWorkspace: Workspace | undefined;
   activeSession: SessionResponse | null;
+  /** The open session's task, number and title; null when it has none. */
+  activeTaskLabel?: string | null;
   onToggleSidebar: () => void;
   onOpenPalette: () => void;
   /** Mobile (below md): opens the view picker. The desktop activity bar uses
@@ -63,6 +65,7 @@ interface Props {
 export function TopBar({
   activeWorkspace,
   activeSession,
+  activeTaskLabel,
   onToggleSidebar,
   onOpenPalette,
   onToggleDiff,
@@ -250,6 +253,15 @@ export function TopBar({
           </span>
         )}
 
+        {activeSession && activeTaskLabel && (
+          <span
+            data-testid="topbar-task"
+            title={activeTaskLabel}
+            className="hidden sm:inline-block max-w-[18rem] truncate rounded bg-surface-800/60 px-2 py-0.5 font-mono text-[11px] text-text-secondary"
+          >
+            {activeTaskLabel}
+          </span>
+        )}
         {activeWorkspace && activeSession && handoffTarget && (
           <button
             onClick={() => void handleHandoff()}

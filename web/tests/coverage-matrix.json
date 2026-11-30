@@ -1039,6 +1039,13 @@
       "components": ["web/src/components/live-terminal/TermRow.tsx", "web/src/lib/liveTermLines.ts"]
     },
     {
+      "id": "sidebar.list-by-task",
+      "kind": "vitest",
+      "risk": "medium",
+      "specs": ["src/lib/sessionTask.test.ts", "src/components/__tests__/SessionRowTriage.test.tsx"],
+      "components": ["web/src/lib/sidebarGroups.ts", "web/src/components/sidebar/SessionRow.tsx"]
+    },
+    {
       "id": "sidebar.session-signal",
       "kind": "vitest",
       "risk": "medium",

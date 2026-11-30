@@ -9,6 +9,7 @@ import {
   workspaceIsSunk,
 } from "./sidebarSort";
 import { MULTI_REPO_GROUP_ID, SCRATCH_GROUP_ID } from "../hooks/useRepoGroups";
+import { sessionTask, taskLabel } from "./sessionTask";
 
 // Bucket for sessions with no `group_path`; also a localStorage collapse key.
 export const UNGROUPED_GROUP_ID = "__ungrouped__";
@@ -27,6 +28,14 @@ export interface SidebarGroupCapabilities {
 export interface SidebarWorkspaceView {
   key: string;
   workspace: Workspace;
+  /** By-task axis: this row is a subsession, listed under its parent. */
+  isSubsession?: boolean;
+  /** By-task axis: how many subsession rows follow this parent. */
+  subsessionCount?: number;
+  /** By-task axis: the parent's subsessions are hidden. */
+  subsessionsHidden?: boolean;
+  /** By-task axis, hidden subsessions: the parent's sessions and theirs, for the row's dot. */
+  subtree?: SessionResponse[];
 }
 
 export interface SidebarGroup {
@@ -180,6 +189,134 @@ export function buildSessionGroups(
   });
 
   return groups;
+}
+
+// Bucket for sessions with no task; also a localStorage collapse key.
+export const NO_TASK_GROUP_ID = "__no_task__";
+
+const SIGNAL_RANK: Record<string, number> = { answer: 0, unset: 1, info: 2, done: 4 };
+
+/** How pressing a set of sessions is: [color rank, -priority], lower first. Running sits between information and done. */
+function pressing(sessions: readonly SessionResponse[]): [number, number] {
+  let best: [number, number] = [5, 0];
+  for (const s of sessions) {
+    if (s.archived_at != null || s.snoozed_until != null || s.trashed_at != null) continue;
+    const running = s.status === "Running" || s.status === "Starting" || s.status === "Creating";
+    const rank = s.signal ? (SIGNAL_RANK[s.signal] ?? 5) : running ? 3 : 5;
+    const cand: [number, number] = [rank, -(s.priority ?? 0)];
+    if (cand[0] < best[0] || (cand[0] === best[0] && cand[1] < best[1])) best = cand;
+  }
+  return best;
+}
+
+/**
+ * The by-task axis (docs/guides/session-tasks.md): one group per task with a live session, "No task" last, groups
+ * ordered by their most pressing session, and each subsession right after its parent.
+ */
+export function buildTaskGroups(
+  workspaces: Workspace[],
+  opts: {
+    idleDecayWindowMs: number;
+    sortMode: SidebarSortMode;
+    pluginSort?: PluginSortContext;
+    pluginAttention?: ReadonlySet<string>;
+    taskTitles: ReadonlyMap<number, string>;
+    isCollapsed: (groupId: string) => boolean;
+    areSubsessionsHidden: (parentWorkspaceId: string) => boolean;
+  },
+): SidebarGroup[] {
+  const compareWorkspace = opts.pluginSort
+    ? compareWorkspacesByPluginSort(opts.pluginSort)
+    : compareWorkspacesForComputedSortMode(opts.sortMode, opts.pluginAttention);
+  const byId = new Map<string, SessionResponse>();
+  for (const ws of workspaces) for (const s of ws.sessions) byId.set(s.id, s);
+
+  const byTask = new Map<number | null, SidebarWorkspaceView[]>();
+  for (const ws of workspaces) {
+    const slices = new Map<number | null, SessionResponse[]>();
+    for (const s of ws.sessions) {
+      const task = sessionTask(s, byId);
+      const slice = slices.get(task);
+      if (slice) slice.push(s);
+      else slices.set(task, [s]);
+    }
+    for (const [task, sessions] of slices) {
+      const sliced: Workspace = {
+        ...ws,
+        sessions,
+        status: sessions.some((s) => isSessionActive(s, opts.idleDecayWindowMs)) ? "active" : "idle",
+      };
+      const view: SidebarWorkspaceView = { key: `task:${task ?? ""}::${ws.id}`, workspace: sliced };
+      const bucket = byTask.get(task);
+      if (bucket) bucket.push(view);
+      else byTask.set(task, [view]);
+    }
+  }
+
+  const groups: SidebarGroup[] = [];
+  for (const [task, views] of byTask) {
+    views.sort((a, b) => compareWorkspace(a.workspace, b.workspace));
+    // A view is a subsession when its first session's parent sits in another view of this group.
+    const viewOf = new Map<string, SidebarWorkspaceView>();
+    for (const v of views) for (const s of v.workspace.sessions) viewOf.set(s.id, v);
+    const children = new Map<SidebarWorkspaceView, SidebarWorkspaceView[]>();
+    const tops: SidebarWorkspaceView[] = [];
+    for (const v of views) {
+      const parentId = v.workspace.sessions[0]?.parent_session_id;
+      const parent = parentId ? viewOf.get(parentId) : undefined;
+      if (parent && parent !== v) children.set(parent, [...(children.get(parent) ?? []), v]);
+      else tops.push(v);
+    }
+    const ordered: SidebarWorkspaceView[] = [];
+    for (const top of tops) {
+      const subs = children.get(top) ?? [];
+      if (subs.length === 0) {
+        ordered.push(top);
+        continue;
+      }
+      const hidden = opts.areSubsessionsHidden(top.workspace.id);
+      ordered.push({
+        ...top,
+        subsessionCount: subs.length,
+        subsessionsHidden: hidden,
+        subtree: hidden ? [...top.workspace.sessions, ...subs.flatMap((c) => c.workspace.sessions)] : undefined,
+      });
+      if (!hidden) for (const sub of subs) ordered.push({ ...sub, isSubsession: true });
+    }
+    const id = task == null ? NO_TASK_GROUP_ID : `task:${task}`;
+    const name = task == null ? "No task" : taskLabel(task, opts.taskTitles);
+    groups.push({
+      id,
+      kind: "sessionGroup",
+      displayName: name,
+      defaultDisplayName: name,
+      alias: null,
+      color: null,
+      remoteOwnerKey: null,
+      workspaces: ordered,
+      status: views.some((v) => v.workspace.status === "active") ? "active" : "idle",
+      collapsed: opts.isCollapsed(id),
+      capabilities: { appearance: false, reorder: false, create: "generic" },
+      registeredProjects: [],
+      pinned: false,
+      pinnedEmpty: false,
+    });
+  }
+
+  const allSessions = (g: SidebarGroup) => (byTask.get(taskOfGroupId(g.id)) ?? []).flatMap((v) => v.workspace.sessions);
+  const rank = new Map(groups.map((g) => [g.id, pressing(allSessions(g))] as const));
+  groups.sort((a, b) => {
+    if (a.id === NO_TASK_GROUP_ID) return 1;
+    if (b.id === NO_TASK_GROUP_ID) return -1;
+    const [ra, pa] = rank.get(a.id)!;
+    const [rb, pb] = rank.get(b.id)!;
+    return ra - rb || pa - pb || taskOfGroupId(b.id)! - taskOfGroupId(a.id)!;
+  });
+  return groups;
+}
+
+function taskOfGroupId(id: string): number | null {
+  return id === NO_TASK_GROUP_ID ? null : Number(id.slice("task:".length));
 }
 
 export function sidebarGroupHasLiveWorkspace(group: SidebarGroup): boolean {

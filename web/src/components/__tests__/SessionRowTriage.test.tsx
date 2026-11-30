@@ -188,6 +188,64 @@ describe("SessionRow signal", () => {
   });
 });
 
+describe("SessionRow subsessions and task", () => {
+  it("marks a subsession row and toggles a parent's subsessions without opening the session", () => {
+    const { rerenderRow } = renderRow(ws(), { isSubsession: true });
+    expect(testId("sidebar-subsession-mark")).not.toBeNull();
+    expect(testId("sidebar-subsessions-toggle")).toBeNull();
+    const onToggle = vi.fn();
+    rerenderRow(ws(), { subsessions: { count: 2, hidden: true, onToggle } });
+    expect(testId("sidebar-subsession-mark")).toBeNull();
+    const toggle = screen.getByTestId("sidebar-subsessions-toggle");
+    expect(toggle.getAttribute("aria-label")).toBe("Show 2 subsessions");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("a parent with hidden subsessions shows the most pressing dot of its subtree", () => {
+    const own = makeSession({ status: "Idle", signal: "done" });
+    const child = makeSession({ id: "c1", status: "Idle", signal: "answer", priority: 7 });
+    renderRow(makeWorkspace("w", [own]), { signalSessions: [own, child] });
+    expect(testId("sidebar-session-signal")!.getAttribute("data-signal")).toBe("answer");
+  });
+
+  it("New subsession starts a session like the row's and places it under it", async () => {
+    fetchSpy.mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () => (url === "/api/sessions" ? makeSession({ id: "new1" }) : makeSession({ id: "new1" })),
+    }));
+    openRowMenu(ws({ id: "parent1", project_path: "/p", tool: "claude", profile: "main" }));
+    click("sidebar-context-menu-new-subsession");
+    await vi.waitFor(() => expect(fetchSpy.mock.calls.length).toBeGreaterThanOrEqual(2));
+    const [createUrl, createInit] = fetchSpy.mock.calls[0]!;
+    expect(createUrl).toBe("/api/sessions");
+    expect(JSON.parse(createInit.body)).toMatchObject({ path: "/p", tool: "claude", profile: "main" });
+    const [parentUrl, parentInit] = fetchSpy.mock.calls[1]!;
+    expect(parentUrl).toBe("/api/sessions/new1/parent");
+    expect(JSON.parse(parentInit.body)).toEqual({ parent: "parent1" });
+    cleanup();
+    // One level only: a subsession offers none.
+    openRowMenu(ws({ parent_session_id: "parent1" }));
+    expect(testId("sidebar-context-menu-new-subsession")).toBeNull();
+  });
+
+  it("Set task stores the number typed and refuses what is not one", async () => {
+    openRowMenu(ws({ id: "sess-t" }));
+    click("sidebar-context-menu-set-task");
+    const input = screen.getByTestId("session-task-modal-input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "abc" } });
+    click("session-task-modal-save");
+    expect(testId("session-task-modal-error")).not.toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "#1915" } });
+    click("session-task-modal-save");
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    expect(firstRequest(fetchSpy)).toEqual({ url: "/api/sessions/sess-t/task", method: "PATCH", body: { task: 1915 } });
+  });
+});
+
 describe("SessionRow unread", () => {
   it("hides the menu item when the feature is disabled", () => {
     openRowMenu(ws({ unread: true }), { unread: false });

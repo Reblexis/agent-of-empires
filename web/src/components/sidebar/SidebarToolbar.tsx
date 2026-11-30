@@ -12,6 +12,7 @@ type PluginSortRef = { pluginId: string; entryId: string };
 
 /** Each click moves to the next grouping axis. */
 const AXES: Record<SidebarAxis, { next: SidebarAxis; heading: string; tooltip: string; aria: string }> = {
+  task: { next: "repo", heading: "Sessions", tooltip: "Grouping: by task", aria: "Group sessions by task" },
   repo: { next: "org", heading: "Sessions", tooltip: "Grouping: by repository", aria: "Group sessions by repository" },
   org: {
     next: "group",
@@ -26,7 +27,7 @@ const AXES: Record<SidebarAxis, { next: SidebarAxis; heading: string; tooltip: s
     aria: "Group sessions by user group",
   },
   "repo+group": {
-    next: "repo",
+    next: "task",
     heading: "Sessions",
     tooltip: "Grouping: by repository, then user group",
     aria: "Group sessions by repository, then user group",
@@ -85,11 +86,11 @@ export function SidebarToolbar({
           <Tooltip text={axisSpec.tooltip}>
             <button
               onClick={() => onAxisChange(axisSpec.next)}
-              aria-pressed={axis !== "repo"}
-              aria-label={axis === "repo" ? axisSpec.aria : `${axisSpec.aria}, currently pressed`}
+              aria-pressed={axis !== "task"}
+              aria-label={axis === "task" ? axisSpec.aria : `${axisSpec.aria}, currently pressed`}
               data-testid="sidebar-axis-toggle"
               data-axis={axis}
-              className={`${TOOLBAR_BUTTON} ${TOOLBAR_TINT(axis !== "repo")}`}
+              className={`${TOOLBAR_BUTTON} ${TOOLBAR_TINT(axis !== "task")}`}
             >
               <Layers className="h-3.5 w-3.5" />
             </button>

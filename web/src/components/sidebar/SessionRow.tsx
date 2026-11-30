@@ -1,11 +1,11 @@
 import { memo, useRef, useState } from "react";
 import { Pin, X } from "lucide-react";
-import type { Workspace } from "../../lib/types";
+import type { SessionResponse, Workspace } from "../../lib/types";
 import { renameSession } from "../../lib/api";
 import { sessionRowChromeClass } from "../../lib/sessionRowChrome";
 import { useSessionColorsEnabled } from "../../lib/sessionColors";
 import { useSidebarCompact } from "../../lib/sidebarCompact";
-import { signalColor, signalShowsPriority, workspaceSignal } from "../../lib/sessionSignal";
+import { sessionsSignal, signalColor, signalShowsPriority, workspaceSignal } from "../../lib/sessionSignal";
 import type { OptimisticTriage } from "../../lib/sidebarOptimistic";
 import { reportError, reportInfo } from "../../lib/toastBus";
 import { StatusGlyph } from "../StatusGlyph";
@@ -31,6 +31,12 @@ export interface SessionRowProps extends SessionActionHandlers {
   onActivate: RowActivate;
   readOnly?: boolean;
   indented?: boolean;
+  /** By-task axis: a subsession row, drawn one level under its parent. */
+  isSubsession?: boolean;
+  /** By-task axis: this parent's subsessions and the toggle that hides them. */
+  subsessions?: { count: number; hidden: boolean; onToggle: () => void };
+  /** The sessions the dot speaks for, when not the row's own (a parent with hidden subsessions). */
+  signalSessions?: SessionResponse[];
   optimistic: OptimisticTriage;
   bulkApi: RowBulkApi;
 }
@@ -41,7 +47,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   const compact = useSidebarCompact();
   const { model, setNotify, setColor } = useSessionRowModel(workspace, props.optimistic, isActive);
   const { label, sessionId, isDeleting, navigationSession } = model;
-  const signal = workspaceSignal(workspace);
+  const signal = props.signalSessions ? sessionsSignal(props.signalSessions) : workspaceSignal(workspace);
 
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState(label);
@@ -184,7 +190,28 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
         } ${sessionRowChromeClass(isActive, isSelected)} ${isDeleting ? "opacity-50 pointer-events-none" : ""} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500`}
       >
         {isSelected && <span className="sr-only">Selected</span>}
-        <div className="flex items-center gap-2">
+        <div className={`flex items-center gap-2 ${props.isSubsession ? "pl-5" : ""}`}>
+          {props.isSubsession && (
+            <span aria-hidden="true" data-testid="sidebar-subsession-mark" className="shrink-0 text-text-dim">
+              └
+            </span>
+          )}
+          {props.subsessions && (
+            <button
+              type="button"
+              data-testid="sidebar-subsessions-toggle"
+              aria-expanded={!props.subsessions.hidden}
+              aria-label={`${props.subsessions.hidden ? "Show" : "Hide"} ${props.subsessions.count} subsession${props.subsessions.count === 1 ? "" : "s"}`}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                props.subsessions?.onToggle();
+              }}
+              className="-ml-1 shrink-0 cursor-pointer rounded px-1 text-[11px] text-text-dim hover:bg-surface-800 hover:text-text-primary"
+            >
+              {props.subsessions.hidden ? `▸ ${props.subsessions.count}` : "▾"}
+            </button>
+          )}
           {signal ? (
             <span
               data-testid="sidebar-session-signal"

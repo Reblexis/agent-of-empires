@@ -389,6 +389,8 @@ const requestCases: RequestCase[] = [
   ],
   ["PATCH /api/sessions/s1/snooze", () => api.setSessionSnooze("s1", 60), { body: { minutes: 60 } }],
   ["PATCH /api/sessions/s1/unread", () => api.setSessionUnread("s1", true), { body: { unread: true } }],
+  ["PATCH /api/sessions/s1/task", () => api.setSessionTask("s1", 1915), { body: { task: 1915 } }],
+  ["PATCH /api/sessions/s1/parent", () => api.setSessionParent("s1", "p1"), { body: { parent: "p1" } }],
   [
     "POST /api/sessions/s1/priority",
     () => api.setSessionPriority("s1", 0, "done"),

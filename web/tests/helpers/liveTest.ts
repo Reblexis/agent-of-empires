@@ -47,6 +47,15 @@ export async function seedAuth(page: Page, handle: ServeHandle): Promise<void> {
       }
     }, handle.deviceBindingSecret);
   }
+  // Live scenarios were written against the by-repo list (see mockedTest.ts).
+  await page.addInitScript(() => {
+    try {
+      if (window.localStorage.getItem("aoe-sidebar-axis-v2") === null)
+        window.localStorage.setItem("aoe-sidebar-axis-v2", "repo");
+    } catch {
+      // localStorage is unavailable on some origins.
+    }
+  });
 }
 
 /** The cookie and device-binding headers the SPA's fetch interceptor adds. */

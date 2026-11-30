@@ -93,6 +93,9 @@ interface RowOptions {
   onStart?: (sessionId: string) => void;
   onSwitchView?: (sessionId: string, toStructured: boolean) => void;
   onClose?: (sessionIds: string[]) => void;
+  isSubsession?: boolean;
+  subsessions?: { count: number; hidden: boolean; onToggle: () => void };
+  signalSessions?: SessionResponse[];
 }
 
 /** A single unselected SessionRow wired to the real triage hook, as the sidebar wires it. */
@@ -105,6 +108,9 @@ function Row({
   onStart,
   onSwitchView,
   onClose,
+  isSubsession,
+  subsessions,
+  signalSessions,
 }: RowOptions & { ws: Workspace }) {
   const triage = useSidebarTriage(useMemo(() => [ws], [ws]));
   return (
@@ -118,6 +124,9 @@ function Row({
       onStart={onStart}
       onSwitchView={onSwitchView}
       onClose={onClose}
+      isSubsession={isSubsession}
+      subsessions={subsessions}
+      signalSessions={signalSessions}
       readOnly={readOnly}
       optimistic={triage.optimisticFor(ws.id)}
       onPinToggle={triage.pinToggle}

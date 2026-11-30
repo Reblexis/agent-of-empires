@@ -4,7 +4,9 @@ import type { SessionResponse, Workspace } from "../../lib/types";
 import {
   attachSessionProject,
   createSession,
+  setSessionParent,
   setSessionPriority,
+  setSessionTask,
   setWorktreeName,
   smartRenameSession,
   summarizeSession,
@@ -23,10 +25,11 @@ import type { RowModel } from "./rowModel";
 import { BulkTriageMenuItems, SingleRowMenuItems, type SingleRowActions } from "./SessionRowMenu";
 import type { SessionAction } from "./sessionActionTargets";
 import { SnoozeModal } from "./SnoozeModal";
+import { TaskModal } from "./TaskModal";
 import type { RowBulkApi, RowContextScope } from "./types";
 import { WorkdirNameModal } from "./WorkdirNameModal";
 
-type Modal = "snooze" | "workdir" | "addProject" | "group" | null;
+type Modal = "snooze" | "workdir" | "addProject" | "group" | "task" | null;
 
 /** What a session's actions call back into; the sidebar and a plugin page's host menu both supply them. */
 export interface SessionActionHandlers {
@@ -183,6 +186,28 @@ function buildRowActions(
       props.onCreateSession && model.newSessionRepoPath
         ? after(() => props.onCreateSession!(model.newSessionRepoPath!))
         : undefined,
+    newSubsession:
+      model.firstSession && !model.firstSession.parent_session_id
+        ? after(async () => {
+            const parent = model.firstSession!;
+            const result = await createSession({
+              path: parent.project_path,
+              tool: parent.tool,
+              view: parent.view,
+              group: parent.group_path || undefined,
+              profile: parent.profile || undefined,
+            });
+            if (!result.ok || !result.session) {
+              reportError(result.error ?? "Could not start the subsession. Please try again.");
+              return;
+            }
+            if (!(await setSessionParent(result.session.id, parent.id))) {
+              reportError("The session started, but could not be placed under its parent.");
+            }
+            requestOpenSession(result.session.id);
+          })
+        : undefined,
+    setTask: after(() => setModal("task")),
     editWorkdir: after(() => setModal("workdir")),
     addProject: after(() => setModal("addProject")),
     editGroup: after(() => setModal("group")),
@@ -256,6 +281,17 @@ function RowModals({
         sessionTitle={model.sessionTitle || label}
         currentGroup={model.firstSession?.group_path ?? ""}
         onSave={async (group) => (sessionId ? updateSessionGroup(sessionId, group) : false)}
+        onClose={close}
+      />,
+      document.body,
+    );
+  }
+  if (modal === "task") {
+    return createPortal(
+      <TaskModal
+        sessionTitle={model.sessionTitle || label}
+        currentTask={model.firstSession?.task ?? null}
+        onSave={async (task) => (sessionId ? (await setSessionTask(sessionId, task)) !== null : false)}
         onClose={close}
       />,
       document.body,

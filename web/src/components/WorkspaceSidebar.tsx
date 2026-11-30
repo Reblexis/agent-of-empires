@@ -71,6 +71,8 @@ interface Props {
   onSettings: () => void;
   onDeleteSession?: (sessionIds: string[]) => void;
   onCloseSession?: (sessionIds: string[]) => void;
+  /** By-task axis: show or hide a parent row's subsessions. */
+  onToggleSubsessions?: (parentWorkspaceId: string) => void;
   /** Receives every session id of the trashed workspace. */
   onRestoreSession?: (sessionIds: string[]) => void;
   onEmptyTrash?: () => void;
@@ -245,6 +247,16 @@ export function WorkspaceSidebar(props: Props) {
     onArchiveGroup,
     rowProps: (v: SidebarWorkspaceView) => ({
       workspace: v.workspace,
+      isSubsession: v.isSubsession,
+      subsessions:
+        v.subsessionCount && props.onToggleSubsessions
+          ? {
+              count: v.subsessionCount,
+              hidden: !!v.subsessionsHidden,
+              onToggle: () => props.onToggleSubsessions?.(v.workspace.id),
+            }
+          : undefined,
+      signalSessions: v.subtree,
       isActive: v.workspace.id === selection.displayedActiveId,
       isSelected: selection.isSelected(v.workspace.id),
       onActivate: selection.handleRowActivate,

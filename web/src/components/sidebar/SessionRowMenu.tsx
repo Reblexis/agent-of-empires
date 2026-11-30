@@ -85,6 +85,9 @@ export function BulkTriageMenuItems({
 
 export interface SingleRowActions {
   newSession?: () => void;
+  /** Absent on a subsession: subsessions are one level only. */
+  newSubsession?: () => void;
+  setTask: () => void;
   rename: () => void;
   editWorkdir: () => void;
   addProject: () => void;
@@ -199,6 +202,16 @@ export function SingleRowMenuItems({
       {write && a.newSession && (
         <MenuItem onClick={a.newSession} testId="sidebar-context-menu-new-session" icon={icon(Plus)}>
           New session in this project
+        </MenuItem>
+      )}
+      {write && a.newSubsession && (
+        <MenuItem onClick={a.newSubsession} testId="sidebar-context-menu-new-subsession" icon={icon(GitFork)}>
+          New subsession
+        </MenuItem>
+      )}
+      {write && (
+        <MenuItem onClick={a.setTask} testId="sidebar-context-menu-set-task" icon={icon(Pencil)}>
+          Set task
         </MenuItem>
       )}
       {more && (

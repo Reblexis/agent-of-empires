@@ -1981,6 +1981,16 @@ export function setSessionSnooze(id: string, minutes: number | null): Promise<Se
   return sessionUpdate(id, "snooze", jsonInit("PATCH", { minutes }));
 }
 
+/** Assign the session to a planner task by number; `null` clears (docs/guides/session-tasks.md). */
+export function setSessionTask(id: string, task: number | null): Promise<SessionResponse | null> {
+  return sessionUpdate(id, "task", jsonInit("PATCH", { task }));
+}
+
+/** Make the session a subsession of `parent`; `null` makes it a top session again. */
+export function setSessionParent(id: string, parent: string | null): Promise<SessionResponse | null> {
+  return sessionUpdate(id, "parent", jsonInit("PATCH", { parent }));
+}
+
 /** Score the session like `aoe session priority`: 0 to 10, `null` clears. */
 export function setSessionPriority(
   id: string,

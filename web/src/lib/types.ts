@@ -50,6 +50,11 @@ export interface SessionResponse {
    *  (yellow) when it stopped without one, null while running or stopped.
    *  See docs/guides/session-priority.md, "The session state and its color". */
   signal?: "answer" | "info" | "done" | "unset" | null;
+  /** The session's own planner task (assigned, or read from its title), or null; a subsession inherits its
+   *  parent's through `sessionTask`. See docs/guides/session-tasks.md. */
+  task?: number | null;
+  /** The parent session's id when this one is a subsession. */
+  parent_session_id?: string | null;
   /** The session's forecast card in brief, for the sidebar chip and to tell
    *  the session band when to refetch the full card. Null when the session
    *  has no card. See docs/guides/session-forecast.md. */

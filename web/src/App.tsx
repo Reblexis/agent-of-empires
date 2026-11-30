@@ -27,6 +27,8 @@ import { setSessionLinkTargets } from "./lib/liveTermLines";
 import { useLastSessionRestore } from "./hooks/useLastSessionRestore";
 import { SCRATCH_GROUP_ID, useRepoGroups } from "./hooks/useRepoGroups";
 import { useSessionGroups } from "./hooks/useSessionGroups";
+import { useTaskGroups } from "./hooks/useTaskGroups";
+import { sessionTask, taskLabel } from "./lib/sessionTask";
 import { useAttentionJump } from "./hooks/useAttentionJump";
 import { useNestedSidebarGroups } from "./hooks/useNestedSidebarGroups";
 import { useOrgGroups } from "./hooks/useOrgGroups";
@@ -548,11 +550,24 @@ function AppContent({
   // repo axis maps in via an adapter, the user-group axis is already in
   // that shape. Collapse routing follows the active axis so the two
   // axes keep independent collapse state. See #1234.
+  // The by-task axis (docs/guides/session-tasks.md) is in the same shape as the user-group axis.
+  const {
+    groups: taskGroups,
+    toggleGroupCollapsed: toggleTaskCollapsed,
+    toggleSubsessions,
+    taskTitles,
+  } = useTaskGroups(workspaces, sidebarSortMode, sidebarAxis === "task", pluginSort, pluginAttention);
   const sidebarGroups = useMemo(
-    () => (sidebarAxis === "group" ? sessionGroups : repoGroups.map(repoGroupToSidebarGroup)),
-    [sidebarAxis, sessionGroups, repoGroups],
+    () =>
+      sidebarAxis === "task"
+        ? taskGroups
+        : sidebarAxis === "group"
+          ? sessionGroups
+          : repoGroups.map(repoGroupToSidebarGroup),
+    [sidebarAxis, taskGroups, sessionGroups, repoGroups],
   );
-  const toggleSidebarGroup = sidebarAxis === "group" ? toggleGroupCollapsed : toggleRepoCollapsed;
+  const toggleSidebarGroup =
+    sidebarAxis === "task" ? toggleTaskCollapsed : sidebarAxis === "group" ? toggleGroupCollapsed : toggleRepoCollapsed;
 
   // Drag-end handler for the sidebar. Optimistically applies the new
   // order locally so the row snaps into place, then persists to the
@@ -857,6 +872,11 @@ function AppContent({
     return workspaces.find((w) => w.sessions.some((s) => s.id === activeSessionId));
   }, [workspaces, activeSessionId]);
   const activeSession = activeWorkspace?.sessions.find((s) => s.id === activeSessionId);
+  const activeTaskLabel = useMemo(() => {
+    if (!activeSession) return null;
+    const task = sessionTask(activeSession, new Map(sessions.map((s) => [s.id, s])));
+    return task == null ? null : taskLabel(task, taskTitles);
+  }, [activeSession, sessions, taskTitles]);
   const allPaneIds: string[] = [
     ...(caps.cityhall ? [] : ["timeline", "inbox"]),
     // CityHall client mode hides the code-inspection panes (diff, files) and
@@ -2489,6 +2509,7 @@ function AppContent({
           <TopBar
             activeWorkspace={activeWorkspace}
             activeSession={activeSession ?? null}
+            activeTaskLabel={activeTaskLabel}
             onToggleSidebar={handleToggleSidebar}
             onOpenPalette={() => setShowPalette(true)}
             onToggleDiff={toggleDiff}
@@ -2565,6 +2586,7 @@ function AppContent({
               onSettings={handleOpenSettings}
               onDeleteSession={handleDeleteSession}
               onCloseSession={trashNow}
+              onToggleSubsessions={toggleSubsessions}
               onRestoreSession={handleRestoreSession}
               onEmptyTrash={handleEmptyTrash}
               onStopSession={handleStopSession}

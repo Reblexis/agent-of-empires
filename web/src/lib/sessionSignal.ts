@@ -13,8 +13,13 @@ export interface RowSignal {
 }
 
 export function workspaceSignal(ws: Workspace): RowSignal | null {
+  return sessionsSignal(ws.sessions);
+}
+
+/** The most pressing signal among `sessions`: a row's own, or a parent's with its hidden subsessions. */
+export function sessionsSignal(sessions: readonly SessionResponse[]): RowSignal | null {
   let best: RowSignal | null = null;
-  for (const s of ws.sessions) {
+  for (const s of sessions) {
     if (!s.signal) continue;
     const priority = s.priority ?? 0;
     if (!best || ORDER.indexOf(s.signal) < ORDER.indexOf(best.signal)) best = { signal: s.signal, priority };
