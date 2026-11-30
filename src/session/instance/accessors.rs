@@ -19,6 +19,7 @@ impl Instance {
             project_path: project_path.to_string(),
             group_path: String::new(),
             parent_session_id: None,
+            task: None,
             command: String::new(),
             extra_args: String::new(),
             tool: "claude".to_string(),
@@ -562,6 +563,14 @@ impl Instance {
             .then(|| self.sandbox_capture_store_path())
             .flatten()
     }
+    /// The session's own task: the assigned number, else the one its title
+    /// starts with. A subsession's inheritance is the reader's rule. See
+    /// docs/guides/session-tasks.md.
+    pub fn own_task(&self) -> Option<u32> {
+        self.task
+            .or_else(|| crate::session::task_in_title(&self.title))
+    }
+
     pub fn is_sub_session(&self) -> bool {
         self.parent_session_id.is_some()
     }

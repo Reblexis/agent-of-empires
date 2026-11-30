@@ -724,6 +724,8 @@ mod workspace_ordering_tests {
             priority: 0,
             priority_ask: None,
             signal: None,
+            task: None,
+            parent_session_id: None,
             pinned_at: None,
             archived_at: None,
             snoozed_until: None,

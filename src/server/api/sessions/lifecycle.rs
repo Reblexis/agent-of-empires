@@ -69,6 +69,20 @@ pub struct UpdateSnoozeBody {
 }
 
 #[derive(Deserialize)]
+pub struct UpdateTaskBody {
+    /// A task number assigns it; `null` clears. Checked by hand so every bad
+    /// value is a 400. See docs/guides/session-tasks.md.
+    pub task: serde_json::Value,
+}
+
+#[derive(Deserialize)]
+pub struct UpdateParentBody {
+    /// The parent session's id makes this session its subsession; `null`
+    /// makes it a top session again.
+    pub parent: Option<String>,
+}
+
+#[derive(Deserialize)]
 pub struct UpdateUnreadBody {
     /// `true` flags the session manually unread; `false` marks it read,
     /// clearing both auto and manual markers. The auto-clear on view is driven
@@ -224,6 +238,138 @@ pub async fn update_session_color(
     let response =
         SessionResponse::from_instance(&*inst, crate::claude_settings::read_tui_fullscreen());
     (StatusCode::OK, Json(serde_json::json!(response))).into_response()
+}
+
+/// `Some(None)` for `null` (clear), `Some(Some(n))` for a task number above 0,
+/// `None` for anything else.
+fn task_body_value(value: &serde_json::Value) -> Option<Option<u32>> {
+    if value.is_null() {
+        return Some(None);
+    }
+    value
+        .as_u64()
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|n| *n > 0)
+        .map(Some)
+}
+
+/// Persist one change to a session and return it, for the small metadata
+/// routes whose only work is that change.
+async fn apply_session_change(
+    state: &Arc<AppState>,
+    id: String,
+    label: &'static str,
+    change: impl Fn(&mut Instance) + Clone + Send + 'static,
+) -> axum::response::Response {
+    let lock = state.instance_lock(&id).await;
+    let _guard = lock.lock().await;
+
+    let profile = {
+        let instances = state.instances.read().await;
+        let Some(inst) = instances.iter().find(|i| i.id == id) else {
+            return session_not_found();
+        };
+        inst.source_profile.clone()
+    };
+
+    // Persist first; only mutate memory once disk is durable. See #1589.
+    let persist_id = id.clone();
+    let persist_change = change.clone();
+    if persist_session_update(profile, label, state.file_watch.clone(), move |instances| {
+        if let Some(inst) = instances.iter_mut().find(|i| i.id == persist_id) {
+            persist_change(inst);
+        }
+    })
+    .await
+    .is_err()
+    {
+        return persist_failed_response();
+    }
+
+    let mut instances = state.instances.write().await;
+    let Some(inst) = instances.iter_mut().find(|i| i.id == id) else {
+        tracing::warn!(target: "http.api.sessions", session = %id, "{label}: instance vanished after persist");
+        return crate::server::api::session_gone_after_persist();
+    };
+    change(inst);
+    let response =
+        SessionResponse::from_instance(&*inst, crate::claude_settings::read_tui_fullscreen());
+    (StatusCode::OK, Json(serde_json::json!(response))).into_response()
+}
+
+/// Assign a session to a planner task. See docs/guides/session-tasks.md.
+pub async fn update_session_task(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    body: Result<Json<UpdateTaskBody>, axum::extract::rejection::JsonRejection>,
+) -> impl IntoResponse {
+    if let Some(resp) = cityhall_block_non_structured(&state, &id).await {
+        return resp;
+    }
+    if state.read_only {
+        return crate::server::api::read_only_response();
+    }
+    let Some(task) = body.ok().and_then(|Json(b)| task_body_value(&b.task)) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "task must be a task number or null"})),
+        )
+            .into_response();
+    };
+    apply_session_change(&state, id, "task update", move |inst| inst.task = task).await
+}
+
+/// Make a session another's subsession, one level only. See
+/// docs/guides/session-tasks.md.
+pub async fn update_session_parent(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    body: Result<Json<UpdateParentBody>, axum::extract::rejection::JsonRejection>,
+) -> impl IntoResponse {
+    if let Some(resp) = cityhall_block_non_structured(&state, &id).await {
+        return resp;
+    }
+    if state.read_only {
+        return crate::server::api::read_only_response();
+    }
+    let Json(body) = match body {
+        Ok(b) => b,
+        Err(rej) => return rej.into_response(),
+    };
+    let parent = body.parent;
+    if let Some(parent_id) = &parent {
+        let instances = state.instances.read().await;
+        let refusal = subsession_refusal(&instances, &id, parent_id);
+        if let Some(why) = refusal {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": why})),
+            )
+                .into_response();
+        }
+    }
+    apply_session_change(&state, id, "parent update", move |inst| {
+        inst.parent_session_id = parent.clone()
+    })
+    .await
+}
+
+/// Why `id` cannot become a subsession of `parent_id`, or `None` when it can:
+/// the parent must exist, be another session and a top session, and `id` must
+/// have no subsessions of its own.
+fn subsession_refusal(instances: &[Instance], id: &str, parent_id: &str) -> Option<&'static str> {
+    if id == parent_id {
+        return Some("a session cannot be its own subsession");
+    }
+    let parent = instances.iter().find(|i| i.id == parent_id);
+    match parent {
+        None => Some("the parent session does not exist"),
+        Some(p) if p.is_sub_session() => Some("a subsession cannot have subsessions"),
+        Some(_) if instances.iter().any(|i| i.parent_session_id.as_deref() == Some(id)) => {
+            Some("a session with subsessions cannot become a subsession")
+        }
+        Some(_) => None,
+    }
 }
 
 /// `Some(None)` for `null` (clear), `Some(Some(v))` for an integer 0 to 10,
@@ -1741,8 +1887,53 @@ pub async fn update_session_unread(
 
 #[cfg(test)]
 mod priority_body_tests {
-    use super::priority_body_value;
+    use super::{priority_body_value, subsession_refusal, task_body_value};
+    use crate::session::Instance;
     use serde_json::json;
+
+    #[test]
+    fn a_task_is_a_number_above_zero_or_null() {
+        let cases = [
+            (json!(1915), Some(Some(1915))),
+            (json!(null), Some(None)),
+            (json!(0), None),
+            (json!(-3), None),
+            (json!(1.5), None),
+            (json!("1915"), None),
+            (json!(99999999999u64), None),
+        ];
+        for (input, want) in cases {
+            assert_eq!(task_body_value(&input), want, "{input}");
+        }
+    }
+
+    #[test]
+    fn subsessions_are_one_level_only() {
+        let mut top = Instance::new("top", "/tmp/top");
+        top.id = "top".into();
+        let mut child = Instance::new("child", "/tmp/child");
+        child.id = "child".into();
+        child.parent_session_id = Some("top".into());
+        let mut other = Instance::new("other", "/tmp/other");
+        other.id = "other".into();
+        let all = [top, child, other];
+        let cases = [
+            ("other", "top", true),
+            ("other", "other", false),
+            ("other", "gone", false),
+            // The parent is itself a subsession.
+            ("other", "child", false),
+            // `top` already has a subsession.
+            ("top", "other", false),
+        ];
+        for (id, parent, allowed) in cases {
+            assert_eq!(
+                subsession_refusal(&all, id, parent).is_none(),
+                allowed,
+                "{id} under {parent}"
+            );
+        }
+    }
 
     #[test]
     fn a_priority_is_an_integer_0_to_10_or_null() {

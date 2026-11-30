@@ -183,6 +183,10 @@ pub struct Instance {
     pub group_path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_session_id: Option<String>,
+    /// The planner task this session is assigned to. Unassigned, the number
+    /// its title starts with counts. See docs/guides/session-tasks.md.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<u32>,
     #[serde(default)]
     pub command: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]

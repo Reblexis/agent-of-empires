@@ -195,6 +195,14 @@ pub struct SessionResponse {
     /// when it stopped without one, `null` while it runs or is stopped.
     #[serde(default)]
     pub signal: Option<crate::session::priority::Signal>,
+    /// The session's own task (`Instance::own_task`), or `null`; a subsession
+    /// inherits its parent's on the reading side. See
+    /// docs/guides/session-tasks.md.
+    #[serde(default)]
+    pub task: Option<u32>,
+    /// The parent session's id when this one is a subsession.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_session_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pinned_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

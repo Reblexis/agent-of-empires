@@ -1473,3 +1473,41 @@ mod tests {
         }
     }
 }
+
+/// The task number a title starts with: `#1915 aoe shows ...` is on task 1915.
+/// The digits must end the word, and 0 is no task.
+pub fn task_in_title(title: &str) -> Option<u32> {
+    let rest = title.trim_start().strip_prefix('#')?;
+    let end = rest
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(rest.len());
+    let after = &rest[end..];
+    if !(after.is_empty() || after.starts_with(char::is_whitespace)) {
+        return None;
+    }
+    rest[..end].parse().ok().filter(|n| *n > 0)
+}
+
+#[cfg(test)]
+mod task_in_title_tests {
+    use super::task_in_title;
+
+    #[test]
+    fn a_title_starting_with_a_task_number_is_on_that_task() {
+        let cases = [
+            ("#1915 aoe shows which sessions need you", Some(1915)),
+            ("  #12 Call the painter", Some(12)),
+            ("#7", Some(7)),
+            ("Fix #1915 later", None),
+            ("#1915: colon ends no word", None),
+            ("#12abc", None),
+            ("#0 nothing", None),
+            ("# 12", None),
+            ("Daily goals", None),
+            ("#99999999999 too big", None),
+        ];
+        for (title, want) in cases {
+            assert_eq!(task_in_title(title), want, "{title:?}");
+        }
+    }
+}

@@ -46,6 +46,11 @@ pub enum SessionCommands {
     /// agent pastes it into its reply. See docs/guides/session-links.md.
     Link(LinkArgs),
 
+    /// Assign the session to a planner task by its number, or `clear`. The
+    /// web dashboard lists sessions under their task. Nothing is created in
+    /// the planner. See docs/guides/session-tasks.md.
+    Task(TaskArgs),
+
     /// Attach another repo to an existing session, creating a worktree for it
     /// and restarting the agent. Moving the session's working directory is
     /// refused while its resume target is a known conversation bound to that
@@ -305,6 +310,53 @@ pub struct CaptureArgs {
 }
 
 #[derive(Args)]
+pub struct TaskArgs {
+    /// The task's number (a leading `#` is accepted), or `clear`.
+    pub task: String,
+    /// Session ID or title. Defaults to `$AOE_INSTANCE_ID`.
+    #[arg(long)]
+    pub session: Option<String>,
+}
+
+/// `12` or `#12` is task 12, `clear` is none; anything else is refused.
+pub fn parse_task_arg(raw: &str) -> Result<Option<u32>> {
+    let raw = raw.trim();
+    if raw.eq_ignore_ascii_case("clear") {
+        return Ok(None);
+    }
+    match raw.strip_prefix('#').unwrap_or(raw).parse::<u32>() {
+        Ok(n) if n > 0 => Ok(Some(n)),
+        _ => bail!("task must be a task number or `clear`, got {raw:?}"),
+    }
+}
+
+async fn task_session(profile: &str, args: TaskArgs) -> Result<()> {
+    let task = parse_task_arg(&args.task)?;
+    let env_id = std::env::var("AOE_INSTANCE_ID").ok();
+    let id =
+        super::session_forecast::resolve_target(profile, args.session.as_deref(), env_id.as_deref())?;
+    let home = crate::session::list_profiles()?
+        .into_iter()
+        .find(|p| {
+            Storage::open_unwatched(p)
+                .and_then(|s| s.load())
+                .is_ok_and(|instances| instances.iter().any(|i| i.id == id))
+        })
+        .unwrap_or_else(|| profile.to_string());
+    let title = Storage::new_unwatched(&home)?.update(|instances, _groups| {
+        super::patch_instance(instances, &id, |inst| {
+            inst.task = task;
+            Ok(inst.title.clone())
+        })
+    })?;
+    match task {
+        Some(n) => println!("✓ '{title}' is on task #{n}"),
+        None => println!("✓ Cleared the task of '{title}'"),
+    }
+    Ok(())
+}
+
+#[derive(Args)]
 pub struct LinkArgs {
     /// Session ID or title. Defaults to `$AOE_INSTANCE_ID`, the session this
     /// command runs in.
@@ -474,6 +526,7 @@ pub async fn run(profile: &str, command: SessionCommands) -> Result<()> {
         SessionCommands::SetWorktreeName(args) => set_worktree_name(profile, args).await,
         SessionCommands::Current(args) => current_session(args).await,
         SessionCommands::Link(args) => link_session(profile, args).await,
+        SessionCommands::Task(args) => task_session(profile, args).await,
         SessionCommands::SetSessionId(args) => set_session_id(profile, args).await,
         SessionCommands::VerifyPointers => verify_pointers(profile).await,
         SessionCommands::AddProject(args) => add_project(profile, args).await,

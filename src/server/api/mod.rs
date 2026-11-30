@@ -61,7 +61,8 @@ pub use sessions::{
     session_diff_file_raw, session_diff_files, session_file, session_file_raw, set_worktree_name,
     start_session, stop_session, summarize_session, trash_session, update_session_archive,
     update_session_color, update_session_diff_base, update_session_group,
-    update_session_notifications, update_session_pin, update_session_priority,
+    update_session_notifications, update_session_parent, update_session_pin,
+    update_session_priority, update_session_task,
     update_session_snooze, update_session_unread, update_workspace_ordering, OutputQuery,
     SendMessageRequest,
 };
@@ -354,6 +355,8 @@ mod tests {
                 "update_session_pin",
                 "update_session_color",
                 "update_session_priority",
+                "update_session_task",
+                "update_session_parent",
                 "update_session_archive",
                 "update_session_snooze",
                 "trash_session",
