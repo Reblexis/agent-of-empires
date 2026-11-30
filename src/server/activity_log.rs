@@ -110,7 +110,8 @@ type Known = HashMap<String, Value>;
 fn session_state(inst: &Instance) -> Value {
     json!({"title": inst.title, "status": inst.status.as_str(), "tool": inst.tool,
         "project": inst.project_path, "parent": inst.parent_session_id,
-        "conversation": inst.agent_session_id, "created": inst.created_at.to_rfc3339()})
+        "conversation": inst.agent_session_id, "created": inst.created_at.to_rfc3339(),
+        "task": inst.own_task()})
 }
 
 fn row(id: &str, state: &Value, removed: bool, now: DateTime<Utc>) -> Value {
@@ -221,6 +222,10 @@ mod tests {
         inst.status = crate::session::Status::Running;
         let rows = session_rows(&mut known, &[inst.clone()], now);
         assert_eq!(rows[0]["status"], "running");
+        assert!(rows[0]["task"].is_null());
+        inst.title = "#42 One".into();
+        let rows = session_rows(&mut known, &[inst.clone()], now);
+        assert_eq!(rows[0]["task"], 42);
         inst.trashed_at = Some(now);
         let rows = session_rows(&mut known, &[inst], now);
         assert_eq!(

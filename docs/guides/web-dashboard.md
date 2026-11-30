@@ -176,13 +176,14 @@ AoE never expands templates. Done tasks and templates are omitted.
 Under its window, a task shows the state the planner records, and nothing where
 none is recorded: progress as a percentage, then own time and clock time, each as
 actual of expected (`own 45m of 1h`), with `-` for an actual never counted. Times appear exactly as the planner
-computed them; AoE never recomputes them. `agent` marks a task whose session is Running.
+computed them; AoE never recomputes them. `agent` marks a task with a Running session.
 
-A task belongs to one session: the only live session whose title starts with the
-task's number (`#42`), or, when no title does, the only live session the task's
-description names by id (8 or 16 hex digits). Archived and trashed sessions are
-not live. Clicking a task with a session opens it. With several candidates or
-none, the task has no session and is not clickable.
+A task's sessions are the live sessions on it ([session tasks](session-tasks.md),
+a subsession's inherited task included) or, when there is none, the one live
+session the task's description names by id (8 or 16 hex digits; several named
+count as none). Archived and trashed sessions are not live. A task may have none.
+With one session, clicking the task opens it. With several, each is listed under
+the task, a parent before its subsessions, and clicking one opens it.
 
 The pane fetches on open and every minute while mounted, refreshes on return to
 the page, and updates now every 15 seconds. Only one fetch runs at a time. It

@@ -74,7 +74,9 @@ it("retains stale data on failure and recovers automatically", async () => {
 });
 
 it("distinguishes unavailable from empty and marks incomplete snapshots", async () => {
-  get.mockResolvedValueOnce(null).mockResolvedValueOnce({ ...snapshot, truncated: true });
+  get
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce({ ...snapshot, truncated: true });
   render(<TimelinePane />);
   await flush();
   expect(screen.getByText("Timeline unavailable")).toBeTruthy();
@@ -127,7 +129,12 @@ it("shows what a task is at and opens its session on click", async () => {
   const opened: unknown[] = [];
   const listen = (e: Event) => opened.push((e as CustomEvent).detail.sessionId);
   window.addEventListener("aoe-open-session", listen);
-  const row = { ...snapshot.tasks[0]!, progress: 20, ownMinutes: 35, expectedMinutes: 60 };
+  const row = {
+    ...snapshot.tasks[0]!,
+    progress: 20,
+    ownMinutes: 35,
+    expectedMinutes: 60,
+  };
   get.mockResolvedValue({
     ...snapshot,
     tasks: [
@@ -135,7 +142,12 @@ it("shows what a task is at and opens its session on click", async () => {
       { ...row, id: "b", number: 43, title: "No session" },
     ],
   });
-  const session = { id: "8c9235711bc24df2", title: "#42 Review", status: "Running" };
+  const session = {
+    id: "8c9235711bc24df2",
+    title: "#42 Review",
+    status: "Running",
+    task: 42,
+  };
   render(<TimelinePane sessions={[session] as never} />);
   await flush();
   expect(screen.getAllByText(/20% · own 35m of 1h/)).toHaveLength(2);
@@ -144,5 +156,38 @@ it("shows what a task is at and opens its session on click", async () => {
   expect(screen.getAllByRole("button")).toHaveLength(1);
   act(() => screen.getByRole("button", { name: /Synthetic review/ }).click());
   expect(opened).toEqual(["8c9235711bc24df2"]);
+  window.removeEventListener("aoe-open-session", listen);
+});
+
+it("a task with several sessions lists each and opens the clicked one", async () => {
+  const opened: unknown[] = [];
+  const listen = (e: Event) => opened.push((e as CustomEvent).detail.sessionId);
+  window.addEventListener("aoe-open-session", listen);
+  get.mockResolvedValue({
+    ...snapshot,
+    tasks: [{ ...snapshot.tasks[0]!, number: 42 }],
+  });
+  const parent = {
+    id: "8c9235711bc24df2",
+    title: "Review",
+    status: "Idle",
+    task: 42,
+  };
+  const child = {
+    id: "57871537aaaaaaaa",
+    title: "Review part",
+    status: "Running",
+    task: null,
+    parent_session_id: parent.id,
+  };
+  render(<TimelinePane sessions={[parent, child] as never} />);
+  await flush();
+  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+    "Review",
+    "Review part",
+  ]);
+  expect(screen.getByText("agent")).toBeTruthy();
+  act(() => screen.getByRole("button", { name: "Review part" }).click());
+  expect(opened).toEqual([child.id]);
   window.removeEventListener("aoe-open-session", listen);
 });

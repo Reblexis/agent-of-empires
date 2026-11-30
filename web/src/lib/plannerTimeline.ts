@@ -1,3 +1,4 @@
+import { sessionTask } from "./sessionTask";
 import type { SessionResponse } from "./types";
 
 export interface PlannerTask {
@@ -36,7 +37,8 @@ export function wallNow(now: Date, timeZone: string): string {
     second: "2-digit",
     hourCycle: "h23",
   }).formatToParts(now);
-  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)!.value;
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)!.value;
   return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}:${part("second")}`;
 }
 
@@ -46,26 +48,44 @@ function bound(point: string | null, end: boolean): string | null {
   if (!point) return null;
   const [date, time] = point.split("T");
   const [year, month = end ? "12" : "01", day] = date!.split("-");
-  const lastDay = new Date(Date.UTC(Number(year), Number(month), 0)).getUTCDate();
-  const [hour = end ? "23" : "00", minute = end ? "59" : "00", second = end ? "59" : "00"] = (time ?? "").split(":");
+  const lastDay = new Date(
+    Date.UTC(Number(year), Number(month), 0),
+  ).getUTCDate();
+  const [
+    hour = end ? "23" : "00",
+    minute = end ? "59" : "00",
+    second = end ? "59" : "00",
+  ] = (time ?? "").split(":");
   return `${year}-${month}-${day ?? (end ? String(lastDay) : "01")}T${hour || (end ? "23" : "00")}:${minute}:${second}`;
 }
 
-const validAmount = (n: unknown, max = Infinity) => n == null || (typeof n === "number" && n >= 0 && n <= max);
+const validAmount = (n: unknown, max = Infinity) =>
+  n == null || (typeof n === "number" && n >= 0 && n <= max);
 
 export function validPlannerSnapshot(value: PlannerSnapshot): boolean {
   try {
     wallNow(new Date(), value.timeZone);
-    if (!Number.isFinite(Date.parse(value.fetchedAt)) || typeof value.truncated !== "boolean") return false;
+    if (
+      !Number.isFinite(Date.parse(value.fetchedAt)) ||
+      typeof value.truncated !== "boolean"
+    )
+      return false;
     return (
       Array.isArray(value.tasks) &&
       value.tasks.every((t) => {
         const validPoint = (p: unknown) => {
           if (p == null) return true;
-          if (typeof p !== "string" || !/^\d{4}(-\d{2}(-\d{2}(T\d{2}(:\d{2}(:\d{2})?)?)?)?)?$/.test(p)) return false;
+          if (
+            typeof p !== "string" ||
+            !/^\d{4}(-\d{2}(-\d{2}(T\d{2}(:\d{2}(:\d{2})?)?)?)?)?$/.test(p)
+          )
+            return false;
           const lo = bound(p, false)!;
           const parsed = new Date(`${lo}Z`);
-          return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 19) === lo;
+          return (
+            Number.isFinite(parsed.getTime()) &&
+            parsed.toISOString().slice(0, 19) === lo
+          );
         };
         return (
           typeof t.id === "string" &&
@@ -75,11 +95,20 @@ export function validPlannerSnapshot(value: PlannerSnapshot): boolean {
           t.number > 0 &&
           ["open", "missed", "done"].includes(t.status) &&
           validAmount(t.progress, 100) &&
-          [t.expectedMinutes, t.expectedClockMinutes, t.ownMinutes, t.clockMinutes].every((m) => validAmount(m)) &&
-          (t.sessionRefs ?? []).every((ref) => /^[0-9a-f]{8}([0-9a-f]{8})?$/.test(ref)) &&
+          [
+            t.expectedMinutes,
+            t.expectedClockMinutes,
+            t.ownMinutes,
+            t.clockMinutes,
+          ].every((m) => validAmount(m)) &&
+          (t.sessionRefs ?? []).every((ref) =>
+            /^[0-9a-f]{8}([0-9a-f]{8})?$/.test(ref),
+          ) &&
           validPoint(t.startDate) &&
           validPoint(t.dueDate) &&
-          (!t.startDate || !t.dueDate || bound(t.startDate, false)! <= bound(t.dueDate, true)!)
+          (!t.startDate ||
+            !t.dueDate ||
+            bound(t.startDate, false)! <= bound(t.dueDate, true)!)
         );
       })
     );
@@ -89,7 +118,10 @@ export function validPlannerSnapshot(value: PlannerSnapshot): boolean {
 }
 
 export function plannerGroups(tasks: PlannerTask[], now: string) {
-  const groups: Record<"now" | "upcoming" | "flexible" | "overdue", PlannerTask[]> = {
+  const groups: Record<
+    "now" | "upcoming" | "flexible" | "overdue",
+    PlannerTask[]
+  > = {
     now: [],
     upcoming: [],
     flexible: [],
@@ -100,17 +132,26 @@ export function plannerGroups(tasks: PlannerTask[], now: string) {
     const start = bound(task.startDate, false);
     const due = bound(task.dueDate, true);
     if (due && due < now) groups.overdue.push(task);
-    else if (!task.startDate?.includes("T") && !task.dueDate?.includes("T")) groups.flexible.push(task);
+    else if (!task.startDate?.includes("T") && !task.dueDate?.includes("T"))
+      groups.flexible.push(task);
     else if (start && start > now) groups.upcoming.push(task);
     else groups.now.push(task);
   }
-  const priority = (a: PlannerTask, b: PlannerTask) => (b.priority ?? 0) - (a.priority ?? 0);
-  const deadline = (t: PlannerTask) => bound(t.dueDate, true) ?? bound(t.startDate, false) ?? "9999";
-  groups.now.sort((a, b) => priority(a, b) || deadline(a).localeCompare(deadline(b)));
-  groups.upcoming.sort(
-    (a, b) => bound(a.startDate, false)!.localeCompare(bound(b.startDate, false)!) || priority(a, b),
+  const priority = (a: PlannerTask, b: PlannerTask) =>
+    (b.priority ?? 0) - (a.priority ?? 0);
+  const deadline = (t: PlannerTask) =>
+    bound(t.dueDate, true) ?? bound(t.startDate, false) ?? "9999";
+  groups.now.sort(
+    (a, b) => priority(a, b) || deadline(a).localeCompare(deadline(b)),
   );
-  groups.flexible.sort((a, b) => deadline(a).localeCompare(deadline(b)) || priority(a, b));
+  groups.upcoming.sort(
+    (a, b) =>
+      bound(a.startDate, false)!.localeCompare(bound(b.startDate, false)!) ||
+      priority(a, b),
+  );
+  groups.flexible.sort(
+    (a, b) => deadline(a).localeCompare(deadline(b)) || priority(a, b),
+  );
   groups.overdue.sort((a, b) => deadline(a).localeCompare(deadline(b)));
   return groups;
 }
@@ -122,7 +163,8 @@ export function plannerWindow(task: PlannerTask): string {
   if (!task.dueDate) return `From ${format(task.startDate)}`;
   if (task.startDate === task.dueDate) return format(task.startDate);
   const due =
-    task.startDate.slice(0, 10) === task.dueDate.slice(0, 10) && task.dueDate.includes("T")
+    task.startDate.slice(0, 10) === task.dueDate.slice(0, 10) &&
+    task.dueDate.includes("T")
       ? task.dueDate.split("T")[1]!
       : format(task.dueDate);
   return `${format(task.startDate)} to ${due}`;
@@ -137,7 +179,11 @@ function minutes(total: number): string {
 
 /** Progress and time spent as the planner returned them; "" when it records neither. */
 export function plannerState(task: PlannerTask): string {
-  const spent = (label: string, actual?: number | null, expected?: number | null) =>
+  const spent = (
+    label: string,
+    actual?: number | null,
+    expected?: number | null,
+  ) =>
     actual == null && expected == null
       ? null
       : `${label} ${actual == null ? "-" : minutes(actual)}${expected == null ? "" : ` of ${minutes(expected)}`}`;
@@ -150,15 +196,24 @@ export function plannerState(task: PlannerTask): string {
     .join(" · ");
 }
 
-type TaskSession = Pick<SessionResponse, "id" | "title"> &
-  Partial<Pick<SessionResponse, "status" | "archived_at" | "trashed_at">>;
-
-/** The one live session a task belongs to, or null when there is none or several. */
-export function taskSession<T extends TaskSession>(task: PlannerTask, sessions: readonly T[]): T | null {
+/** A task's live sessions, parents before their subsessions. Contract: docs/guides/web-dashboard.md. */
+export function taskSessions(
+  task: PlannerTask,
+  sessions: readonly SessionResponse[],
+): SessionResponse[] {
+  const byId = new Map(sessions.map((s) => [s.id, s]));
   const live = sessions.filter((s) => !s.archived_at && !s.trashed_at);
-  const titled = live.filter((s) => new RegExp(`^#${task.number}(?!\\d)`).test(s.title));
-  const found = titled.length
-    ? titled
-    : live.filter((s) => (task.sessionRefs ?? []).some((ref) => s.id.startsWith(ref)));
-  return found.length === 1 ? found[0]! : null;
+  const own = live.filter((s) => sessionTask(s, byId) === task.number);
+  if (own.length === 0) {
+    const named = live.filter((s) =>
+      (task.sessionRefs ?? []).some((ref) => s.id.startsWith(ref)),
+    );
+    return named.length === 1 ? named : [];
+  }
+  const ids = new Set(own.map((s) => s.id));
+  const under = (s: SessionResponse) =>
+    !!s.parent_session_id && ids.has(s.parent_session_id);
+  return own
+    .filter((s) => !under(s))
+    .flatMap((s) => [s, ...own.filter((c) => c.parent_session_id === s.id)]);
 }

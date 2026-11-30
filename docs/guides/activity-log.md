@@ -12,7 +12,8 @@ per line, each with `ts` (UTC) and `kind`:
   scroll there. Written when the session, focus or touched state (input within
   the last minute) changes, and at least once a minute while the browser reports.
 - `session`: a session's `id`, `title`, `status`, `tool`, `project`, `parent`,
-  `conversation` (the agent's own id) and `created`, written when the daemon
+  `conversation` (the agent's own id), `created` and `task` (its own number or null,
+  rules 1 and 2 of [session tasks](session-tasks.md)), written when the daemon
   starts and whenever one of them changes. `removed` is true when it was archived,
   trashed or deleted.
 - `alive`: the daemon is running, once a minute and at start (`start` true).

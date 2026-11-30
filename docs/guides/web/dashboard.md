@@ -32,7 +32,7 @@ back to the agent view when that panel is unavailable.
 ### Timeline pane
 
 The **Timeline** tab shows the planner's now marker, upcoming work and each
-task's state, read-only. Clicking a task opens the session that owns it.
+task's state, read-only. Clicking a task opens its session; a task with several lists each.
 It stays available across sessions and reloads. See the [planner contract](../web-dashboard.md#planner-timeline)
 for date precision, refresh, timezone and operator setup.
 
