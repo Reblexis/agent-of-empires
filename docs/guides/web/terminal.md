@@ -114,4 +114,28 @@ The phone renders the same live view, tuned for touch:
 - **Typing** goes back over the same WebSocket. A paste of any length arrives whole: it is split across several `send-keys` calls of at most 512 bytes each, because tmux 3.7 rejects a command with more than 1000 arguments ("command too long") and each byte is one argument. Tapping the terminal opens the soft keyboard, except in a full-screen app with mouse support, where a tap is a click; the floating keyboard button toggles it either way. The key row adds Esc, Tab, a `Ctrl` toggle, paste, and compose by default, and ends with Enter while the soft keyboard is closed if the row has room; pick and order its keys under Settings > Terminal. Toolbar key sequences consume the one-shot Ctrl modifier, including Enter, Ctrl+C, and held repeats. Drag the joystick above the keyboard button for arrow keys. Compose opens a text box for dictation, autocorrect, and long-press paste, and sends the text as one paste. Its **Picture** button attaches a screenshot or photo from the phone: each chosen image is uploaded exactly like an image pasted on a desktop (the session's `.aoe-pasted-images/`), an image over 4 MB is first scaled down to fit, and its path is added to the message, so the agent reads it as an image. An image that cannot be uploaded adds nothing and says so. Opening the keyboard never resizes the agent's pane.
 - **Pinch** adjusts the font size, resizing the pane once the gesture ends.
 
+### Read view
+
+On a touch device a terminal session opens in the **Read view**: the
+conversation as text, taken from the agent's own transcript and not from the
+terminal grid. It wraps to the screen at a reading size and never scrolls
+sideways. Lists, code and links are formatted, and links can be tapped. A
+closing box (`▶ NEEDS YOU`, `● FOR YOU`, `✓ DONE, CLOSE ME`) is drawn as a
+card in its state's color.
+
+- It shows the latest messages of the conversation, yours and the agent's, the
+  newest at the bottom, and follows the conversation while it is open.
+- Its message box sends to the session like `aoe send`, and its **Picture**
+  button attaches images as Compose does.
+- **Terminal** switches to the live terminal and **Read** switches back; the
+  choice is kept per browser. While the Read view is shown the terminal is not
+  connected, so opening a session on the phone does not resize its pane.
+- A session whose transcript aoe cannot read (a sandboxed session, an agent
+  other than Claude or Codex, a conversation not started yet) opens in the
+  terminal, as before.
+
+`GET /api/sessions/{id}/reading` returns
+`{"available": <bool>, "messages": [{"role": "user" | "assistant", "text": <string>}]}`,
+at most the last 60 messages, read from the end of the transcript.
+
 A "Back to live" pill appears while you are scrolled up, and the pane stays mounted across view switches so the connection and scroll position survive.
