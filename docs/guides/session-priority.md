@@ -55,8 +55,11 @@ session's state each time it is read, never stored:
    `Error` session carrying the unread marker 4. With no scores anywhere this
    reproduces the Attention order aoe had before priorities existed.
 
-A score is current when it was set after the session last entered `Running`
-from any other status (aoe records that moment as `run_started_at`). So a score
+A score is current when it was set after the session last started a turn: it
+entered `Running` from any other status while its agent's hook did not report
+it idle (aoe records that moment as `run_started_at`). A run the agent's hook
+calls idle is not a turn (Claude compacting an idle conversation shows a
+spinner but takes no prompt), so it leaves the score standing. So a score
 belongs to one ask: the agent sets it while finishing its turn, it shows while
 the session waits for you, and once you reply and the session runs again it
 stops counting. If the agent then ends its next turn without scoring, the
@@ -108,7 +111,8 @@ aoe session priority 0 --state done   # task complete, the session can be closed
 ```
 
 The state shares the score's lifetime: it is current exactly while the score
-is, and a score set without `--state` carries none.
+is. A current score set without `--state` (an agent whose instructions predate
+it) reads as `answer` at 4 or more and as `info` below.
 
 Each row on the web dashboard shows it as a colored dot and a colored name, and
 nothing else decides a row's highlight:
@@ -119,15 +123,15 @@ nothing else decides a row's highlight:
 | `done` | grey | grey | none |
 | `answer`, or `Waiting` | orange (priority 1) to bright red (10) | blue | the priority |
 | `info` | dark green (priority 1) to light green (10) | blue | the priority |
-| stopped its turn without a current state, or `Error` | yellow | yellow | none |
+| stopped its turn without a current score, or `Error` | yellow | yellow | none |
 
-Yellow marks a problem: the agent forgot to say where it stands, or it failed.
+Yellow marks a problem: the agent ended its turn without reporting, or it failed.
 `Stopped`, `Deleting`, archived, snoozed and trashed rows keep their plain
 glyph and carry no color. A row holding several sessions shows the most
 pressing of theirs: answer, then yellow, then info, then done.
 
-A session that runs again for any reason (a restart included) loses its state
-with its score and goes yellow when it stops without setting a new one.
+A session that takes a new turn loses its state with its score and goes yellow
+when it stops without scoring again.
 
 **Close.** A grey (done) row carries a close icon; pressing it moves the
 session to the trash at once, with no dialog. It is hidden in read-only mode.

@@ -282,6 +282,11 @@ impl Instance {
 
     /// Fold an observed `old -> self.status` change into `run_started_at`.
     pub fn note_status_transition(&mut self, old: Status, now: DateTime<Utc>) {
+        if self.status == Status::Running
+            && !crate::session::priority::is_turn_start(crate::hooks::read_hook_status(&self.id))
+        {
+            return;
+        }
         self.run_started_at = crate::session::priority::run_started_at_after(
             old,
             self.status,

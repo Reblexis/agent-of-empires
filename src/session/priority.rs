@@ -77,17 +77,19 @@ pub fn effective_signal(
         // A prompt in the pane is a question whatever the agent last said.
         Status::Waiting => Some(Signal::Answer),
         Status::Error => Some(Signal::Unset),
-        Status::Idle | Status::Unknown => Some(
-            match score
-                .filter(|s| is_current(s, run_started_at))
-                .and_then(|s| s.state)
-            {
-                Some(SessionState::Answer) => Signal::Answer,
-                Some(SessionState::Info) => Signal::Info,
-                Some(SessionState::Done) => Signal::Done,
+        Status::Idle | Status::Unknown => {
+            Some(match score.filter(|s| is_current(s, run_started_at)) {
                 None => Signal::Unset,
-            },
-        ),
+                Some(s) => match s.state {
+                    Some(SessionState::Answer) => Signal::Answer,
+                    Some(SessionState::Info) => Signal::Info,
+                    Some(SessionState::Done) => Signal::Done,
+                    // An agent whose instructions predate `--state`: read its number.
+                    None if s.value >= 4 => Signal::Answer,
+                    None => Signal::Info,
+                },
+            })
+        }
     }
 }
 
@@ -613,6 +615,13 @@ pub fn effective_priority(
         Some(score) if is_current(score, run_started_at) => score.value,
         _ => default,
     }
+}
+
+/// Whether a run that begins while the agent's hook reports `hook` is a turn.
+/// A hook still saying idle means no prompt was taken (an idle compaction
+/// draws a spinner); an agent without hooks, or any other report, is a turn.
+pub fn is_turn_start(hook: Option<Status>) -> bool {
+    hook != Some(Status::Idle)
 }
 
 /// `run_started_at` after an observed `old -> new` status change at `now`:
@@ -1762,8 +1771,20 @@ mod tests {
                 with(Some(Done), 20),
                 Some(Signal::Done),
             ),
-            // The agent scored but never said where it stands.
-            (Status::Idle, false, with(None, 20), Some(Signal::Unset)),
+            // A plain score (5 here) from an agent that knows no states reads by its number.
+            (Status::Idle, false, with(None, 20), Some(Signal::Answer)),
+            (
+                Status::Idle,
+                false,
+                Some(owned(3, 20, None)),
+                Some(Signal::Info),
+            ),
+            (
+                Status::Idle,
+                false,
+                Some(owned(0, 20, None)),
+                Some(Signal::Info),
+            ),
             (Status::Idle, false, None, Some(Signal::Unset)),
             // A state from before the last run no longer counts.
             (
@@ -1802,6 +1823,20 @@ mod tests {
                 "{status:?} sunk={sunk} {:?}",
                 score.as_ref().map(|s| (s.state, s.set_at))
             );
+        }
+    }
+
+    #[test]
+    fn a_run_the_hook_calls_idle_is_not_a_turn() {
+        let cases = [
+            (Some(Status::Idle), false),
+            (Some(Status::Running), true),
+            (Some(Status::Waiting), true),
+            // An agent without hooks: every run is a turn, as before.
+            (None, true),
+        ];
+        for (hook, want) in cases {
+            assert_eq!(is_turn_start(hook), want, "{hook:?}");
         }
     }
 }
