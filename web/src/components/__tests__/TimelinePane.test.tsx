@@ -139,7 +139,7 @@ it("shows what a task is at and opens its session on click", async () => {
   render(<TimelinePane sessions={[session] as never} />);
   await flush();
   expect(screen.getAllByText(/20% · own 35m of 1h/)).toHaveLength(2);
-  expect(screen.getByText("you")).toBeTruthy();
+  expect(screen.queryByText("you")).toBeNull();
   expect(screen.getByText("agent")).toBeTruthy();
   expect(screen.getAllByRole("button")).toHaveLength(1);
   act(() => screen.getByRole("button", { name: /Synthetic review/ }).click());

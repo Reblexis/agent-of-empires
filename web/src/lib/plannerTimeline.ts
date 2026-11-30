@@ -14,7 +14,6 @@ export interface PlannerTask {
   expectedClockMinutes?: number | null;
   ownMinutes?: number | null;
   clockMinutes?: number | null;
-  runningSince?: string | null;
   sessionRefs?: string[];
 }
 
@@ -77,7 +76,6 @@ export function validPlannerSnapshot(value: PlannerSnapshot): boolean {
           ["open", "missed", "done"].includes(t.status) &&
           validAmount(t.progress, 100) &&
           [t.expectedMinutes, t.expectedClockMinutes, t.ownMinutes, t.clockMinutes].every((m) => validAmount(m)) &&
-          (t.runningSince == null || Number.isFinite(Date.parse(t.runningSince))) &&
           (t.sessionRefs ?? []).every((ref) => /^[0-9a-f]{8}([0-9a-f]{8})?$/.test(ref)) &&
           validPoint(t.startDate) &&
           validPoint(t.dueDate) &&

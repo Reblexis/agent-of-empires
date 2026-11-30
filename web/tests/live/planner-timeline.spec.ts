@@ -121,7 +121,6 @@ test("planner is authenticated, read-only, redacted and fails closed", async ({ 
                         progress: 20,
                         expectedMinutes: 60,
                         ownMinutes: 35,
-                        runningSince: "2026-10-26T20:00:00Z",
                         arbitrarySecret: token,
                       },
                     ]
@@ -162,7 +161,6 @@ test("planner is authenticated, read-only, redacted and fails closed", async ({ 
           progress: 20,
           expectedMinutes: 60,
           ownMinutes: 35,
-          runningSince: "2026-10-26T20:00:00Z",
           sessionRefs: ["8c923571", "57871537aaaaaaaa"],
         },
       ],
