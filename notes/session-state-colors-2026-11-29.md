@@ -15,3 +15,5 @@ On the name highlight: "also wehn i click a sessison it should still stop being 
 ## Tasks as projects, subsessions (#1988, #2050), 29 Nov 2026
 
 Viktor, verbatim, in order: "you know what lets just support subsessions and not worry about subtasking just yet.. because that will just introduce agian way too much mess.."; "it doesnt have to be equivalent.. a task can and doesnt hav eto have a session adn sesion can and doenst have to have a task assigneed.."; "but it should be satnadard practice when we work in claude but tasks shoul dbe created from my intent when  i clearly want to do something in the future.. not fo rany minor thing.. that a session is launche dfor as well"; and on projects: "let's not have such at hnk as projects for now.. let's just have tasks be the proejcts.. so when new project is being created.. it should be assigned a task.. corresponding.. oif course normal sessions taskless can still exist".
+
+On the list-by-task design (artifact Q3J4TJjcxQvQDM1EFb2kPn), 29 Nov 2026: "i mean sure makes snes" (build it), and "also if i rght click a session i should be able to create its subsession".
