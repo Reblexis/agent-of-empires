@@ -88,9 +88,13 @@ own; its top is then the task alone (number, standing, title, progress), and
 clicking it hides or shows what is inside. A card's standing, its left edge
 and its place in the list count the sessions of the tasks inside it too.
 
-A parent the planner does not list as open is not drawn, and its parts are
-top cards. aoe only reads the parent, from `parent` on each task of
-`GET /api/planner/timeline`; it is set in the planner:
+This holds whatever state the planner gives either task: a part that is done
+still sits in its parent's card while it has a session, and a parent that is
+done or changed is still drawn around its parts. A parent the planner does not
+have at all is not drawn, and its parts are top cards. aoe only reads the
+parent, from `parent` on each task of `GET /api/planner/timeline`, where
+`linked` adds the tasks that are neither open nor missed but carried by a
+listed session, and their parents; it is set in the planner:
 
 ```sh
 tasks edit 2112 --parent 2053      # #2112 is part of #2053
@@ -119,7 +123,8 @@ In a card that is not on, a session that needs an answer waits: its dot and
 number are dim, the card says `1 waits`, and it is ordered like information.
 The state its agent set is unchanged, and it turns red when its task comes on.
 A session at priority 9 or 10 is red whatever the time. Sessions without a
-task, and sessions on a task the planner does not list, are never held.
+task, and sessions on a task the planner does not list as open or missed,
+are never held.
 
 The reader works this out from `startDate`, `dueDate` and `startedAt` of each
 task of `GET /api/planner/timeline`, in the planner's zone.

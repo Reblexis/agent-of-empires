@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Workspace } from "../lib/types";
 import { getPlannerTimeline } from "../lib/api";
-import { wallNow } from "../lib/plannerTimeline";
+import { plannerTaskMap, wallNow } from "../lib/plannerTimeline";
 import { buildTaskGroups, type SidebarGroup } from "../lib/sidebarGroups";
 import type { PluginSortContext, SidebarSortMode } from "../lib/sidebarSort";
 import type { TaskInfo } from "../lib/sessionTask";
@@ -52,23 +52,7 @@ function usePlannerTasks(enabled: boolean): PlannerTasks {
     const load = async () => {
       const snapshot = await getPlannerTimeline().catch(() => null);
       if (!live || !snapshot?.tasks) return;
-      const timeZone = snapshot.timeZone ?? null;
-      setTitles({
-        timeZone,
-        tasks: new Map(
-          snapshot.tasks.map((t) => [
-            t.number,
-            {
-              title: t.title,
-              progress: t.progress ?? null,
-              parent: t.parent ?? null,
-              startDate: t.startDate,
-              dueDate: t.dueDate,
-              startedOn: t.startedAt ? (wallIn(new Date(t.startedAt), timeZone)?.slice(0, 10) ?? null) : null,
-            },
-          ]),
-        ),
-      });
+      setTitles({ timeZone: snapshot.timeZone ?? null, tasks: plannerTaskMap(snapshot) });
     };
     void load();
     const timer = setInterval(() => void load(), TITLES_REFRESH_MS);

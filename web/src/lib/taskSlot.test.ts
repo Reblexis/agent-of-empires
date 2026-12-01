@@ -29,6 +29,16 @@ describe("only the task that is on now asks", () => {
     ).toEqual({ 1: "now", 2: "at 15:30", 3: "2 Dec 09:00", 4: "overdue", 5: "now", 6: "now", 7: "overdue" });
   });
 
+  it("a task the planner lists as done or changed has no slot, so its sessions never wait", () => {
+    expect(
+      slots([
+        [1, { startDate: "2026-12-01T13:00", dueDate: "2026-12-01T15:00" }],
+        [2, { startDate: "2026-12-01T09:00", dueDate: "2026-12-01T10:00", closed: true }],
+        [3, { closed: true }],
+      ]),
+    ).toEqual({ 1: "now" });
+  });
+
   it("a broad or undated task is later while another is on now, and on while none is", () => {
     const week = { startDate: "2026-11-30", dueDate: "2026-12-06" };
     expect(

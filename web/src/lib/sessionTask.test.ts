@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { buildTaskGroups, NO_TASK_GROUP_ID } from "./sidebarGroups";
 import { parseTaskInput, sessionTask, taskLabel, titleInCard } from "./sessionTask";
+import { plannerTaskMap, type PlannerSnapshot, type PlannerTask } from "./plannerTimeline";
 import type { SessionResponse, Workspace } from "./types";
 
 const s = (id: string, over: Partial<SessionResponse> = {}) =>
@@ -176,6 +177,51 @@ describe("only the task that is on now asks", () => {
 
   it("the card on now comes first, whatever the others ask", () => {
     expect(groups().map((g) => g.task?.number ?? null)).toEqual([1, 2, 4, 3, null]);
+  });
+});
+
+// Viktor, 1 Dec 2026, on the #1793 block showing one session while #2120 to #2124 were its subtasks: "why isnt it as
+// proper subtask session of this block".
+describe("subtask sessions of a block", () => {
+  const t = (number: number, status: string, parent: number | null = null) =>
+    ({ id: `id${number}`, number, title: `t${number}`, status, parent, startDate: null, dueDate: null }) as PlannerTask;
+  it("a done subtask's session sits inside its parent's card, also when the parent is changed", () => {
+    const snapshot = {
+      tasks: [t(2122, "open", 1793)],
+      linked: [t(1793, "changed"), t(2120, "done", 1793), t(2121, "done", 1793)],
+      timeZone: "UTC",
+    } as unknown as PlannerSnapshot;
+    const tasks = plannerTaskMap(snapshot);
+    expect([...tasks].map(([n, i]) => [n, i.closed ?? false])).toEqual([
+      [2122, false],
+      [1793, true],
+      [2120, true],
+      [2121, true],
+    ]);
+    const groups = buildTaskGroups(
+      [
+        ws(s("block", { task: 1793, signal: "info" })),
+        ws(s("phil", { task: 2120, signal: "done" })),
+        ws(s("dunk", { task: 2121, signal: "done" })),
+        ws(s("teri", { task: 2122, signal: "info" })),
+      ],
+      {
+        idleDecayWindowMs: 0,
+        sortMode: "attention",
+        tasks,
+        isCollapsed: () => false,
+        areSubsessionsHidden: () => false,
+      },
+    );
+    const shape = groups.map((g) => [g.task?.number, g.task?.parent ?? null]);
+    expect(shape.slice(0, 2)).toEqual([
+      [1793, null],
+      [2122, 1793],
+    ]);
+    expect(shape.slice(2).sort()).toEqual([
+      [2120, 1793],
+      [2121, 1793],
+    ]);
   });
 });
 

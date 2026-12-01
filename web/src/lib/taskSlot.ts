@@ -25,6 +25,7 @@ export function taskSlots(
   const own = new Map<number, "now" | "upcoming" | "overdue" | "flexible">();
   const starts = new Map<number, string>();
   for (const [number, t] of tasks) {
+    if (t.closed) continue;
     const start = bound(t.startDate, false);
     const due = bound(t.dueDate, true);
     const timed = !!t.startDate?.includes("T") || !!t.dueDate?.includes("T");

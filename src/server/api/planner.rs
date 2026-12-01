@@ -60,6 +60,24 @@ fn session_refs(text: &str) -> Vec<String> {
     refs
 }
 
+/// Task numbers to read one by one: the wanted ones and the parents of the known ones that no known task has and no
+/// earlier read tried, ascending.
+fn to_read(known: &[(u64, Option<u64>)], wanted: &[u64], tried: &[u64]) -> Vec<u64> {
+    let have: std::collections::HashSet<u64> = known.iter().map(|(n, _)| *n).collect();
+    let mut need: Vec<u64> = wanted
+        .iter()
+        .copied()
+        .chain(known.iter().filter_map(|(_, parent)| *parent))
+        .filter(|n| *n > 0 && !have.contains(n) && !tried.contains(n))
+        .collect();
+    need.sort_unstable();
+    need.dedup();
+    need
+}
+
+/// At most this many tasks are read one by one per snapshot.
+const LINKED_READS: usize = 100;
+
 #[derive(Deserialize)]
 struct TaskPage {
     tasks: Vec<Task>,
@@ -97,7 +115,11 @@ async fn read_json<T: serde::de::DeserializeOwned>(
     serde_json::from_slice(&body).map_err(|_| ())
 }
 
-async fn snapshot(url: reqwest::Url, token: String) -> Result<serde_json::Value, ()> {
+async fn snapshot(
+    url: reqwest::Url,
+    token: String,
+    wanted: Vec<u64>,
+) -> Result<serde_json::Value, ()> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none())
@@ -125,37 +147,77 @@ async fn snapshot(url: reqwest::Url, token: String) -> Result<serde_json::Value,
     let mut tasks = open.tasks;
     tasks.extend(missed.tasks);
     tasks.retain(|t| !t.is_template && t.status != "done");
-    if tasks.iter().any(|t| {
-        t.id.is_empty()
-            || t.number == 0
-            || t.title.is_empty()
-            || t.title.len() > 800
-            || !matches!(t.status.as_str(), "open" | "missed")
-            || t.priority.is_some_and(|p| !(0.0..=10.0).contains(&p))
-            || t.progress.is_some_and(|p| !(0.0..=100.0).contains(&p))
-            || [
-                t.expected_minutes,
-                t.expected_clock_minutes,
-                t.own_minutes,
-                t.clock_minutes,
-            ]
-            .iter()
-            .flatten()
-            .any(|m| *m < 0.0)
-    }) {
+    if tasks
+        .iter()
+        .any(|t| !matches!(t.status.as_str(), "open" | "missed") || malformed(t))
+    {
         return Err(());
     }
     let mut seen = std::collections::HashSet::new();
     tasks.retain(|task| seen.insert(task.id.clone()));
-    for task in &mut tasks {
+
+    // Tasks a session carries that are neither open nor missed, and the parents of every task known, read by number.
+    let mut linked: Vec<Task> = Vec::new();
+    let mut tried: Vec<u64> = Vec::new();
+    loop {
+        let known: Vec<(u64, Option<u64>)> = tasks
+            .iter()
+            .chain(&linked)
+            .map(|t| (t.number, t.parent))
+            .collect();
+        let mut need = to_read(&known, &wanted, &tried);
+        need.truncate(LINKED_READS.saturating_sub(tried.len()));
+        if need.is_empty() {
+            break;
+        }
+        let reads = need.iter().map(|n| {
+            let id = n.to_string();
+            let (client, url, token) = (&client, &url, &token);
+            async move { read_json::<Task>(client, url, token, &[("id", id.as_str())]).await }
+        });
+        for (number, read) in need.iter().zip(futures_util::future::join_all(reads).await) {
+            tried.push(*number);
+            // A task deleted or unreadable is left out; it never fails the snapshot.
+            if let Ok(task) = read {
+                if task.number == *number
+                    && !task.is_template
+                    && task.status.len() <= 40
+                    && !malformed(&task)
+                {
+                    linked.push(task);
+                }
+            }
+        }
+    }
+    for task in tasks.iter_mut().chain(linked.iter_mut()) {
         task.session_refs = session_refs(task.description.as_deref().unwrap_or_default());
     }
     Ok(serde_json::json!({
         "tasks": tasks,
+        "linked": linked,
         "timeZone": help.time_zone,
         "fetchedAt": chrono::Utc::now().to_rfc3339(),
         "truncated": truncated,
     }))
+}
+
+/// A task the snapshot refuses, whatever its status.
+fn malformed(t: &Task) -> bool {
+    t.id.is_empty()
+        || t.number == 0
+        || t.title.is_empty()
+        || t.title.len() > 800
+        || t.priority.is_some_and(|p| !(0.0..=10.0).contains(&p))
+        || t.progress.is_some_and(|p| !(0.0..=100.0).contains(&p))
+        || [
+            t.expected_minutes,
+            t.expected_clock_minutes,
+            t.own_minutes,
+            t.clock_minutes,
+        ]
+        .iter()
+        .flatten()
+        .any(|m| *m < 0.0)
 }
 
 fn reply(status: StatusCode, body: serde_json::Value) -> Response {
@@ -181,6 +243,14 @@ pub async fn get_planner_timeline(State(state): State<Arc<AppState>>) -> Respons
             serde_json::json!({"error": "planner_not_configured"}),
         );
     }
+    let wanted: Vec<u64> = state
+        .instances
+        .read()
+        .await
+        .iter()
+        .filter(|i| !i.is_trashed() && !i.is_archived())
+        .filter_map(|i| i.own_task().map(u64::from))
+        .collect();
     let result = async {
         let url = reqwest::Url::parse(&endpoint).map_err(|_| ())?;
         let loopback = url.host_str().is_some_and(|host| {
@@ -205,7 +275,7 @@ pub async fn get_planner_timeline(State(state): State<Arc<AppState>>) -> Respons
         if token.is_empty() || token.contains(['\n', '\r']) {
             return Err(());
         }
-        snapshot(url, token.to_owned()).await
+        snapshot(url, token.to_owned(), wanted).await
     }
     .await;
     match result {
@@ -219,7 +289,41 @@ pub async fn get_planner_timeline(State(state): State<Arc<AppState>>) -> Respons
 
 #[cfg(test)]
 mod tests {
-    use super::session_refs;
+    use super::{session_refs, to_read};
+
+    // Viktor, 1 Dec 2026, on the #1793 block showing one session while #2120 to #2124 were its subtasks: "why isnt it
+    // as proper subtask session of this block".
+    #[test]
+    fn a_session_task_that_is_not_open_and_every_missing_parent_is_read() {
+        let cases: [(&[(u64, Option<u64>)], &[u64], &[u64], &[u64]); 5] = [
+            // #2122 is open; the sessions' done #2120 and changed #1793 are not listed.
+            (
+                &[(2122, Some(1793))],
+                &[2120, 2122, 1793],
+                &[],
+                &[1793, 2120],
+            ),
+            // Read: #2120's parent #1793 and its own parent #2053 come next.
+            (
+                &[(2120, Some(1793)), (1793, Some(2053))],
+                &[2120],
+                &[],
+                &[2053],
+            ),
+            // A task that failed to read is not asked again.
+            (&[], &[9], &[9], &[]),
+            // A task that is its own parent asks nothing.
+            (&[(5, Some(5))], &[], &[], &[]),
+            (&[], &[], &[], &[]),
+        ];
+        for (known, wanted, tried, expected) in cases {
+            assert_eq!(
+                to_read(known, wanted, tried),
+                expected,
+                "{known:?} {wanted:?}"
+            );
+        }
+    }
 
     #[test]
     fn a_description_yields_only_whole_session_ids() {

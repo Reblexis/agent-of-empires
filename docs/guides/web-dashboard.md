@@ -205,10 +205,13 @@ errors return a generic 502 with no upstream body or secret. Responses are
 `Cache-Control: no-store`.
 
 The server reads the planner's help (`usage=1`) for `timeZone`, and its open and
-missed tasks (`status=open|missed`, `limit=500`). Each request has a ten-second
+missed tasks (`status=open|missed`, `limit=500`), then by number (`id=`) each
+task a listed session carries that those did not include, and the parents of
+every task it has, until none is missing (at most 100 such reads). These come
+back as `linked`, projected like `tasks`, with any status but templates. Each request has a ten-second
 deadline and a two-MiB response limit. It projects only id, number, title, start,
 due, priority, status, `progress`, `expectedMinutes`, `expectedClockMinutes`,
 `ownMinutes`, `clockMinutes` and `sessionRefs` (the session ids in
 the description, never its text), with `timeZone`, `fetchedAt` and `truncated`; descriptions,
 keys and other upstream metadata are excluded. A failure in any read fails the
-snapshot. The planner retains ownership of recurrence, precision and task state.
+snapshot, except a read by number, which only leaves that task out. The planner retains ownership of recurrence, precision and task state.

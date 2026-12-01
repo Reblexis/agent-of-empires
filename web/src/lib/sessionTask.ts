@@ -29,6 +29,8 @@ export interface TaskInfo {
   dueDate?: string | null;
   /** The day it was taken on, `YYYY-MM-DD` in the planner's zone. */
   startedOn?: string | null;
+  /** The planner lists it as neither open nor missed: it is known only to place cards, and holds nothing. */
+  closed?: boolean;
 }
 
 /** `#1915 Make aoe mark ...`, or `#1915` alone when the planner does not know the task. */

@@ -1,4 +1,4 @@
-import { sessionTask } from "./sessionTask";
+import { sessionTask, type TaskInfo } from "./sessionTask";
 import type { SessionResponse } from "./types";
 
 export interface PlannerTask {
@@ -24,6 +24,8 @@ export interface PlannerTask {
 
 export interface PlannerSnapshot {
   tasks: PlannerTask[];
+  /** Tasks neither open nor missed that a listed session carries, and their parents, any status. */
+  linked?: (Omit<PlannerTask, "status"> & { status: string })[];
   timeZone: string;
   fetchedAt: string;
   truncated: boolean;
@@ -167,4 +169,35 @@ export function taskSessions(task: PlannerTask, sessions: readonly SessionRespon
   const ids = new Set(own.map((s) => s.id));
   const under = (s: SessionResponse) => !!s.parent_session_id && ids.has(s.parent_session_id);
   return own.filter((s) => !under(s)).flatMap((s) => [s, ...own.filter((c) => c.parent_session_id === s.id)]);
+}
+
+/** The tasks a snapshot knows, by number, for the by-task list; a linked task is `closed`. */
+export function plannerTaskMap(
+  snapshot: Pick<PlannerSnapshot, "tasks" | "linked" | "timeZone">,
+): Map<number, TaskInfo> {
+  const timeZone = snapshot.timeZone ?? null;
+  const startedOn = (at: string | null | undefined) => {
+    if (!at || !timeZone) return null;
+    try {
+      return wallNow(new Date(at), timeZone).slice(0, 10);
+    } catch {
+      return null;
+    }
+  };
+  const tasks = new Map<number, TaskInfo>();
+  const add = (t: Omit<PlannerTask, "status">, closed: boolean) => {
+    if (tasks.has(t.number)) return;
+    tasks.set(t.number, {
+      title: t.title,
+      progress: t.progress ?? null,
+      parent: t.parent ?? null,
+      startDate: t.startDate,
+      dueDate: t.dueDate,
+      startedOn: startedOn(t.startedAt),
+      ...(closed ? { closed } : {}),
+    });
+  };
+  for (const t of snapshot.tasks) add(t, false);
+  for (const t of snapshot.linked ?? []) add(t, true);
+  return tasks;
 }
