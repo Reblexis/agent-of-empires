@@ -25,3 +25,11 @@ Viktor, 30 Nov 11:30 PST, from his phone, verbatim: "i think one thing we should
 On the list by task as built, 30 Nov 2026 14:00 PST, verbatim: "also id like this to look better to be more nicely strcutured and readbale like nicely sen what belongs to what the titlesof hte tasks clear etc.. jus tdo better /design" and "and it definitely shouldnt look like forlder". Design: artifact Q3J4TJjcxQvQDM1EFb2kPn, boards "Tasks, laptop sidebar" and "Tasks, phone".
 
 On the task cards, 30 Nov 2026 16:45 PST, verbatim: "also for the task sessions that have subsssions they themselves should be the main controlling sessions responsible for the task and clickable .. it shouldnt be just holder or hwavere.. it should be jsut another session also wehn right clicked.. being able to create subsessions beneath it.. but yeah it should jsut be a session just like when a session has subsession below it it should be same thing same look slightly smaller ofc.. but it shoudl scale infintelu".
+
+## 1 Dec 2026: task cards nest
+
+Viktor, 1 Dec 2026 11:10 PST (relayed by Daily goals, with a screenshot of the #1976 card): "and if a task is considerable subtask of another one then that should be put as a subblock inao e that should be suppretedeven though it sdoent seem to be fully still the blocks should be nestable"
+
+Viktor, 1 Dec 2026, on building it: "and yes ublid it"
+
+Settled here: the parent is a field of the planner task (telarchy-tasks `parent`, set with `tasks edit N --parent M`), aoe only reads it.
