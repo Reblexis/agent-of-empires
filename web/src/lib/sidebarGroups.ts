@@ -1,3 +1,4 @@
+import { slotHolds, taskSlots, type TaskSlot } from "./taskSlot";
 import type { RepoColor } from "./repoAppearance";
 import type { ProjectInfo, RepoGroup, SessionResponse, Workspace, WorkspaceStatus } from "./types";
 import { isSessionActive } from "./session";
@@ -70,6 +71,8 @@ export interface SidebarGroup {
     progress: number | null;
     /** The task whose card this one is drawn inside, when that card is in the list. */
     parent?: number | null;
+    /** Where the task stands against the clock; none when it is on and unmarked. */
+    slot?: TaskSlot;
   };
 }
 
@@ -206,7 +209,7 @@ export function buildSessionGroups(
 // Bucket for sessions with no task; also a localStorage collapse key.
 export const NO_TASK_GROUP_ID = "__no_task__";
 
-const SIGNAL_RANK: Record<string, number> = { answer: 0, unset: 1, info: 2, done: 4 };
+const SIGNAL_RANK: Record<string, number> = { answer: 0, unset: 1, waiting: 2, info: 2, done: 4 };
 
 /** How pressing a set of sessions is: [color rank, -priority], lower first. Running sits between information and done. */
 function pressing(sessions: readonly SessionResponse[]): [number, number] {
@@ -233,6 +236,8 @@ export function buildTaskGroups(
     pluginSort?: PluginSortContext;
     pluginAttention?: ReadonlySet<string>;
     tasks: ReadonlyMap<number, TaskInfo>;
+    /** The wall clock in the planner's zone; without it no task is held. */
+    now?: string | null;
     isCollapsed: (groupId: string) => boolean;
     areSubsessionsHidden: (parentWorkspaceId: string) => boolean;
   },
@@ -243,14 +248,26 @@ export function buildTaskGroups(
   const byId = new Map<string, SessionResponse>();
   for (const ws of workspaces) for (const s of ws.sessions) byId.set(s.id, s);
 
+  const withSession = new Set<number>();
+  for (const s of byId.values()) {
+    const task = sessionTask(s, byId);
+    if (task != null && s.archived_at == null && s.trashed_at == null) withSession.add(task);
+  }
+  const slots = opts.now ? taskSlots(opts.tasks, opts.now, withSession) : new Map<number, TaskSlot>();
+  // In a card that is not on now an answer waits, unless something is losing (priority 9 or 10).
+  const held = (task: number | null, s: SessionResponse): SessionResponse =>
+    task != null && slotHolds(slots.get(task)) && s.signal === "answer" && (s.priority ?? 0) < 9
+      ? { ...s, signal: "waiting" }
+      : s;
+
   const byTask = new Map<number | null, SidebarWorkspaceView[]>();
   for (const ws of workspaces) {
     const slices = new Map<number | null, SessionResponse[]>();
     for (const s of ws.sessions) {
       const task = sessionTask(s, byId);
       const slice = slices.get(task);
-      if (slice) slice.push(s);
-      else slices.set(task, [s]);
+      if (slice) slice.push(held(task, s));
+      else slices.set(task, [held(task, s)]);
     }
     for (const [task, sessions] of slices) {
       const sliced: Workspace = {
@@ -284,7 +301,12 @@ export function buildTaskGroups(
       registeredProjects: [],
       pinned: false,
       pinnedEmpty: false,
-      task: { number: task, title: info?.title ?? null, progress: info?.progress ?? null },
+      task: {
+        number: task,
+        title: info?.title ?? null,
+        progress: info?.progress ?? null,
+        slot: task == null ? undefined : slots.get(task),
+      },
     };
   };
   // The task a task is part of, when the planner lists that one and the chain of parents is not a circle.
@@ -394,11 +416,16 @@ export function buildTaskGroups(
     ...(byTask.get(taskOfGroupId(g.id)) ?? []).flatMap((v) => v.workspace.sessions),
     ...(g.task?.number == null ? [] : (inside.get(g.task.number) ?? []).flatMap(within)),
   ];
+  const holdsNow = (g: SidebarGroup): boolean =>
+    g.task?.slot?.kind === "now" || (g.task?.number != null && (inside.get(g.task.number) ?? []).some(holdsNow));
   const byPressing = (list: SidebarGroup[]) => {
     const rank = new Map(list.map((g) => [g.id, pressing(within(g))] as const));
     return list.sort((a, b) => {
       if (a.id === NO_TASK_GROUP_ID) return 1;
       if (b.id === NO_TASK_GROUP_ID) return -1;
+      // The card that is on now, or holds it, comes first.
+      const on = Number(holdsNow(b)) - Number(holdsNow(a));
+      if (on) return on;
       const [ra, pa] = rank.get(a.id)!;
       const [rb, pb] = rank.get(b.id)!;
       return ra - rb || pa - pb || taskOfGroupId(b.id)! - taskOfGroupId(a.id)!;

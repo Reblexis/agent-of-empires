@@ -33,3 +33,9 @@ Viktor, 1 Dec 2026 11:10 PST (relayed by Daily goals, with a screenshot of the #
 Viktor, 1 Dec 2026, on building it: "and yes ublid it"
 
 Settled here: the parent is a field of the planner task (telarchy-tasks `parent`, set with `tasks edit N --parent M`), aoe only reads it.
+
+## 1 Dec 2026: only the task that is on now asks
+
+Viktor, 1 Dec 2026 13:50 PST (relayed by Daily goals): "there is this issue where tasks/session blocks corresponding to them are highlighted as needing me even though theyre not supposed to be worked on right now because of hte current timeline specifying something else"
+
+Settled here (mine, not his words): a held answer shows dim with `1 waits`; priority 9 and 10 stay red; sessions without a task are never held; a task on now with no session in its family (Work at Frontier, Wake up) holds nothing, otherwise broad tasks would never be red during a workday.

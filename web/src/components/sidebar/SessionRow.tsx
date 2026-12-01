@@ -23,6 +23,7 @@ const SIGNAL_TITLE = {
   info: "Information for you",
   done: "Task complete",
   unset: "Stopped without saying where it stands",
+  waiting: "Needs your answer when its task is on",
 } as const;
 
 export interface SessionRowProps extends SessionActionHandlers {
@@ -114,7 +115,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   // Blue marks an answer or information not yet visited; the dot keeps its color after the visit.
   const tone = !signal
     ? null
-    : signal.signal === "answer" || signal.signal === "info"
+    : signal.signal === "answer" || signal.signal === "info" || signal.signal === "waiting"
       ? model.effectiveUnread
         ? "info"
         : null

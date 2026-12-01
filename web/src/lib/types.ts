@@ -49,7 +49,8 @@ export interface SessionResponse {
   /** What the row shows: the state the agent set with its score, `unset`
    *  (yellow) when it stopped without one, null while running or stopped.
    *  See docs/guides/session-priority.md, "The session state and its color". */
-  signal?: "answer" | "info" | "done" | "unset" | null;
+  /** `waiting` is never sent: the by-task list gives it to an answer whose task is not on now. */
+  signal?: "answer" | "info" | "done" | "unset" | "waiting" | null;
   /** The session's own planner task (assigned, or read from its title), or null; a subsession inherits its
    *  parent's through `sessionTask`. See docs/guides/session-tasks.md. */
   task?: number | null;

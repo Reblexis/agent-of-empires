@@ -137,6 +137,19 @@ export function TaskCardList({
           ) : (
             <span className="font-mono text-[11.5px] text-text-secondary">#{task.number}</span>
           )}
+          {task.slot && (
+            <span
+              data-testid="task-card-slot"
+              data-slot={task.slot.kind}
+              className={
+                task.slot.kind === "now"
+                  ? "shrink-0 rounded bg-brand-600 px-1 text-[10.5px] font-bold uppercase tracking-wide text-surface-950"
+                  : "shrink-0 text-[11.5px] text-text-secondary"
+              }
+            >
+              {task.slot.label}
+            </span>
+          )}
           <Standing sessions={sessions} />
           <span className="ml-auto shrink-0 text-[11.5px] text-text-secondary" data-testid="task-card-meta">
             {task.progress != null ? `${task.progress}%` : `${count} session${count === 1 ? "" : "s"}`}
@@ -171,7 +184,7 @@ export function TaskCardList({
           task.number == null
             ? "border border-dashed border-surface-700"
             : `border-l-[3px] ${cardLevel === 0 ? "bg-surface-800/50" : "my-1.5 bg-surface-900/60"}`
-        }`}
+        } ${task.slot?.kind === "now" ? "ring-1 ring-brand-500/80" : ""}`}
         style={task.number == null ? undefined : { borderLeftColor: standingColor(sessions) ?? EDGE_NEUTRAL }}
       >
         {main ? (

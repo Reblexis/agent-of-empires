@@ -133,6 +133,52 @@ describe("tasks inside tasks", () => {
   });
 });
 
+describe("only the task that is on now asks", () => {
+  const NOW = "2026-12-01T14:00:00";
+  const groups = () =>
+    buildTaskGroups(
+      [
+        ws(s("on", { task: 1, signal: "answer", priority: 3 })),
+        ws(s("soon", { task: 2, signal: "answer", priority: 8 })),
+        ws(s("losing", { task: 2, signal: "answer", priority: 9 })),
+        ws(s("read", { task: 2, signal: "info", priority: 5 })),
+        ws(s("gone", { task: 3, signal: "answer", priority: 5 })),
+        ws(s("unknown", { task: 4, signal: "answer", priority: 2 })),
+        ws(s("free", { signal: "answer", priority: 1 })),
+      ],
+      {
+        idleDecayWindowMs: 0,
+        sortMode: "attention",
+        now: NOW,
+        tasks: new Map([
+          [1, { title: "a", progress: null, startDate: "2026-12-01T13:00", dueDate: "2026-12-01T15:00" }],
+          [2, { title: "b", progress: null, startDate: "2026-12-01T15:30", dueDate: "2026-12-01T17:00" }],
+          [3, { title: "c", progress: null, startDate: "2026-12-01T09:00", dueDate: "2026-12-01T10:00" }],
+        ]),
+        isCollapsed: () => false,
+        areSubsessionsHidden: () => false,
+      },
+    );
+  const signals = (g: ReturnType<typeof groups>[number]) =>
+    Object.fromEntries(g.workspaces.map((v) => [v.workspace.sessions[0]!.id, v.workspace.sessions[0]!.signal]));
+
+  it("an answer waits in a card that is coming up or overdue, and is red in the one on now", () => {
+    const by = new Map(groups().map((g) => [g.task?.number ?? null, g]));
+    expect([1, 2, 3, 4].map((n) => by.get(n)!.task!.slot?.label)).toEqual(["now", "at 15:30", "overdue", undefined]);
+    expect(signals(by.get(1)!)).toEqual({ on: "answer" });
+    // Something losing stays red whatever the time; information is untouched.
+    expect(signals(by.get(2)!)).toEqual({ soon: "waiting", losing: "answer", read: "info" });
+    expect(signals(by.get(3)!)).toEqual({ gone: "waiting" });
+    // A task the planner does not list, and no task at all, are never held.
+    expect(signals(by.get(4)!)).toEqual({ unknown: "answer" });
+    expect(signals(by.get(null)!)).toEqual({ free: "answer" });
+  });
+
+  it("the card on now comes first, whatever the others ask", () => {
+    expect(groups().map((g) => g.task?.number ?? null)).toEqual([1, 2, 4, 3, null]);
+  });
+});
+
 describe("the list by task", () => {
   it("groups sessions under their task, the most pressing task first and No task last", () => {
     const groups = build(

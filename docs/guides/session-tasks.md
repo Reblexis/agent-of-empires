@@ -97,6 +97,33 @@ tasks edit 2112 --parent 2053      # #2112 is part of #2053
 tasks edit 2112 --parent ''        # on its own again
 ```
 
+## Only the task that is on now asks
+
+A card is red only while its task is on. The planner's windows say which task
+is on, by the Timeline's own reading of them:
+
+- **on now**: a task whose timed window (a start or a due with a time of day)
+  holds the current time, or a timed task started today and still open. Its
+  card carries a `now` mark and an outline, and comes first in the list. The
+  tasks it is part of and the tasks inside it are on with it.
+- **coming up**: a timed window that starts later. The card says when
+  (`at 15:30`, with the date when it is not today).
+- **overdue**: the window has ended and the task is still open. The card says
+  `overdue`.
+- **later**: a task with a broader window or none, while another task is on
+  now. While no task is on now, such a task is on. A task on now holds the
+  others only when it has a session, on itself, on a task it is part of or on
+  a task inside it: a meal or a workday without a session holds nothing.
+
+In a card that is not on, a session that needs an answer waits: its dot and
+number are dim, the card says `1 waits`, and it is ordered like information.
+The state its agent set is unchanged, and it turns red when its task comes on.
+A session at priority 9 or 10 is red whatever the time. Sessions without a
+task, and sessions on a task the planner does not list, are never held.
+
+The reader works this out from `startDate`, `dueDate` and `startedAt` of each
+task of `GET /api/planner/timeline`, in the planner's zone.
+
 ## A session shows its task
 
 An open session's header shows its task, number and title, and nothing when it

@@ -156,7 +156,8 @@ export function SessionActionsMenu({
 }
 
 /** Red, green and yellow rows can be told "you don't need me for this". */
-const needsSkip = (s: SessionResponse) => s.signal === "answer" || s.signal === "info" || s.signal === "unset";
+const needsSkip = (s: SessionResponse) =>
+  s.signal === "answer" || s.signal === "waiting" || s.signal === "info" || s.signal === "unset";
 
 /** Menu actions; each closes the menu first so its dismiss listener cannot race a modal mount.
  *  Pin, unread, notify and color are in-place toggles that keep it open; the row supplies the last two. */

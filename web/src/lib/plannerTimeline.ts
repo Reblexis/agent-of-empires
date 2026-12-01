@@ -16,6 +16,8 @@ export interface PlannerTask {
   ownMinutes?: number | null;
   clockMinutes?: number | null;
   sessionRefs?: string[];
+  /** When the task was taken on, an ISO instant. */
+  startedAt?: string | null;
   /** The number of the task this one is part of. */
   parent?: number | null;
 }
@@ -45,7 +47,7 @@ export function wallNow(now: Date, timeZone: string): string {
 
 // telarchy-tasks docs/tasks.md: precision is the interval, start is its beginning,
 // due is its end. No timezone conversion of a partial date into an appointment.
-function bound(point: string | null, end: boolean): string | null {
+export function bound(point: string | null | undefined, end: boolean): string | null {
   if (!point) return null;
   const [date, time] = point.split("T");
   const [year, month = end ? "12" : "01", day] = date!.split("-");

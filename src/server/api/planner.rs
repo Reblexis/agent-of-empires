@@ -35,6 +35,9 @@ struct Task {
     /// Read only to find session ids; the text never leaves the server.
     #[serde(default, skip_serializing)]
     description: Option<String>,
+    /// When the task was taken on, as the planner wrote it.
+    #[serde(default)]
+    started_at: Option<String>,
     /// The number of the task this one is part of.
     #[serde(default)]
     parent: Option<u64>,

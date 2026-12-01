@@ -177,6 +177,30 @@ describe("the task cards", () => {
     expect(screen.getByTestId("task-card-standing").textContent).toBe("1 to read");
   });
 
+  it("the card on now is marked, and a card coming up says when and that its ask waits", () => {
+    const groups = buildTaskGroups(
+      [s("on", { task: 1, signal: "info" }), s("soon", { task: 2, signal: "answer", priority: 6 })].map(ws),
+      {
+        idleDecayWindowMs: 0,
+        sortMode: "attention",
+        now: "2026-12-01T14:00:00",
+        tasks: new Map([
+          [1, { title: "Block 2", progress: null, startDate: "2026-12-01T13:00", dueDate: "2026-12-01T15:00" }],
+          [2, { title: "Block 3", progress: null, startDate: "2026-12-01T15:30", dueDate: "2026-12-01T17:00" }],
+        ]),
+        isCollapsed: () => false,
+        areSubsessionsHidden: () => false,
+      },
+    );
+    const ctx = { hasFilter: false, rowProps: (v: unknown) => v } as unknown as ListContext;
+    render(<TaskCardList ctx={ctx} groups={groups} onToggleGroup={() => {}} />);
+    const mark = (task: string) => within(card(task)).getByTestId("task-card-slot");
+    expect([mark("1").getAttribute("data-slot"), mark("1").textContent]).toEqual(["now", "now"]);
+    expect([mark("2").getAttribute("data-slot"), mark("2").textContent]).toEqual(["upcoming", "at 15:30"]);
+    expect(within(card("2")).getByTestId("task-card-standing").textContent).toBe("1 waits");
+    expect(within(card("1")).getByTestId("task-card-standing").textContent).toBe("1 to read");
+  });
+
   it("the main session's toggle hides what is under it", () => {
     const { onToggle } = renderCards(
       [

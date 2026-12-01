@@ -24,6 +24,11 @@ export interface TaskInfo {
   progress: number | null;
   /** The task this one is part of, when the planner names one. */
   parent?: number | null;
+  /** The task's window, as the planner's time points. */
+  startDate?: string | null;
+  dueDate?: string | null;
+  /** The day it was taken on, `YYYY-MM-DD` in the planner's zone. */
+  startedOn?: string | null;
 }
 
 /** `#1915 Make aoe mark ...`, or `#1915` alone when the planner does not know the task. */

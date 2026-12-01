@@ -4,7 +4,7 @@ import type { SessionResponse, Workspace } from "./types";
 export type SessionSignal = NonNullable<SessionResponse["signal"]>;
 
 /** Most pressing first: a multi-session row shows the earliest of its sessions' signals. */
-const ORDER: SessionSignal[] = ["answer", "unset", "info", "done"];
+const ORDER: SessionSignal[] = ["answer", "unset", "waiting", "info", "done"];
 
 export interface RowSignal {
   signal: SessionSignal;
@@ -36,6 +36,9 @@ export function signalColor({ signal, priority }: RowSignal): string {
       return `hsl(${Math.round(28 - 28 * t)} 100% ${Math.round(52 + 6 * t)}%)`;
     case "info":
       return `hsl(142 60% ${Math.round(26 + 46 * t)}%)`;
+    case "waiting":
+      // An answer held until its task is on: the answer's hue, dimmed.
+      return "hsl(28 30% 42%)";
     case "unset":
       return "#facc15";
     case "done":
@@ -45,7 +48,7 @@ export function signalColor({ signal, priority }: RowSignal): string {
 
 /** The number shows beside a red or green dot only. */
 export function signalShowsPriority({ signal, priority }: RowSignal): boolean {
-  return (signal === "answer" || signal === "info") && priority > 0;
+  return (signal === "answer" || signal === "info" || signal === "waiting") && priority > 0;
 }
 
 /** One word on where a task or a parent session stands: its most pressing kind and how many sessions are in it. */
@@ -58,7 +61,7 @@ export interface StandingSummary {
 const isLive = (s: SessionResponse) => s.archived_at == null && s.snoozed_until == null && s.trashed_at == null;
 const isWorking = (s: SessionResponse) => s.status === "Running" || s.status === "Starting" || s.status === "Creating";
 
-/** `1 needs you`, `2 working`, `1 to read`, `1 unreported`, `done`, or nothing to say (docs/guides/session-tasks.md). */
+/** `1 needs you`, `1 waits`, `2 working`, `1 to read`, `1 unreported`, `done`, or nothing to say (docs/guides/session-tasks.md). */
 export function standingSummary(sessions: readonly SessionResponse[]): StandingSummary {
   const live = sessions.filter(isLive);
   const count = (kind: SessionSignal) => live.filter((s) => s.signal === kind).length;
@@ -66,6 +69,8 @@ export function standingSummary(sessions: readonly SessionResponse[]): StandingS
   if (answer > 0) return { kind: "answer", count: answer, text: `${answer} ${answer === 1 ? "needs" : "need"} you` };
   const unset = count("unset");
   if (unset > 0) return { kind: "unset", count: unset, text: `${unset} unreported` };
+  const waiting = count("waiting");
+  if (waiting > 0) return { kind: "waiting", count: waiting, text: `${waiting} ${waiting === 1 ? "waits" : "wait"}` };
   const info = count("info");
   if (info > 0) return { kind: "info", count: info, text: `${info} to read` };
   const working = live.filter((s) => !s.signal && isWorking(s)).length;
