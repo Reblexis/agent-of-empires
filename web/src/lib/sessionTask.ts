@@ -1,13 +1,20 @@
 import type { SessionResponse } from "./types";
 
-/** A session's task: its own, else its parent's (docs/guides/session-tasks.md). `byId` holds every listed session. */
-export function sessionTask(
-  s: Pick<SessionResponse, "task" | "parent_session_id">,
-  byId: ReadonlyMap<string, Pick<SessionResponse, "task">>,
-): number | null {
-  if (s.task != null) return s.task;
-  const parent = s.parent_session_id ? byId.get(s.parent_session_id) : undefined;
-  return parent?.task ?? null;
+type TaskLink = Pick<SessionResponse, "task" | "parent_session_id">;
+
+/**
+ * A session's task: its own, else its nearest ancestor's that has one (docs/guides/session-tasks.md). `byId` holds
+ * every listed session; a broken or looping chain of parents ends the walk with no task.
+ */
+export function sessionTask(s: TaskLink, byId: ReadonlyMap<string, TaskLink>): number | null {
+  const seen = new Set<TaskLink>();
+  let at: TaskLink | undefined = s;
+  while (at && !seen.has(at)) {
+    if (at.task != null) return at.task;
+    seen.add(at);
+    at = at.parent_session_id ? byId.get(at.parent_session_id) : undefined;
+  }
+  return null;
 }
 
 /** What the planner timeline knows of a task. */

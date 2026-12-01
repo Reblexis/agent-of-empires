@@ -16,23 +16,23 @@ const build = (workspaces: Workspace[], hidden: string[] = [], titles: [number, 
     isCollapsed: () => false,
     areSubsessionsHidden: (id) => hidden.includes(id),
   });
-const shape = (groups: ReturnType<typeof build>) =>
-  groups.map((g) => [
-    g.displayName,
-    g.workspaces.map((v) => (v.isSubsession ? "> " : "") + v.workspace.sessions[0]!.id),
-  ]);
-
 describe("a session's task", () => {
-  it("is its own, else its parent's, else none", () => {
+  it("is its own, else its nearest ancestor's, else none", () => {
     const byId = new Map([
       ["p", s("p", { task: 12 })],
       ["q", s("q")],
+      ["mid", s("mid", { parent_session_id: "p" })],
+      ["loop-a", s("loop-a", { parent_session_id: "loop-b" })],
+      ["loop-b", s("loop-b", { parent_session_id: "loop-a" })],
     ]);
     const cases: [Partial<SessionResponse>, number | null][] = [
       [{ task: 7 }, 7],
       [{ task: 7, parent_session_id: "p" }, 7],
       [{ parent_session_id: "p" }, 12],
       [{ parent_session_id: "q" }, null],
+      // Through a parent without a task to the grandparent's.
+      [{ parent_session_id: "mid" }, 12],
+      [{ parent_session_id: "loop-a" }, null],
       [{ parent_session_id: "gone" }, null],
       [{}, null],
     ];
@@ -87,34 +87,51 @@ describe("the list by task", () => {
       ws(s("ask-low", { task: 8, signal: "answer", priority: 2 })),
       ws(s("ask-high", { task: 8, signal: "answer", priority: 7 })),
     ]);
-    expect(shape(groups)).toEqual([["#8", ["ask-high", "ask-low", "info", "running", "done"]]]);
+    // No creation times here, so the first listed is the main one; the rest follow by how pressing they are.
+    const ids = groups[0]!.workspaces.map((v) => v.workspace.sessions[0]!.id);
+    expect(ids.slice(1)).toEqual(["ask-low", "info", "running", "done"]);
+    expect(ids[0]).toBe("ask-high");
   });
 
-  it("lists a subsession right after its parent, under the parent's task", () => {
+  it("the oldest top session is the task's main one, with the others and its subsessions under it", () => {
     const groups = build([
-      ws(s("child-b", { parent_session_id: "parent" })),
-      ws(s("other", { task: 8 })),
-      ws(s("parent", { task: 8 })),
+      ws(s("late", { task: 8, created_at: "2026-11-30T10:00:00Z", signal: "answer", priority: 9 })),
+      ws(s("first", { task: 8, created_at: "2026-11-29T10:00:00Z", signal: "done" })),
+      ws(s("child", { parent_session_id: "first", created_at: "2026-11-30T11:00:00Z" })),
+      ws(s("grandchild", { parent_session_id: "child", created_at: "2026-11-30T12:00:00Z" })),
       ws(s("orphan", { parent_session_id: "gone" })),
     ]);
-    const byName = Object.fromEntries(shape(groups));
-    expect(byName["#8"]).toHaveLength(3);
-    const rows = byName["#8"] as string[];
-    expect(rows[rows.indexOf("parent") + 1]).toBe("> child-b");
-    // A subsession whose parent is not listed is a top row.
-    expect(byName["No task"]).toEqual(["orphan"]);
-    const parentView = groups[0]!.workspaces.find((v) => v.workspace.sessions[0]!.id === "parent")!;
-    expect(parentView.subsessionCount).toBe(1);
-    expect(parentView.subsessionsHidden).toBe(false);
+    const rows = groups[0]!.workspaces.map((v) => [v.workspace.sessions[0]!.id, v.depth, !!v.isMain]);
+    expect(rows[0]).toEqual(["first", 0, true]);
+    expect(rows).toContainEqual(["late", 1, false]);
+    expect(rows).toContainEqual(["child", 1, false]);
+    // Any depth: a subsession's subsession sits one level further in, right after it.
+    const at = rows.findIndex((r) => r[0] === "child");
+    expect(rows[at + 1]).toEqual(["grandchild", 2, false]);
+    // The No task card has no main session; a subsession whose parent is not listed is a top row.
+    const free = groups.at(-1)!;
+    expect(free.id).toBe(NO_TASK_GROUP_ID);
+    expect(free.workspaces.map((v) => [v.workspace.sessions[0]!.id, v.depth, !!v.isMain])).toEqual([
+      ["orphan", 0, false],
+    ]);
+  });
+
+  it("a loop of parents is still listed", () => {
+    const groups = build([ws(s("a", { parent_session_id: "b" })), ws(s("b", { parent_session_id: "a" }))]);
+    expect(groups[0]!.workspaces.map((v) => v.workspace.sessions[0]!.id).sort()).toEqual(["a", "b"]);
   });
 
   it("hides a parent's subsessions and lets its dot speak for them", () => {
     const groups = build(
-      [ws(s("parent", { task: 8, signal: "done" })), ws(s("child", { parent_session_id: "parent", signal: "answer" }))],
+      [
+        ws(s("main", { task: 8, created_at: "2026-01-01T00:00:00Z" })),
+        ws(s("parent", { task: 8, created_at: "2026-01-02T00:00:00Z", signal: "done" })),
+        ws(s("child", { parent_session_id: "parent", signal: "answer" })),
+      ],
       ["ws-parent"],
     );
-    expect(shape(groups)).toEqual([["#8", ["parent"]]]);
-    const view = groups[0]!.workspaces[0]!;
+    expect(groups[0]!.workspaces.map((v) => v.workspace.sessions[0]!.id)).toEqual(["main", "parent"]);
+    const view = groups[0]!.workspaces[1]!;
     expect(view.subsessionsHidden).toBe(true);
     expect(view.subtree!.map((x) => x.id)).toEqual(["parent", "child"]);
   });

@@ -74,9 +74,7 @@ it("retains stale data on failure and recovers automatically", async () => {
 });
 
 it("distinguishes unavailable from empty and marks incomplete snapshots", async () => {
-  get
-    .mockResolvedValueOnce(null)
-    .mockResolvedValueOnce({ ...snapshot, truncated: true });
+  get.mockResolvedValueOnce(null).mockResolvedValueOnce({ ...snapshot, truncated: true });
   render(<TimelinePane />);
   await flush();
   expect(screen.getByText("Timeline unavailable")).toBeTruthy();
@@ -182,10 +180,7 @@ it("a task with several sessions lists each and opens the clicked one", async ()
   };
   render(<TimelinePane sessions={[parent, child] as never} />);
   await flush();
-  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
-    "Review",
-    "Review part",
-  ]);
+  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Review", "Review part"]);
   expect(screen.getByText("agent")).toBeTruthy();
   act(() => screen.getByRole("button", { name: "Review part" }).click());
   expect(opened).toEqual([child.id]);

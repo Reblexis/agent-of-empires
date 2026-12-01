@@ -226,9 +226,9 @@ describe("SessionRow subsessions and task", () => {
     expect(parentUrl).toBe("/api/sessions/new1/parent");
     expect(JSON.parse(parentInit.body)).toEqual({ parent: "parent1" });
     cleanup();
-    // One level only: a subsession offers none.
+    // Any depth: a subsession offers it too.
     openRowMenu(ws({ parent_session_id: "parent1" }));
-    expect(testId("sidebar-context-menu-new-subsession")).toBeNull();
+    expect(testId("sidebar-context-menu-new-subsession")).not.toBeNull();
   });
 
   it("Set task stores the number typed and refuses what is not one", async () => {

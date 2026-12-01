@@ -186,27 +186,26 @@ function buildRowActions(
       props.onCreateSession && model.newSessionRepoPath
         ? after(() => props.onCreateSession!(model.newSessionRepoPath!))
         : undefined,
-    newSubsession:
-      model.firstSession && !model.firstSession.parent_session_id
-        ? after(async () => {
-            const parent = model.firstSession!;
-            const result = await createSession({
-              path: parent.project_path,
-              tool: parent.tool,
-              view: parent.view,
-              group: parent.group_path || undefined,
-              profile: parent.profile || undefined,
-            });
-            if (!result.ok || !result.session) {
-              reportError(result.error ?? "Could not start the subsession. Please try again.");
-              return;
-            }
-            if (!(await setSessionParent(result.session.id, parent.id))) {
-              reportError("The session started, but could not be placed under its parent.");
-            }
-            requestOpenSession(result.session.id);
-          })
-        : undefined,
+    newSubsession: model.firstSession
+      ? after(async () => {
+          const parent = model.firstSession!;
+          const result = await createSession({
+            path: parent.project_path,
+            tool: parent.tool,
+            view: parent.view,
+            group: parent.group_path || undefined,
+            profile: parent.profile || undefined,
+          });
+          if (!result.ok || !result.session) {
+            reportError(result.error ?? "Could not start the subsession. Please try again.");
+            return;
+          }
+          if (!(await setSessionParent(result.session.id, parent.id))) {
+            reportError("The session started, but could not be placed under its parent.");
+          }
+          requestOpenSession(result.session.id);
+        })
+      : undefined,
     setTask: after(() => setModal("task")),
     editWorkdir: after(() => setModal("workdir")),
     addProject: after(() => setModal("addProject")),

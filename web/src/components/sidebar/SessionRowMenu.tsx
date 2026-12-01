@@ -85,7 +85,6 @@ export function BulkTriageMenuItems({
 
 export interface SingleRowActions {
   newSession?: () => void;
-  /** Absent on a subsession: subsessions are one level only. */
   newSubsession?: () => void;
   setTask: () => void;
   rename: () => void;

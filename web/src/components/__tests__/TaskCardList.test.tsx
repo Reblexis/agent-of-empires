@@ -10,9 +10,23 @@ import { standingSummary } from "../../lib/sessionSignal";
 import type { SessionResponse, Workspace } from "../../lib/types";
 
 vi.mock("../sidebar/SessionRow", () => ({
-  SessionRow: (p: { workspace: Workspace; inCard?: { task: number | null } }) => (
-    <div data-testid="row" data-task={String(p.inCard?.task)}>
-      {p.workspace.sessions[0]!.title}
+  SessionRow: (p: {
+    workspace: Workspace;
+    inCard?: { task: number | null };
+    cardTop?: React.ReactNode;
+    subsessions?: { hidden: boolean; onToggle: () => void };
+  }) => (
+    <div data-testid="row" data-task={String(p.inCard?.task)} data-main={p.cardTop ? "yes" : undefined}>
+      {p.cardTop}
+      {p.subsessions && (
+        <button
+          type="button"
+          data-testid="toggle"
+          data-hidden={String(p.subsessions.hidden)}
+          onClick={p.subsessions.onToggle}
+        />
+      )}
+      <span data-testid="row-title">{p.workspace.sessions[0]!.title}</span>
     </div>
   ),
 }));
@@ -88,26 +102,57 @@ describe("the task cards", () => {
     expect(within(card("none")).getByText("No task")).not.toBeNull();
   });
 
-  it("a session with subsessions is a card inside its task's card", () => {
+  it("the top of a task's card is its main session, and nesting goes to any depth", () => {
     renderCards([
-      s("parent", { task: 9, signal: "done" }),
-      s("child", { parent_session_id: "parent", signal: "answer", priority: 4 }),
-      s("single", { task: 9, signal: "info", priority: 1 }),
+      s("main", { task: 9, created_at: "2026-01-01T00:00:00Z", signal: "done" }),
+      s("child", { parent_session_id: "main", created_at: "2026-01-02T00:00:00Z", signal: "info" }),
+      s("grandchild", {
+        parent_session_id: "child",
+        created_at: "2026-01-03T00:00:00Z",
+        signal: "answer",
+        priority: 4,
+      }),
+      s("sibling", { task: 9, created_at: "2026-01-04T00:00:00Z", signal: "info", priority: 1 }),
     ]);
-    const inner = within(card("9")).getAllByTestId("subsession-card");
+    const nine = within(card("9"));
+    // The card's top is a session row carrying the task's summary, not a holder.
+    const main = nine.getAllByTestId("row").find((r) => r.getAttribute("data-main") === "yes")!;
+    expect(within(main).getByTestId("row-title").textContent).toBe("main");
+    expect(within(main).getByTestId("task-card-standing").textContent).toBe("1 needs you");
+    expect(nine.queryByTestId("task-card-header")).toBeNull();
+    // A session with subsessions is the same card one level in, with its own inside.
+    const inner = nine.getAllByTestId("subsession-card");
     expect(inner).toHaveLength(1);
+    expect(inner[0]!.getAttribute("data-level")).toBe("1");
     expect(
       within(inner[0]!)
-        .getAllByTestId("row")
+        .getAllByTestId("row-title")
         .map((r) => r.textContent),
-    ).toEqual(["parent", "child"]);
-    expect(within(card("9")).getAllByTestId("row")).toHaveLength(3);
+    ).toEqual(["child", "grandchild"]);
+    expect(nine.getAllByTestId("row")).toHaveLength(4);
   });
 
-  it("pressing a card's top hides its sessions", () => {
-    const { onToggle } = renderCards([s("a", { task: 9, signal: "info" })], ["task:9"]);
-    expect(within(card("9")).queryByTestId("row")).toBeNull();
-    fireEvent.click(within(card("9")).getByTestId("task-card-header"));
+  it("the main session's toggle hides what is under it", () => {
+    const { onToggle } = renderCards(
+      [
+        s("main", { task: 9, created_at: "2026-01-01T00:00:00Z" }),
+        s("other", { task: 9, created_at: "2026-01-02T00:00:00Z", signal: "info" }),
+      ],
+      ["task:9"],
+    );
+    const nine = within(card("9"));
+    expect(nine.getAllByTestId("row")).toHaveLength(1);
+    const toggle = nine.getByTestId("toggle");
+    expect(toggle.getAttribute("data-hidden")).toBe("true");
+    fireEvent.click(toggle);
     expect(onToggle).toHaveBeenCalledWith("task:9");
+  });
+
+  it("the No task card has no main session and its top only folds it", () => {
+    const { onToggle } = renderCards([s("free", { signal: "done" })]);
+    const none = within(card("none"));
+    expect(none.getByTestId("row").getAttribute("data-main")).toBeNull();
+    fireEvent.click(none.getByTestId("task-card-header"));
+    expect(onToggle).toHaveBeenCalledWith("__no_task__");
   });
 });

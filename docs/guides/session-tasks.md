@@ -15,7 +15,7 @@ A session's task is, in this order:
 1. the number assigned to it;
 2. otherwise the number its title starts with (`#1915 aoe shows which sessions
    need you` is on task 1915);
-3. otherwise, for a subsession, its parent's task;
+3. otherwise, for a subsession, the task of its nearest ancestor that has one;
 4. otherwise none.
 
 ```sh
@@ -34,42 +34,50 @@ anything else, refused in read-only mode; `200` with the session.
 
 ## Subsessions
 
-A subsession is a session with a parent session; one level only, so a
-subsession has no subsessions. It is created with `aoe add --parent <id or
-title>`, or from the dashboard: a row's menu has **New subsession**, which
-starts a session with the same folder, agent and profile as the row's session
-and that session as its parent, and opens it.
+A subsession is a session with a parent session, and it may have subsessions
+of its own, to any depth. It is created with `aoe add --parent <id or title>`,
+or from the dashboard: any row's menu has **New subsession**, which starts a
+session with the same folder, agent and profile as the row's session and that
+session as its parent, and opens it. A session never becomes a subsession of
+itself or of one of its own descendants.
 
 ## The list by task
 
 The sidebar's grouping axis **By task** is the default. Each task that has a
-live session is a **card**, never a folder row:
+live session is a **card**, never a folder row, and the top of the card is a
+session, not a holder: the task's **main session**, the one responsible for
+it. Clicking the top opens that session, and its menu is a session's menu,
+**New subsession** included. The main session is the task's oldest session
+that has no parent on the same task; the task's other sessions are listed
+under it like its subsessions.
 
-- on top its number, one word on where it stands (`1 needs you`, `2 working`,
+The top of a card shows:
+
+- the task's number, one word on where it stands (`1 needs you`, `2 working`,
   `1 to read`, `1 unreported`, `done`: the most pressing of its sessions, by
   the [state colors](session-priority.md#the-session-state-and-its-color)),
   and its progress when the planner timeline knows one, otherwise how many
   sessions it has;
-- under that the task's title in full, wrapped, when the planner timeline
-  knows it;
-- a bar of its progress when known;
-- then its sessions, the most pressing first, each with its dot, priority and
-  close icon. A session
-  title wraps to two lines, and drops the task number it starts with, which the
-  card already shows.
+- the task's title in full, wrapped, when the planner timeline knows it, and a
+  bar of its progress when known;
+- the main session's own line: its dot, priority and title.
 
-The card's left edge takes the color of its most pressing session. Pressing
-the card's top hides or shows its sessions.
+Under it come the other sessions, the most pressing first, each with its dot,
+priority and close icon. A session title wraps to two lines, and drops the
+task number it starts with, which the card already shows. The card's left edge
+takes the color of its most pressing session. The top's toggle hides or shows
+what is under it.
 
-Sessions without a task sit in a **No task** card with a dashed outline, last.
-Cards are ordered by their most pressing session: answer first, then yellow,
-information, running and done; a higher priority first within one color.
-
-Anything with children has the card look: a session with subsessions is a card
-inside its task's card, the parent on top with the same one-word summary of
-its subsessions, and the subsessions inside. Its toggle hides them; hidden,
-the parent's dot is the most pressing of its own and theirs. A subsession whose
+Any session with subsessions is drawn the same way, as a card inside its
+parent's card: itself on top, clickable like any session, its subsessions
+inside, one step smaller per level, to any depth. Its toggle hides them;
+hidden, its dot is the most pressing of its own and theirs. A subsession whose
 parent is not in the list (trashed, archived) is listed like a top session.
+
+Sessions without a task sit in a **No task** card with a dashed outline, last;
+it has no main session. Cards are ordered by their most pressing session:
+answer first, then yellow, information, running and done; a higher priority
+first within one color.
 
 ## A session shows its task
 

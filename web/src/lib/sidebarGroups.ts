@@ -28,8 +28,12 @@ export interface SidebarGroupCapabilities {
 export interface SidebarWorkspaceView {
   key: string;
   workspace: Workspace;
-  /** By-task axis: this row is a subsession, listed under its parent. */
+  /** By-task axis: this row is listed under another one. */
   isSubsession?: boolean;
+  /** By-task axis: how many levels under its card's top the row sits; 0 is the top level. */
+  depth?: number;
+  /** By-task axis: the task's main session, drawn as the top of its card. */
+  isMain?: boolean;
   /** By-task axis: how many subsession rows follow this parent. */
   subsessionCount?: number;
   /** By-task axis: the parent's subsessions are hidden. */
@@ -274,22 +278,48 @@ export function buildTaskGroups(
       if (parent && parent !== v) children.set(parent, [...(children.get(parent) ?? []), v]);
       else tops.push(v);
     }
+    // The task's main session is its oldest top session; the other top sessions are listed under it.
+    const created = (v: SidebarWorkspaceView) => v.workspace.sessions[0]?.created_at ?? "";
+    const main = task == null || tops.length === 0 ? null : tops.reduce((a, b) => (created(b) < created(a) ? b : a));
+    const kidsOf = (v: SidebarWorkspaceView) =>
+      v === main ? [...tops.filter((t) => t !== main), ...(children.get(v) ?? [])] : (children.get(v) ?? []);
     const ordered: SidebarWorkspaceView[] = [];
-    for (const top of tops) {
-      const subs = children.get(top) ?? [];
-      if (subs.length === 0) {
-        ordered.push(top);
-        continue;
+    const placed = new Set<SidebarWorkspaceView>();
+    const descendants = (v: SidebarWorkspaceView, seen = new Set<SidebarWorkspaceView>()): SessionResponse[] => {
+      if (seen.has(v)) return [];
+      seen.add(v);
+      return [...v.workspace.sessions, ...kidsOf(v).flatMap((k) => descendants(k, seen))];
+    };
+    // Hidden rows count as placed, so the loop fallback below does not bring them back.
+    const markHidden = (kids: SidebarWorkspaceView[]) => {
+      for (const kid of kids) {
+        if (placed.has(kid)) continue;
+        placed.add(kid);
+        markHidden(kidsOf(kid));
       }
-      const hidden = opts.areSubsessionsHidden(top.workspace.id);
+    };
+    const place = (v: SidebarWorkspaceView, depth: number) => {
+      if (placed.has(v)) return;
+      placed.add(v);
+      const kids = kidsOf(v);
+      // The main session's toggle is its card's, so only the card's collapse hides what is under it.
+      const hidden = kids.length > 0 && (v === main ? false : opts.areSubsessionsHidden(v.workspace.id));
       ordered.push({
-        ...top,
-        subsessionCount: subs.length,
-        subsessionsHidden: hidden,
-        subtree: hidden ? [...top.workspace.sessions, ...subs.flatMap((c) => c.workspace.sessions)] : undefined,
+        ...v,
+        depth,
+        isSubsession: depth > 0,
+        isMain: v === main,
+        subsessionCount: kids.length || undefined,
+        subsessionsHidden: kids.length ? hidden : undefined,
+        subtree: hidden ? descendants(v) : undefined,
       });
-      if (!hidden) for (const sub of subs) ordered.push({ ...sub, isSubsession: true });
-    }
+      if (!hidden) for (const kid of kids) place(kid, depth + 1);
+      else markHidden(kids);
+    };
+    if (main) place(main, 0);
+    else for (const top of tops) place(top, 0);
+    // A loop of parents has no top; list its members rather than lose them.
+    for (const v of views) place(v, 0);
     const id = task == null ? NO_TASK_GROUP_ID : `task:${task}`;
     const name = task == null ? "No task" : taskLabel(task, opts.tasks);
     const info = task == null ? undefined : opts.tasks.get(task);

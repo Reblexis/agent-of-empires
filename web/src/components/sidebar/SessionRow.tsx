@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from "react";
+import { memo, useRef, useState, type ReactNode } from "react";
 import { Pin, X } from "lucide-react";
 import type { SessionResponse, Workspace } from "../../lib/types";
 import { renameSession } from "../../lib/api";
@@ -39,6 +39,8 @@ export interface SessionRowProps extends SessionActionHandlers {
   /** By-task cards: the row sits in a card for `task` (null in the No task card). Its title wraps to two lines and
    *  drops the task number it starts with; the branch tag is left out. */
   inCard?: { task: number | null };
+  /** By-task cards: what the card shows above its main session's own line, inside the row's link. */
+  cardTop?: ReactNode;
   /** The sessions the dot speaks for, when not the row's own (a parent with hidden subsessions). */
   signalSessions?: SessionResponse[];
   optimistic: OptimisticTriage;
@@ -202,6 +204,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
         } ${sessionRowChromeClass(isActive, isSelected)} ${isDeleting ? "opacity-50 pointer-events-none" : ""} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500`}
       >
         {isSelected && <span className="sr-only">Selected</span>}
+        {props.cardTop}
         <div className={`flex items-center gap-2 ${props.isSubsession && !props.inCard ? "pl-5" : ""}`}>
           {props.isSubsession && !props.inCard && (
             <span aria-hidden="true" data-testid="sidebar-subsession-mark" className="shrink-0 text-text-dim">

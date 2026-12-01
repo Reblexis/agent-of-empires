@@ -355,25 +355,28 @@ pub async fn update_session_parent(
 }
 
 /// Why `id` cannot become a subsession of `parent_id`, or `None` when it can:
-/// the parent must exist, be another session and a top session, and `id` must
-/// have no subsessions of its own.
+/// the parent must exist and be neither `id` itself nor one of its descendants.
 fn subsession_refusal(instances: &[Instance], id: &str, parent_id: &str) -> Option<&'static str> {
     if id == parent_id {
         return Some("a session cannot be its own subsession");
     }
-    let parent = instances.iter().find(|i| i.id == parent_id);
-    match parent {
-        None => Some("the parent session does not exist"),
-        Some(p) if p.is_sub_session() => Some("a subsession cannot have subsessions"),
-        Some(_)
-            if instances
-                .iter()
-                .any(|i| i.parent_session_id.as_deref() == Some(id)) =>
-        {
-            Some("a session with subsessions cannot become a subsession")
-        }
-        Some(_) => None,
+    if !instances.iter().any(|i| i.id == parent_id) {
+        return Some("the parent session does not exist");
     }
+    // Walk up from the parent; meeting `id` means the parent is under it. The
+    // step bound ends a walk through an already broken chain.
+    let mut at = Some(parent_id);
+    for _ in 0..=instances.len() {
+        let Some(current) = at else { return None };
+        if current == id {
+            return Some("a session cannot become a subsession of its own subsession");
+        }
+        at = instances
+            .iter()
+            .find(|i| i.id == current)
+            .and_then(|i| i.parent_session_id.as_deref());
+    }
+    None
 }
 
 /// `Some(None)` for `null` (clear), `Some(Some(v))` for an integer 0 to 10,
@@ -1912,23 +1915,30 @@ mod priority_body_tests {
     }
 
     #[test]
-    fn subsessions_are_one_level_only() {
-        let mut top = Instance::new("top", "/tmp/top");
-        top.id = "top".into();
-        let mut child = Instance::new("child", "/tmp/child");
-        child.id = "child".into();
-        child.parent_session_id = Some("top".into());
-        let mut other = Instance::new("other", "/tmp/other");
-        other.id = "other".into();
-        let all = [top, child, other];
+    fn a_session_nests_to_any_depth_but_never_under_itself() {
+        let named = |id: &str, parent: Option<&str>| {
+            let mut i = Instance::new(id, "/tmp/x");
+            i.id = id.into();
+            i.parent_session_id = parent.map(str::to_string);
+            i
+        };
+        let all = [
+            named("top", None),
+            named("child", Some("top")),
+            named("grandchild", Some("child")),
+            named("other", None),
+        ];
         let cases = [
             ("other", "top", true),
+            // Under a subsession, and under its subsession: any depth.
+            ("other", "child", true),
+            ("other", "grandchild", true),
             ("other", "other", false),
             ("other", "gone", false),
-            // The parent is itself a subsession.
-            ("other", "child", false),
-            // `top` already has a subsession.
-            ("top", "other", false),
+            // Under its own descendants would close a loop.
+            ("top", "child", false),
+            ("top", "grandchild", false),
+            ("child", "grandchild", false),
         ];
         for (id, parent, allowed) in cases {
             assert_eq!(

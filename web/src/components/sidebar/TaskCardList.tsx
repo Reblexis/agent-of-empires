@@ -7,6 +7,9 @@ import type { ListContext } from "./GroupLists";
 import { SessionRow } from "./SessionRow";
 
 const EDGE_NEUTRAL = "var(--color-surface-700)";
+/** Each level of nesting is drawn one step smaller, down to a floor that stays readable. */
+const STEP = 0.95;
+const SMALLEST_LEVEL = 4;
 
 /** One word on where the card's sessions stand, in their color. */
 function Standing({ sessions }: { sessions: SessionResponse[] }) {
@@ -24,22 +27,37 @@ function Standing({ sessions }: { sessions: SessionResponse[] }) {
   );
 }
 
-/** A parent with its subsessions: the same card look, inside the task's card. */
-function SubsessionCard({ sessions, children }: { sessions: SessionResponse[]; children: ReactNode }) {
-  return (
-    <div
-      data-testid="subsession-card"
-      className="my-1 rounded-lg border-l-[3px] bg-surface-900/60 py-0.5 pl-1 pr-0.5"
-      style={{ borderLeftColor: standingColor(sessions) ?? EDGE_NEUTRAL }}
-    >
-      {children}
-    </div>
-  );
+interface Tree {
+  view: SidebarWorkspaceView;
+  kids: Tree[];
 }
 
+/** The rows of one card as a tree, from their pre-order list and depths. */
+function treeOf(views: SidebarWorkspaceView[]): Tree[] {
+  const roots: Tree[] = [];
+  const path: Tree[] = [];
+  const base = views[0]?.depth ?? 0;
+  for (const view of views) {
+    const depth = Math.max(0, (view.depth ?? 0) - base);
+    const node: Tree = { view, kids: [] };
+    path.length = Math.min(path.length, depth);
+    const parent = path[path.length - 1];
+    if (parent) parent.kids.push(node);
+    else roots.push(node);
+    path.push(node);
+  }
+  return roots;
+}
+
+const sessionsOf = (node: Tree): SessionResponse[] => [
+  ...(node.view.subtree ?? node.view.workspace.sessions),
+  ...node.kids.flatMap(sessionsOf),
+];
+
 /**
- * The by-task list as cards (docs/guides/session-tasks.md): a task on top with where it stands, its title in
- * full and its progress, its sessions inside; a session with subsessions is a card inside it.
+ * The by-task list as cards (docs/guides/session-tasks.md): the top of a card is the task's main session with the
+ * task's number, standing, title and progress above its own line; any session with subsessions is the same card,
+ * one step smaller per level.
  */
 export function TaskCardList({
   ctx,
@@ -58,27 +76,62 @@ export function TaskCardList({
         const task = group.task ?? { number: null, title: null, progress: null };
         const expanded = ctx.hasFilter || !group.collapsed;
         const count = live.length;
-        const row = (v: SidebarWorkspaceView) => (
-          <SessionRow key={v.key} {...ctx.rowProps(v)} inCard={{ task: task.number }} />
+        const row = (v: SidebarWorkspaceView, extra: object = {}) => (
+          <SessionRow key={v.key} {...ctx.rowProps(v)} inCard={{ task: task.number }} {...extra} />
         );
-        // A parent row and the subsession rows that follow it form one inner card.
-        const body: ReactNode[] = [];
-        for (let i = 0; i < live.length; i++) {
-          const v = live[i]!;
-          if (!v.subsessionCount) {
-            body.push(row(v));
-            continue;
-          }
-          const subs: SidebarWorkspaceView[] = [];
-          while (live[i + 1]?.isSubsession) subs.push(live[++i]!);
-          const family = v.subtree ?? [...v.workspace.sessions, ...subs.flatMap((s) => s.workspace.sessions)];
-          body.push(
-            <SubsessionCard key={`card-${v.key}`} sessions={family}>
-              {row(v)}
-              {subs.length > 0 && <div className="ml-3 border-l border-surface-700/70 pl-1">{subs.map(row)}</div>}
-            </SubsessionCard>,
+        // A session with subsessions is a card: itself on top, its subsessions inside, one step smaller.
+        const draw = (node: Tree, level: number): ReactNode => {
+          if (node.kids.length === 0) return row(node.view);
+          return (
+            <div
+              key={`card-${node.view.key}`}
+              data-testid="subsession-card"
+              data-level={level}
+              className="my-1 rounded-lg border-l-[3px] bg-surface-900/60 py-0.5 pl-1 pr-0.5"
+              style={{ borderLeftColor: standingColor(sessionsOf(node)) ?? EDGE_NEUTRAL }}
+            >
+              {row(node.view)}
+              <div
+                className="ml-2 border-l border-surface-700/70 pl-1"
+                style={level < SMALLEST_LEVEL ? { zoom: STEP } : undefined}
+              >
+                {node.kids.map((kid) => draw(kid, level + 1))}
+              </div>
+            </div>
           );
-        }
+        };
+
+        const top = (
+          <span className="block px-0.5 pb-1" data-testid="task-card-top">
+            <span className="flex items-center gap-2">
+              {task.number == null ? (
+                <span className="text-[13px] font-semibold text-text-secondary">No task</span>
+              ) : (
+                <span className="font-mono text-[11.5px] text-text-secondary">#{task.number}</span>
+              )}
+              <Standing sessions={sessions} />
+              <span className="ml-auto shrink-0 text-[11.5px] text-text-secondary" data-testid="task-card-meta">
+                {task.progress != null ? `${task.progress}%` : `${count} session${count === 1 ? "" : "s"}`}
+              </span>
+            </span>
+            {task.title && (
+              <span
+                data-testid="task-card-title"
+                className="mt-0.5 block break-words text-[15px] font-semibold leading-snug text-text-primary"
+              >
+                {task.title}
+              </span>
+            )}
+            {task.progress != null && (
+              <span className="mt-1.5 block h-[3px] rounded bg-surface-700/70" aria-hidden="true">
+                <span className="block h-[3px] rounded bg-text-secondary" style={{ width: `${task.progress}%` }} />
+              </span>
+            )}
+          </span>
+        );
+
+        const main = live[0]?.isMain ? live[0] : null;
+        const under = treeOf(main ? live.slice(1) : live);
         return (
           <section
             key={group.id}
@@ -89,39 +142,32 @@ export function TaskCardList({
             }`}
             style={task.number == null ? undefined : { borderLeftColor: standingColor(sessions) ?? EDGE_NEUTRAL }}
           >
-            <button
-              type="button"
-              data-testid="task-card-header"
-              aria-expanded={expanded}
-              onClick={() => !ctx.hasFilter && onToggleGroup(group.id)}
-              className="block w-full cursor-pointer rounded-md px-1.5 pb-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-            >
-              <span className="flex items-center gap-2">
-                {task.number == null ? (
-                  <span className="text-[13px] font-semibold text-text-secondary">No task</span>
-                ) : (
-                  <span className="font-mono text-[11.5px] text-text-secondary">#{task.number}</span>
-                )}
-                <Standing sessions={sessions} />
-                <span className="ml-auto shrink-0 text-[11.5px] text-text-secondary" data-testid="task-card-meta">
-                  {task.progress != null ? `${task.progress}%` : `${count} session${count === 1 ? "" : "s"}`}
-                </span>
-              </span>
-              {task.title && (
-                <span
-                  data-testid="task-card-title"
-                  className="mt-0.5 block break-words text-[15px] font-semibold leading-snug text-text-primary"
-                >
-                  {task.title}
-                </span>
-              )}
-              {task.progress != null && (
-                <span className="mt-1.5 block h-[3px] rounded bg-surface-700/70" aria-hidden="true">
-                  <span className="block h-[3px] rounded bg-text-secondary" style={{ width: `${task.progress}%` }} />
-                </span>
-              )}
-            </button>
-            {expanded && <div className="mt-0.5">{body}</div>}
+            {main ? (
+              // The top of the card is the main session itself: its link, its menu, and the card's toggle.
+              row(main, {
+                cardTop: top,
+                signalSessions: expanded ? undefined : sessions,
+                subsessions:
+                  under.length > 0
+                    ? { count: live.length - 1, hidden: !expanded, onToggle: () => onToggleGroup(group.id) }
+                    : undefined,
+              })
+            ) : (
+              <button
+                type="button"
+                data-testid="task-card-header"
+                aria-expanded={expanded}
+                onClick={() => !ctx.hasFilter && onToggleGroup(group.id)}
+                className="block w-full cursor-pointer rounded-md px-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+              >
+                {top}
+              </button>
+            )}
+            {expanded && under.length > 0 && (
+              <div className="mt-0.5" style={main ? { zoom: STEP } : undefined}>
+                {under.map((node) => draw(node, 1))}
+              </div>
+            )}
           </section>
         );
       })}
