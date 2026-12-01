@@ -22,6 +22,8 @@ export interface TaskInfo {
   title: string;
   /** Percent done, when the planner has one. */
   progress: number | null;
+  /** The task this one is part of, when the planner names one. */
+  parent?: number | null;
 }
 
 /** `#1915 Make aoe mark ...`, or `#1915` alone when the planner does not know the task. */

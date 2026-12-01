@@ -79,6 +79,24 @@ it has no main session. Cards are ordered by their most pressing session:
 answer first, then yellow, information, running and done; a higher priority
 first within one color.
 
+## Tasks inside tasks
+
+A task that is part of another, its `parent` in the planner, is a card inside
+that task's card, after the parent's own sessions, one step smaller per level,
+to any depth. The parent's card is shown even when it has no session of its
+own; its top is then the task alone (number, standing, title, progress), and
+clicking it hides or shows what is inside. A card's standing, its left edge
+and its place in the list count the sessions of the tasks inside it too.
+
+A parent the planner does not list as open is not drawn, and its parts are
+top cards. aoe only reads the parent, from `parent` on each task of
+`GET /api/planner/timeline`; it is set in the planner:
+
+```sh
+tasks edit 2112 --parent 2053      # #2112 is part of #2053
+tasks edit 2112 --parent ''        # on its own again
+```
+
 ## A session shows its task
 
 An open session's header shows its task, number and title, and nothing when it

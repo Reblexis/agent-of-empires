@@ -64,7 +64,13 @@ export interface SidebarGroup {
   /** Pinned with no live workspace. */
   pinnedEmpty: boolean;
   /** By-task axis: the task this card is for; `number` null is the No task card. */
-  task?: { number: number | null; title: string | null; progress: number | null };
+  task?: {
+    number: number | null;
+    title: string | null;
+    progress: number | null;
+    /** The task whose card this one is drawn inside, when that card is in the list. */
+    parent?: number | null;
+  };
 }
 
 function isSyntheticRepoGroup(id: string): boolean {
@@ -259,6 +265,40 @@ export function buildTaskGroups(
     }
   }
 
+  const card = (task: number | null, ordered: SidebarWorkspaceView[], active = false): SidebarGroup => {
+    const id = task == null ? NO_TASK_GROUP_ID : `task:${task}`;
+    const name = task == null ? "No task" : taskLabel(task, opts.tasks);
+    const info = task == null ? undefined : opts.tasks.get(task);
+    return {
+      id,
+      kind: "sessionGroup",
+      displayName: name,
+      defaultDisplayName: name,
+      alias: null,
+      color: null,
+      remoteOwnerKey: null,
+      workspaces: ordered,
+      status: active ? "active" : "idle",
+      collapsed: opts.isCollapsed(id),
+      capabilities: { appearance: false, reorder: false, create: "generic" },
+      registeredProjects: [],
+      pinned: false,
+      pinnedEmpty: false,
+      task: { number: task, title: info?.title ?? null, progress: info?.progress ?? null },
+    };
+  };
+  // The task a task is part of, when the planner lists that one and the chain of parents is not a circle.
+  const parentTask = (task: number): number | null => {
+    const parent = opts.tasks.get(task)?.parent ?? null;
+    if (parent == null || !opts.tasks.has(parent)) return null;
+    const seen = new Set<number>([task]);
+    for (let up: number | null = parent; up != null; up = opts.tasks.get(up)?.parent ?? null) {
+      if (seen.has(up)) return null;
+      seen.add(up);
+    }
+    return parent;
+  };
+
   const groups: SidebarGroup[] = [];
   for (const [task, views] of byTask) {
     // Inside a card the most pressing session comes first; the chosen sort mode orders equals.
@@ -320,38 +360,57 @@ export function buildTaskGroups(
     else for (const top of tops) place(top, 0);
     // A loop of parents has no top; list its members rather than lose them.
     for (const v of views) place(v, 0);
-    const id = task == null ? NO_TASK_GROUP_ID : `task:${task}`;
-    const name = task == null ? "No task" : taskLabel(task, opts.tasks);
-    const info = task == null ? undefined : opts.tasks.get(task);
-    groups.push({
-      id,
-      kind: "sessionGroup",
-      displayName: name,
-      defaultDisplayName: name,
-      alias: null,
-      color: null,
-      remoteOwnerKey: null,
-      workspaces: ordered,
-      status: views.some((v) => v.workspace.status === "active") ? "active" : "idle",
-      collapsed: opts.isCollapsed(id),
-      capabilities: { appearance: false, reorder: false, create: "generic" },
-      registeredProjects: [],
-      pinned: false,
-      pinnedEmpty: false,
-      task: { number: task, title: info?.title ?? null, progress: info?.progress ?? null },
-    });
+    groups.push(
+      card(
+        task,
+        ordered,
+        views.some((v) => v.workspace.status === "active"),
+      ),
+    );
   }
 
-  const allSessions = (g: SidebarGroup) => (byTask.get(taskOfGroupId(g.id)) ?? []).flatMap((v) => v.workspace.sessions);
-  const rank = new Map(groups.map((g) => [g.id, pressing(allSessions(g))] as const));
-  groups.sort((a, b) => {
-    if (a.id === NO_TASK_GROUP_ID) return 1;
-    if (b.id === NO_TASK_GROUP_ID) return -1;
-    const [ra, pa] = rank.get(a.id)!;
-    const [rb, pb] = rank.get(b.id)!;
-    return ra - rb || pa - pb || taskOfGroupId(b.id)! - taskOfGroupId(a.id)!;
-  });
-  return groups;
+  // A task that is part of another sits inside that task's card, which is listed even without a session.
+  const cards = new Map<number, SidebarGroup>();
+  for (const g of groups) if (g.task?.number != null) cards.set(g.task.number, g);
+  for (const number of [...cards.keys()]) {
+    const seen = new Set<number>([number]);
+    for (let up = parentTask(number); up != null && !seen.has(up); up = parentTask(up)) {
+      seen.add(up);
+      if (!cards.has(up)) cards.set(up, card(up, []));
+    }
+  }
+  const inside = new Map<number, SidebarGroup[]>();
+  const roots: SidebarGroup[] = groups.filter((g) => g.task?.number == null);
+  for (const [number, g] of cards) {
+    const parent = parentTask(number);
+    if (parent == null) roots.push(g);
+    else {
+      g.task!.parent = parent;
+      inside.set(parent, [...(inside.get(parent) ?? []), g]);
+    }
+  }
+
+  const within = (g: SidebarGroup): SessionResponse[] => [
+    ...(byTask.get(taskOfGroupId(g.id)) ?? []).flatMap((v) => v.workspace.sessions),
+    ...(g.task?.number == null ? [] : (inside.get(g.task.number) ?? []).flatMap(within)),
+  ];
+  const byPressing = (list: SidebarGroup[]) => {
+    const rank = new Map(list.map((g) => [g.id, pressing(within(g))] as const));
+    return list.sort((a, b) => {
+      if (a.id === NO_TASK_GROUP_ID) return 1;
+      if (b.id === NO_TASK_GROUP_ID) return -1;
+      const [ra, pa] = rank.get(a.id)!;
+      const [rb, pb] = rank.get(b.id)!;
+      return ra - rb || pa - pb || taskOfGroupId(b.id)! - taskOfGroupId(a.id)!;
+    });
+  };
+  const listed: SidebarGroup[] = [];
+  const list = (g: SidebarGroup) => {
+    listed.push(g);
+    if (g.task?.number != null) byPressing(inside.get(g.task.number) ?? []).forEach(list);
+  };
+  byPressing(roots).forEach(list);
+  return listed;
 }
 
 function taskOfGroupId(id: string): number | null {

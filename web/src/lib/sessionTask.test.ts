@@ -60,6 +60,79 @@ describe("a session's task", () => {
   });
 });
 
+describe("tasks inside tasks", () => {
+  const info = (parents: [number, number | null][]) =>
+    new Map(parents.map(([n, parent]) => [n, { title: `t${n}`, progress: null, parent }]));
+  const nested = (workspaces: Workspace[], parents: [number, number | null][]) =>
+    buildTaskGroups(workspaces, {
+      idleDecayWindowMs: 0,
+      sortMode: "attention",
+      tasks: info(parents),
+      isCollapsed: () => false,
+      areSubsessionsHidden: () => false,
+    });
+  const shape = (groups: ReturnType<typeof nested>) => groups.map((g) => [g.task?.number, g.task?.parent ?? null]);
+
+  it("a task's card follows its parent's, which is listed even without a session, to any depth", () => {
+    const groups = nested(
+      [ws(s("block", { task: 3, signal: "info" })), ws(s("other", { task: 9, signal: "done" }))],
+      [
+        [1, null],
+        [2, 1],
+        [3, 2],
+      ],
+    );
+    expect(shape(groups)).toEqual([
+      [1, null],
+      [2, 1],
+      [3, 2],
+      [9, null],
+    ]);
+    expect(groups[0]!.workspaces).toEqual([]);
+  });
+
+  it("a card takes its place in the list from the most pressing session inside it", () => {
+    const groups = nested(
+      [
+        ws(s("goal", { task: 1, signal: "done" })),
+        ws(s("part", { task: 2, signal: "answer", priority: 9 })),
+        ws(s("calm", { task: 3, signal: "info" })),
+        ws(s("ask", { task: 4, signal: "answer", priority: 2 })),
+      ],
+      [
+        [1, null],
+        [2, 1],
+        [3, 1],
+      ],
+    );
+    expect(shape(groups)).toEqual([
+      [1, null],
+      [2, 1],
+      [3, 1],
+      [4, null],
+    ]);
+  });
+
+  it("a parent the planner does not list, or a circle of parents, leaves top cards", () => {
+    const cases: [number, number | null][][] = [
+      [[2, 77]],
+      [
+        [2, 3],
+        [3, 2],
+      ],
+      [[2, 2]],
+    ];
+    for (const parents of cases) {
+      const groups = nested([ws(s("a", { task: 2 }))], parents);
+      expect(
+        groups.filter((g) => g.workspaces.length > 0).map((g) => g.task?.number),
+        JSON.stringify(parents),
+      ).toEqual([2]);
+      expect(groups.find((g) => g.task?.number === 2)!.task!.parent ?? null, JSON.stringify(parents)).toBeNull();
+    }
+  });
+});
+
 describe("the list by task", () => {
   it("groups sessions under their task, the most pressing task first and No task last", () => {
     const groups = build(

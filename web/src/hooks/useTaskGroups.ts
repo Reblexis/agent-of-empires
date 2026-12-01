@@ -18,7 +18,14 @@ export function useTaskTitles(enabled: boolean): ReadonlyMap<number, TaskInfo> {
     const load = async () => {
       const snapshot = await getPlannerTimeline().catch(() => null);
       if (live && snapshot?.tasks)
-        setTitles(new Map(snapshot.tasks.map((t) => [t.number, { title: t.title, progress: t.progress ?? null }])));
+        setTitles(
+          new Map(
+            snapshot.tasks.map((t) => [
+              t.number,
+              { title: t.title, progress: t.progress ?? null, parent: t.parent ?? null },
+            ]),
+          ),
+        );
     };
     void load();
     const timer = setInterval(() => void load(), TITLES_REFRESH_MS);

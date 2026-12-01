@@ -16,6 +16,8 @@ export interface PlannerTask {
   ownMinutes?: number | null;
   clockMinutes?: number | null;
   sessionRefs?: string[];
+  /** The number of the task this one is part of. */
+  parent?: number | null;
 }
 
 export interface PlannerSnapshot {

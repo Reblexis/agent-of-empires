@@ -35,6 +35,9 @@ struct Task {
     /// Read only to find session ids; the text never leaves the server.
     #[serde(default, skip_serializing)]
     description: Option<String>,
+    /// The number of the task this one is part of.
+    #[serde(default)]
+    parent: Option<u64>,
     #[serde(default, skip_deserializing)]
     session_refs: Vec<String>,
 }

@@ -38,12 +38,13 @@ const s = (id: string, over: Partial<SessionResponse> = {}) =>
 const ws = (session: SessionResponse) =>
   ({ id: `ws-${session.id}`, sessions: [session], status: "idle" }) as unknown as Workspace;
 
-function renderCards(sessions: SessionResponse[], collapsed: string[] = []) {
+function renderCards(sessions: SessionResponse[], collapsed: string[] = [], parents: [number, number | null][] = []) {
   const groups = buildTaskGroups(sessions.map(ws), {
     idleDecayWindowMs: 0,
     sortMode: "attention",
     tasks: new Map([
       [1976, { title: "Get Feedglade to a stable version by using it on your two channels", progress: 30 }],
+      ...parents.map(([n, parent]) => [n, { title: `Task ${n}`, progress: null, parent }] as const),
     ]),
     isCollapsed: (id) => collapsed.includes(id),
     areSubsessionsHidden: () => false,
@@ -130,6 +131,50 @@ describe("the task cards", () => {
         .map((r) => r.textContent),
     ).toEqual(["child", "grandchild"]);
     expect(nine.getAllByTestId("row")).toHaveLength(4);
+  });
+
+  it("a task that is part of another is a card inside that task's card, to any depth", () => {
+    const { onToggle } = renderCards(
+      [
+        s("block", { task: 2112, signal: "answer", priority: 8 }),
+        s("deep", { task: 3000, signal: "info" }),
+        s("alone", { task: 5, signal: "done" }),
+      ],
+      [],
+      [
+        [2053, null],
+        [2112, 2053],
+        [3000, 2112],
+      ],
+    );
+    const top = screen.getAllByTestId("task-card").filter((c) => c.getAttribute("data-level") === "0");
+    expect(top.map((c) => c.getAttribute("data-task"))).toEqual(["2053", "5"]);
+    // The parent has no session of its own: its top is the task alone, and it speaks for what is inside.
+    const goal = within(card("2053"));
+    expect(goal.getAllByTestId("task-card-title")[0]!.textContent).toBe("Task 2053");
+    expect(goal.getAllByTestId("task-card-standing")[0]!.textContent).toBe("1 needs you");
+    expect(goal.getAllByTestId("task-card-meta")[0]!.textContent).toBe("2 sessions");
+    const inner = goal.getAllByTestId("task-card");
+    expect(inner.map((c) => [c.getAttribute("data-task"), c.getAttribute("data-level")])).toEqual([
+      ["2112", "1"],
+      ["3000", "2"],
+    ]);
+    expect(within(inner[0]!).getAllByTestId("row-title")).toHaveLength(2);
+    fireEvent.click(goal.getAllByTestId("task-card-header")[0]!);
+    expect(onToggle).toHaveBeenCalledWith("task:2053");
+  });
+
+  it("a collapsed parent card hides the cards inside it", () => {
+    renderCards(
+      [s("block", { task: 2112, signal: "info" })],
+      ["task:2053"],
+      [
+        [2053, null],
+        [2112, 2053],
+      ],
+    );
+    expect(screen.getAllByTestId("task-card").map((c) => c.getAttribute("data-task"))).toEqual(["2053"]);
+    expect(screen.getByTestId("task-card-standing").textContent).toBe("1 to read");
   });
 
   it("the main session's toggle hides what is under it", () => {
