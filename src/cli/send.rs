@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 
 use crate::acp::client::http::PromptDispositionWire;
 use crate::acp::client::{require_daemon, HttpClient};
+use crate::session::send_queue::{self, InputBox, Queued};
 use crate::session::{EnsureReadyOutcome, Storage};
 
 #[derive(Args)]
@@ -103,11 +104,65 @@ pub async fn run(profile: &str, args: SendArgs) -> Result<()> {
         .iter()
         .find(|i| i.id == session_id)
         .expect("resolved above");
-    let _input_lock = target.lock_for_input()?;
-    let delay = crate::agents::send_keys_enter_delay(&tool);
-    tmux_session.send_keys_with_delay(&args.message, delay)?;
+    let sender = current_sender();
+    if tool == "claude" {
+        let root = send_queue::queue_root()?;
+        let input_lock = target.lock_for_input()?;
+        let behind_others = !send_queue::pending_in(&root, &session_id).is_empty();
+        if !behind_others && input_box(&tmux_session) == InputBox::Empty {
+            type_message(
+                &storage,
+                target,
+                &tmux_session,
+                &args.message,
+                sender.as_deref(),
+            )?;
+            println!("Sent message to '{}'", session_title);
+            return Ok(());
+        }
+        drop(input_lock);
+        let item = Queued {
+            message: args.message.clone(),
+            sender,
+        };
+        send_queue::enqueue_in(&root, &session_id, &item)?;
+        spawn_deliverer(profile, &session_id)?;
+        println!("Queued message for '{session_title}' until its input is empty");
+        return Ok(());
+    }
 
-    let id_for_save = session_id.clone();
+    let _input_lock = target.lock_for_input()?;
+    type_message(
+        &storage,
+        target,
+        &tmux_session,
+        &args.message,
+        sender.as_deref(),
+    )?;
+    println!("Sent message to '{}'", session_title);
+    Ok(())
+}
+
+fn input_box(tmux_session: &crate::tmux::Session) -> InputBox {
+    match tmux_session.capture_pane(0) {
+        Ok(capture) => send_queue::claude_input_box(&capture),
+        Err(_) => InputBox::NotFound,
+    }
+}
+
+/// Type `message` into the pane and press Enter. The caller holds the
+/// session's input lock.
+fn type_message(
+    storage: &Storage,
+    target: &crate::session::Instance,
+    tmux_session: &crate::tmux::Session,
+    message: &str,
+    sender: Option<&str>,
+) -> Result<()> {
+    let delay = crate::agents::send_keys_enter_delay(&target.tool);
+    tmux_session.send_keys_with_delay(message, delay)?;
+
+    let id_for_save = target.id.clone();
     if let Err(err) = storage.update(|instances, _groups| {
         if let Some(inst) = instances.iter_mut().find(|i| i.id == id_for_save) {
             inst.touch_after_input();
@@ -121,9 +176,96 @@ pub async fn run(profile: &str, args: SendArgs) -> Result<()> {
         );
     }
 
-    record_send(&session_id, &args.message);
-    println!("Sent message to '{}'", session_title);
+    record_send_from(&target.id, sender, message);
     Ok(())
+}
+
+#[derive(Args)]
+pub struct DeliverQueuedArgs {
+    /// Session ID whose queued messages to deliver
+    session_id: String,
+}
+
+/// How long the input box must stay empty before a queued message is typed,
+/// so a message never lands while the person pauses between words.
+const EMPTY_FOR: std::time::Duration = std::time::Duration::from_secs(3);
+const POLL: std::time::Duration = std::time::Duration::from_secs(1);
+
+fn spawn_deliverer(profile: &str, session_id: &str) -> Result<()> {
+    let mut child = std::process::Command::new(std::env::current_exe()?);
+    if !profile.is_empty() {
+        child.args(["-p", profile]);
+    }
+    child
+        .args(["__deliver-queued", session_id])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        unsafe {
+            child.pre_exec(|| {
+                nix::unistd::setsid().map_err(std::io::Error::other)?;
+                Ok(())
+            });
+        }
+    }
+    child.spawn()?;
+    Ok(())
+}
+
+/// Type a session's queued messages, oldest first, each once its input box
+/// has been empty for [`EMPTY_FOR`]. Exits when the queue is empty or the
+/// pane is gone; one runs per session.
+pub fn deliver_queued(profile: &str, args: DeliverQueuedArgs) -> Result<()> {
+    let id = args.session_id;
+    let root = send_queue::queue_root()?;
+    let Some(_deliverer) = send_queue::try_lock_deliverer(&root, &id)? else {
+        return Ok(());
+    };
+    let storage = Storage::open_unwatched(profile)?;
+    let mut empty_since: Option<std::time::Instant> = None;
+    loop {
+        let Some(next) = send_queue::pending_in(&root, &id).into_iter().next() else {
+            return Ok(());
+        };
+        let mut instances = storage.load()?;
+        for inst in &mut instances {
+            inst.source_profile = profile.to_string();
+        }
+        let Some(target) = instances.iter().find(|i| i.id == id) else {
+            return Ok(());
+        };
+        let tmux_session = crate::tmux::Session::new(&target.id, &target.title)?;
+        if !tmux_session.exists() {
+            return Ok(());
+        }
+        if input_box(&tmux_session) != InputBox::Empty {
+            empty_since = None;
+        } else if empty_since
+            .get_or_insert_with(std::time::Instant::now)
+            .elapsed()
+            >= EMPTY_FOR
+        {
+            let _input_lock = target.lock_for_input()?;
+            if input_box(&tmux_session) == InputBox::Empty {
+                let item = send_queue::read(&next)?;
+                // Removed first: a message typed twice is worse than one lost
+                // to a failed keystroke, which the error log still records.
+                std::fs::remove_file(&next)?;
+                type_message(
+                    &storage,
+                    target,
+                    &tmux_session,
+                    &item.message,
+                    item.sender.as_deref(),
+                )?;
+            }
+            empty_since = None;
+        }
+        std::thread::sleep(POLL);
+    }
 }
 
 const SEND_LOG_FILE: &str = "sends.log";
@@ -131,15 +273,22 @@ const SEND_LOG_FILE: &str = "sends.log";
 /// The send log is bookkeeping: the message already reached the agent, so a
 /// write failure must not report a failed send.
 fn record_send(session_id: &str, message: &str) {
-    let sender = super::session::current_aoe_session()
+    record_send_from(session_id, current_sender().as_deref(), message);
+}
+
+fn current_sender() -> Option<String> {
+    super::session::current_aoe_session()
         .ok()
-        .map(|(_, inst)| inst.id);
+        .map(|(_, inst)| inst.id)
+}
+
+fn record_send_from(session_id: &str, sender: Option<&str>, message: &str) {
     let logged = crate::session::get_app_dir().and_then(|dir| {
         append_send_record(
             &dir.join(SEND_LOG_FILE),
             chrono::Utc::now(),
             session_id,
-            sender.as_deref(),
+            sender,
             message,
         )
     });

@@ -129,6 +129,7 @@ import { TopBar } from "./components/TopBar";
 import { AppShellSkeleton, MainPaneSkeleton } from "./components/AppShellSkeleton";
 import { ContentSplit } from "./components/ContentSplit";
 import { ForecastBand } from "./components/ForecastBand";
+import { QueuedMessagesBand } from "./components/QueuedMessagesBand";
 import { BudgetFrame } from "./components/OwnerBudget";
 import { TerminalSessionStack } from "./components/TerminalSessionStack";
 // Lazy-load the acp surface so non-acp users never download
@@ -2034,6 +2035,7 @@ function AppContent({
                 {activeSessionId && (
                   <ForecastBand key={activeSessionId} sessionId={activeSessionId} summary={activeSession?.forecast} />
                 )}
+                <QueuedMessagesBand count={activeSession?.queued_messages} />
                 <div className={selectedFilePath ? "hidden" : "flex-1 flex flex-col min-h-0 overflow-hidden"}>
                   <BudgetFrame session={activeSession} sessions={sessions}>
                     {activeSession?.view === "structured" ? (

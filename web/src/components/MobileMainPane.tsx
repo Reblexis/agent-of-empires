@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 
 import { TerminalSessionStack } from "./TerminalSessionStack";
 import { ForecastBand } from "./ForecastBand";
+import { QueuedMessagesBand } from "./QueuedMessagesBand";
 import { BudgetFrame } from "./OwnerBudget";
 import { PairedShellPane } from "./PairedTerminal";
 import { BackgroundAgentsPanel } from "./acp/BackgroundAgentsPanel";
@@ -135,6 +136,7 @@ export function MobileMainPane({
       {view === "agent" && activeSessionId && (
         <ForecastBand key={activeSessionId} sessionId={activeSessionId} summary={activeSession?.forecast} />
       )}
+      {view === "agent" && <QueuedMessagesBand count={activeSession?.queued_messages} />}
       <div className="relative flex-1 flex flex-col min-h-0 overflow-hidden">
         <div className={layerClass(view === "agent")} inert={view !== "agent"}>
           <BudgetFrame session={activeSession} sessions={sessions}>

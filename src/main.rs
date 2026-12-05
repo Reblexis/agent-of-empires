@@ -426,6 +426,7 @@ async fn run(
         Some(Commands::Ps(args)) => cli::ps::run(&profile, profile_explicit, args).await,
         Some(Commands::Remove(args)) => cli::remove::run(&profile, args).await,
         Some(Commands::Send(args)) => cli::send::run(&profile, args).await,
+        Some(Commands::DeliverQueued(args)) => cli::send::deliver_queued(&profile, args),
         Some(Commands::Status(args)) => cli::status::run(&profile, args).await,
         Some(Commands::Killall(args)) => cli::killall::run(args).await,
         Some(Commands::Central(args)) => cli::central::run(args),

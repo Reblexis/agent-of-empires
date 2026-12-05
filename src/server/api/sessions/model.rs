@@ -92,6 +92,7 @@ impl SessionResponse {
             // Overlaid in list_sessions; single-session responses stay null.
             forecast: None,
             owner: None,
+            queued_messages: 0,
             has_terminal: inst.terminal_info.is_some(),
             profile: row.profile.to_string(),
             cleanup_defaults: CleanupDefaults {

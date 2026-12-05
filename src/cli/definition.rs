@@ -111,7 +111,16 @@ pub enum Commands {
     /// Each delivered message appends a line to `sends.log` in the app data
     /// dir with the time, the target and sender session IDs and the SHA-256
     /// of the text; the text itself is not kept.
+    ///
+    /// A Claude Code session is typed into only while its input box is
+    /// empty; while it holds an unsent draft the message waits in the send
+    /// queue and is typed once the box is empty (docs/guides/send-queue.md).
     Send(SendArgs),
+
+    /// Internal: type a session's queued `aoe send` messages once its input
+    /// box is empty. Started by `aoe send`. Hidden from help.
+    #[command(name = "__deliver-queued", hide = true)]
+    DeliverQueued(crate::cli::send::DeliverQueuedArgs),
 
     /// Show session status summary
     ///
@@ -357,7 +366,9 @@ pub fn command_name(command: &Commands) -> Option<&'static str> {
         Commands::Serve(_) => "serve",
         Commands::Url(_) => "url",
         Commands::Acp { .. } => "acp",
-        Commands::AcpRunner(_) | Commands::PrimeRunner(_) => return None,
+        Commands::AcpRunner(_) | Commands::PrimeRunner(_) | Commands::DeliverQueued(_) => {
+            return None
+        }
         Commands::ExtractSessionId(_) => return None,
         Commands::Uninstall(_) => "uninstall",
         Commands::Update(_) => "update",

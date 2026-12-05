@@ -44,6 +44,7 @@ pub mod restart;
 pub mod sandbox_store_reclaim;
 pub mod scope;
 pub mod scratch;
+pub mod send_queue;
 pub(crate) mod serde_helpers;
 pub mod skills_model;
 pub mod smart_rename;

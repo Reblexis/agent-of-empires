@@ -380,6 +380,8 @@ Send a message to a running agent session
 
 Each delivered message appends a line to `sends.log` in the app data dir with the time, the target and sender session IDs and the SHA-256 of the text; the text itself is not kept.
 
+A Claude Code session is typed into only while its input box is empty; while it holds an unsent draft the message waits in the send queue and is typed once the box is empty (docs/guides/send-queue.md).
+
 **Usage:** `aoe send [OPTIONS] <IDENTIFIER> <MESSAGE>`
 
 ###### **Arguments:**

@@ -236,6 +236,10 @@ pub struct SessionResponse {
     /// in `list_sessions`. See docs/guides/session-owners.md.
     #[serde(default)]
     pub owner: Option<crate::session::owners::OwnerMark>,
+    /// Messages `aoe send` holds until the session's input box is empty.
+    /// Overlaid in `list_sessions`. See docs/guides/send-queue.md.
+    #[serde(default)]
+    pub queued_messages: usize,
     #[serde(default)]
     pub has_terminal: bool,
     #[serde(default)]

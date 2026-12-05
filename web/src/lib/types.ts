@@ -60,6 +60,9 @@ export interface SessionResponse {
    *  the session band when to refetch the full card. Null when the session
    *  has no card. See docs/guides/session-forecast.md. */
   forecast?: ForecastSummary | null;
+  /** Messages `aoe send` holds until the input box is empty.
+   *  See docs/guides/send-queue.md. */
+  queued_messages?: number;
   /** The session's entry in an outside agent's session tree; null when no
    *  owner marks it. See docs/guides/session-owners.md. */
   owner?: SessionOwner | null;
