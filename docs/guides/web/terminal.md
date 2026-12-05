@@ -124,7 +124,9 @@ closing box (`▶ NEEDS YOU`, `● FOR YOU`, `✓ DONE, CLOSE ME`) is drawn as a
 card in its state's color.
 
 - It shows the latest messages of the conversation, yours and the agent's, the
-  newest at the bottom, and follows the conversation while it is open.
+  newest at the bottom, and follows the conversation while it is open. A
+  prompt the agent took in while it was still working (one you typed, or an
+  `aoe send` message) shows too.
 - Its message box sends to the session like `aoe send`, and its **Picture**
   button attaches images as Compose does.
 - **Terminal** switches to the live terminal and **Read** switches back; the

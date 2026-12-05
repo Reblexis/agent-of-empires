@@ -85,6 +85,18 @@ fn claude_message(entry: &Value) -> Option<Message> {
     {
         return None;
     }
+    // A prompt typed or sent while the agent was busy is absorbed mid-turn
+    // and recorded only as this attachment.
+    if entry.get("type").and_then(Value::as_str) == Some("attachment") {
+        let att = entry.get("attachment")?;
+        let queued = att.get("type").and_then(Value::as_str) == Some("queued_command")
+            && att.get("commandMode").and_then(Value::as_str) == Some("prompt");
+        let prompt = att.get("prompt").and_then(Value::as_str)?;
+        if !queued || is_harness_text(prompt) {
+            return None;
+        }
+        return message(Role::User, vec![prompt]);
+    }
     let content = entry.get("message")?.get("content")?;
     let texts = |kind: &str| -> Vec<&str> {
         match content {
@@ -185,6 +197,11 @@ mod tests {
                 {"type": "text", "text": "> **▶ NEEDS YOU**\n> Merge it?"},
             ]}}),
             json!({"type": "mode"}),
+            // A message sent while the agent was busy is absorbed mid-turn as
+            // an attachment; Viktor must still see that it arrived.
+            json!({"type": "attachment", "attachment": {"type": "queued_command", "commandMode": "prompt", "prompt": "Reply with PINEAPPLE."}}),
+            json!({"type": "attachment", "attachment": {"type": "queued_command", "commandMode": "bash", "prompt": "ls"}}),
+            json!({"type": "attachment", "attachment": {"type": "file", "prompt": "nope"}}),
         ]) + "\nnot json";
         assert_eq!(
             messages("claude", &jsonl),
@@ -192,6 +209,7 @@ mod tests {
                 told(Role::User, "fix the bug"),
                 told(Role::Assistant, "Looking."),
                 told(Role::Assistant, "Fixed.\n\n> **▶ NEEDS YOU**\n> Merge it?"),
+                told(Role::User, "Reply with PINEAPPLE."),
             ]
         );
     }
