@@ -69,7 +69,7 @@ function usePlannerTasks(enabled: boolean): PlannerTasks {
 }
 
 /** Today's touched seconds per session id, from the activity replay; null until it answers. */
-function useOwnSeconds(timeZone: string | null, day: string | null): ReadonlyMap<string, number> | null {
+export function useOwnSeconds(timeZone: string | null, day: string | null): ReadonlyMap<string, number> | null {
   const [own, setOwn] = useState<ReadonlyMap<string, number> | null>(null);
   useEffect(() => {
     if (!timeZone || !day) return;

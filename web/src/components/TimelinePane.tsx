@@ -5,6 +5,7 @@ import { requestOpenSession } from "../lib/sessionRoute";
 import { buildTaskTree, rowFacts, timelineSections, type TaskNode, type TaskTree } from "../lib/taskTree";
 import type { SessionResponse } from "../lib/types";
 import { ReplaySection } from "./ReplaySection";
+import { useOwnSeconds } from "../hooks/useTaskGroups";
 
 const NO_SESSIONS: SessionResponse[] = [];
 
@@ -190,9 +191,10 @@ export function TimelinePane({
   }, []);
 
   const wall = snapshot ? wallNow(now, snapshot.timeZone) : null;
+  const ownSeconds = useOwnSeconds(snapshot?.timeZone ?? null, wall?.slice(0, 10) ?? null);
   const tree = useMemo(
-    () => (snapshot ? buildTaskTree(snapshot, sessions, { openSessionId }) : null),
-    [snapshot, sessions, openSessionId],
+    () => (snapshot ? buildTaskTree(snapshot, sessions, { openSessionId, ownSeconds: ownSeconds ?? undefined }) : null),
+    [snapshot, sessions, openSessionId, ownSeconds],
   );
   const taskTitles = useMemo(
     () => new Map((snapshot?.tasks ?? []).map((t) => [t.number, t.title] as const)),
