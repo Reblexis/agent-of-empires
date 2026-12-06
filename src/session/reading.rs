@@ -320,20 +320,40 @@ mod tests {
             entry
         };
         let jsonl = lines(&[
-            at("2026-12-05T07:59:59Z", json!({"type": "user", "message": {"content": "before"}})),
-            at("2026-12-05T18:10:20.123Z", json!({"type": "user", "message": {"content":
-                "<pasted_content id=\"a1\">\nyea i like the fork\n</pasted_content id=\"a1\">"}})),
-            at("2026-12-05T18:10:21Z", json!({"type": "assistant", "message": {"content": [{"type": "text", "text": "Post it."}]}})),
-            at("2026-12-05T18:10:22Z", json!({"type": "user", "message": {"content": [{"type": "tool_result", "content": "ok"}]}})),
-            at("2026-12-06T08:00:00Z", json!({"type": "user", "message": {"content": "after"}})),
+            at(
+                "2026-12-05T07:59:59Z",
+                json!({"type": "user", "message": {"content": "before"}}),
+            ),
+            at(
+                "2026-12-05T18:10:20.123Z",
+                json!({"type": "user", "message": {"content":
+                "<pasted_content id=\"a1\">\nyea i like the fork\n</pasted_content id=\"a1\">"}}),
+            ),
+            at(
+                "2026-12-05T18:10:21Z",
+                json!({"type": "assistant", "message": {"content": [{"type": "text", "text": "Post it."}]}}),
+            ),
+            at(
+                "2026-12-05T18:10:22Z",
+                json!({"type": "user", "message": {"content": [{"type": "tool_result", "content": "ok"}]}}),
+            ),
+            at(
+                "2026-12-06T08:00:00Z",
+                json!({"type": "user", "message": {"content": "after"}}),
+            ),
         ]);
-        let from = chrono::DateTime::parse_from_rfc3339("2026-12-05T08:00:00Z").unwrap().timestamp_millis();
+        let from = chrono::DateTime::parse_from_rfc3339("2026-12-05T08:00:00Z")
+            .unwrap()
+            .timestamp_millis();
         let to = from + 86_400_000;
         let days = ["2026-12-05".to_string(), "2026-12-06".to_string()];
         let got = timed_messages("claude", &jsonl, &days, from, to);
         assert_eq!(
             got.iter().map(|(_, m)| m.clone()).collect::<Vec<_>>(),
-            vec![told(Role::User, "yea i like the fork"), told(Role::Assistant, "Post it.")]
+            vec![
+                told(Role::User, "yea i like the fork"),
+                told(Role::Assistant, "Post it.")
+            ]
         );
         assert_eq!(got[0].0, from + 36_620_123);
     }

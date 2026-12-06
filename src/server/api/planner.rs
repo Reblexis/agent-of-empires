@@ -420,8 +420,14 @@ mod tests {
     #[test]
     fn a_task_shows_its_done_criteria() {
         let cases: [(&str, Option<&str>); 5] = [
-            ("Done when: a long reply shows from its first line.\n\nViktor, 5 Dec: 'private'", Some("a long reply shows from its first line.")),
-            ("Why: x\n\nDone when: the plan is accepted\nby Sunday.\n\nNotes", Some("the plan is accepted\nby Sunday.")),
+            (
+                "Done when: a long reply shows from its first line.\n\nViktor, 5 Dec: 'private'",
+                Some("a long reply shows from its first line."),
+            ),
+            (
+                "Why: x\n\nDone when: the plan is accepted\nby Sunday.\n\nNotes",
+                Some("the plan is accepted\nby Sunday."),
+            ),
             ("No criteria here.", None),
             ("Done when:   \n\nrest", None),
             ("", None),
