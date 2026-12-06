@@ -11,10 +11,10 @@ use sha2::{Digest, Sha256};
 
 use crate::session::reading::{self, Role};
 
-/// An `open` or `sent` counts the minute that follows it.
-const TOUCH_MS: i64 = 60_000;
-/// Touched spans of one session closer than this join.
-const JOIN_MS: i64 = 120_000;
+/// A touched view counts the time to its browser's next row, at most this.
+const TOUCH_MS: i64 = 120_000;
+/// A view is touched when its input is at most this old.
+const IDLE_S: u64 = 120;
 /// The session in front stays there this long after his last action in it.
 const FRONT_MS: i64 = 30 * 60_000;
 /// A gap between `alive` lines longer than this is unknown.
@@ -40,6 +40,8 @@ pub(crate) struct Log {
     pub sessions: BTreeMap<String, Seen>,
     /// (ms, session) of every touched view in the day.
     pub opens: Vec<(i64, String)>,
+    /// (client, ms, session when touched) of every view in the day.
+    pub views: Vec<(String, i64, Option<String>)>,
     pub alive: Vec<i64>,
     pub first: Option<i64>,
 }
@@ -93,12 +95,17 @@ pub(crate) fn read_log(text: &str, from: i64, to: i64) -> Log {
                     && row
                         .get("idle_s")
                         .and_then(Value::as_u64)
-                        .is_some_and(|s| s < 60);
-                if let (true, Some(session)) =
-                    (touched, row.get("session").and_then(Value::as_str))
-                {
-                    log.opens.push((at, session.to_owned()));
+                        .is_some_and(|s| s <= IDLE_S);
+                let session = row
+                    .get("session")
+                    .and_then(Value::as_str)
+                    .filter(|_| touched)
+                    .map(str::to_owned);
+                if let Some(session) = &session {
+                    log.opens.push((at, session.clone()));
                 }
+                let client = row.get("client").and_then(Value::as_str).unwrap_or("");
+                log.views.push((client.to_owned(), at, session));
             }
             Some("alive") if today => log.alive.push(at),
             _ => {}
@@ -152,24 +159,43 @@ pub(crate) struct Span {
     pub end: i64,
 }
 
-/// His time per session from his actions (time-ordered `open`s and `sent`s).
-pub(crate) fn touched(acts: &[(i64, String)]) -> Vec<Span> {
+/// His own time per session from the view rows: a touched row counts until
+/// its browser's next row, at most [`TOUCH_MS`]; overlapping browsers count once.
+pub(crate) fn touched(views: &[(String, i64, Option<String>)]) -> Vec<Span> {
+    let mut by_client: BTreeMap<&str, Vec<(i64, Option<&String>)>> = BTreeMap::new();
+    for (client, at, session) in views {
+        by_client
+            .entry(client)
+            .or_default()
+            .push((*at, session.as_ref()));
+    }
+    let mut spans: Vec<Span> = Vec::new();
+    for rows in by_client.values_mut() {
+        rows.sort_by_key(|r| r.0);
+        for (i, (at, session)) in rows.iter().enumerate() {
+            let Some(session) = session else { continue };
+            let next = rows.get(i + 1).map_or(i64::MAX, |r| r.0);
+            spans.push(Span {
+                session: (*session).clone(),
+                start: *at,
+                end: next.min(at + TOUCH_MS),
+            });
+        }
+    }
+    spans.sort_by_key(|s| s.start);
     let mut out: Vec<Span> = Vec::new();
-    for (at, session) in acts {
+    for mut span in spans {
+        if let Some(last) = out.last() {
+            span.start = span.start.max(last.end);
+        }
+        if span.end <= span.start {
+            continue;
+        }
         match out.last_mut() {
-            Some(last) if &last.session == session && *at - last.end < JOIN_MS => {
-                last.end = last.end.max(at + TOUCH_MS);
+            Some(last) if last.session == span.session && last.end == span.start => {
+                last.end = span.end
             }
-            last => {
-                if let Some(last) = last {
-                    last.end = last.end.min(*at);
-                }
-                out.push(Span {
-                    session: session.clone(),
-                    start: *at,
-                    end: at + TOUCH_MS,
-                });
-            }
+            _ => out.push(span),
         }
     }
     out
@@ -267,7 +293,7 @@ pub(crate) fn assemble(log: &Log, mut events: Vec<Value>, from: i64, end: i64) -
         .filter(|e| matches!(e["kind"].as_str(), Some("open" | "sent")))
         .filter_map(|e| Some((e["at"].as_i64()?, e["session"].as_str()?.to_owned())))
         .collect();
-    let touched = touched(&acts);
+    let touched = touched(&log.views);
     let front = front(&acts, end);
     let mut totals: BTreeMap<&str, i64> = BTreeMap::new();
     for s in &touched {
@@ -333,27 +359,36 @@ mod tests {
     }
 
     #[test]
-    fn touched_time_counts_the_minute_after_each_action_and_joins_gaps_under_two_minutes() {
-        let cases: Vec<(&str, Vec<(i64, &str)>, Vec<Span>)> = vec![
-            ("one action, one minute", vec![(0, "a")], vec![span("a", 0, 60)]),
+    fn own_time_counts_each_touched_view_until_the_next_row_at_most_two_minutes() {
+        type Rows = Vec<(&'static str, i64, Option<&'static str>)>;
+        let cases: Vec<(&str, Rows, Vec<Span>)> = vec![
             (
-                "a gap under two minutes joins",
-                vec![(0, "a"), (150, "a")],
-                vec![span("a", 0, 210)],
+                "rows a minute apart join",
+                vec![("c", 0, Some("a")), ("c", 60, Some("a")), ("c", 120, None)],
+                vec![span("a", 0, 120)],
             ),
             (
-                "a gap of two minutes or more splits",
-                vec![(0, "a"), (180, "a")],
-                vec![span("a", 0, 60), span("a", 180, 240)],
+                "a gap is capped at two minutes",
+                vec![("c", 0, Some("a")), ("c", 600, None)],
+                vec![span("a", 0, 120)],
             ),
             (
-                "switching ends the last span, never counting both",
-                vec![(0, "a"), (30, "b")],
-                vec![span("a", 0, 30), span("b", 30, 90)],
+                "switching sessions ends the first",
+                vec![("c", 0, Some("a")), ("c", 30, Some("b")), ("c", 60, None)],
+                vec![span("a", 0, 30), span("b", 30, 60)],
+            ),
+            (
+                "two browsers at once count once",
+                vec![("p", 0, Some("a")), ("l", 30, Some("a")), ("p", 60, None), ("l", 90, None)],
+                vec![span("a", 0, 90)],
             ),
         ];
         for (name, rows, want) in cases {
-            assert_eq!(touched(&acts(&rows)), want, "{name}");
+            let rows: Vec<(String, i64, Option<String>)> = rows
+                .into_iter()
+                .map(|(c, at, s)| (c.to_owned(), T0 + at * 1000, s.map(str::to_owned)))
+                .collect();
+            assert_eq!(touched(&rows), want, "{name}");
         }
     }
 
@@ -433,7 +468,7 @@ mod tests {
             "{\"ts\":\"2025-12-05T08:00:01Z\",\"kind\":\"sess".to_owned(),
             json!({"ts": day("09:00:00"), "kind": "session", "id": "a", "title": "#42 New", "task": 42, "conversation": "c2"}).to_string(),
             json!({"ts": day("09:00:05"), "kind": "view", "client": "c", "session": "a", "active": true, "idle_s": 3}).to_string(),
-            json!({"ts": day("09:00:10"), "kind": "view", "client": "c", "session": "a", "active": true, "idle_s": 90}).to_string(),
+            json!({"ts": day("09:00:10"), "kind": "view", "client": "c", "session": "a", "active": true, "idle_s": 121}).to_string(),
             json!({"ts": day("09:00:20"), "kind": "view", "client": "c", "session": "a", "active": false, "idle_s": 0}).to_string(),
             json!({"ts": day("09:01:00"), "kind": "alive"}).to_string(),
         ]
@@ -450,17 +485,15 @@ mod tests {
 
     #[test]
     fn totals_are_touched_seconds_per_session_most_first() {
-        let log = Log::default();
         let at = |s: i64| T0 + s * 1000;
-        let events = vec![
-            json!({"at": at(0), "kind": "sent", "session": "a", "text": "hi"}),
-            json!({"at": at(100), "kind": "sent", "session": "b", "text": "hi"}),
-            json!({"at": at(130), "kind": "sent", "session": "b", "text": "hi"}),
-            json!({"at": at(140), "kind": "reply", "session": "b", "text": "ok"}),
-        ];
-        let out = assemble(&log, events, T0, T0 + 86_400_000);
+        let view = |s: i64, id: Option<&str>| ("c".to_owned(), at(s), id.map(str::to_owned));
+        let log = Log {
+            views: vec![view(0, Some("a")), view(60, Some("b")), view(150, Some("b")), view(200, None)],
+            ..Log::default()
+        };
+        let out = assemble(&log, Vec::new(), T0, T0 + 86_400_000);
         assert_eq!(out["totals"][0]["session"], "b");
-        assert_eq!(out["totals"][0]["seconds"], 90);
+        assert_eq!(out["totals"][0]["seconds"], 140);
         assert_eq!(out["totals"][1]["seconds"], 60);
     }
 }

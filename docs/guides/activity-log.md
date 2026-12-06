@@ -34,7 +34,8 @@ from this log, `sends.log` and the agents' own transcripts. It returns:
 - `sessions`: each session seen that day, its `title` and `task` as last
   recorded before the day's end.
 - `events`, oldest first, each with `at` (ms since the epoch) and `session`:
-  - `open`: a browser showed the session and was touched in the last minute.
+  - `open`: a browser showed the session, active, touched in the last two
+    minutes.
   - `sent`: a message he typed into the session, in full: a user message of
     its transcript that no `aoe send` line matches by sha256 of its text.
   - `from`: a message another session sent with `aoe send`, its sender in
@@ -42,14 +43,15 @@ from this log, `sends.log` and the agents' own transcripts. It returns:
   - `reply`: the agent's text, its first 600 characters.
   Harness lines (reminders, notifications, command echoes) are not messages;
   a message wrapped in `<pasted_content>` is its content.
-- `touched`: spans of his time in a session. An `open` or `sent` counts the
-  minute that follows it; spans of one session less than two minutes apart
-  join.
-- `front`: spans of the session in front: the one he last opened or typed in,
+- `touched`: spans of his own time in a session. A `view` row that is active,
+  names a session and has `idle_s` of at most 120 counts the time to the same
+  browser's next row, at most 120 seconds. Two browsers at once count once.
+- `front`: spans of the session in front: the one he last had open or typed in,
   until he opens or types in another, and at most 30 minutes after his last
   `open` or `sent` there.
 - `totals`: touched seconds per session, most first. This is the one measure
-  of his time in a session; task cards read it, not a count of their own.
+  of his time in a session; task cards and the task tree read it, not a count
+  of their own.
 - `unknown`: spans without an `alive` line, where nothing is known.
 - `first`: the first day the log holds.
 
