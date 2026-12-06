@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plannerGroups, plannerState, taskSessions, wallNow, type PlannerTask } from "../plannerTimeline";
+import { plannerGroups, taskSessions, wallNow, type PlannerTask } from "../plannerTimeline";
 import type { SessionResponse } from "../types";
 
 const task = (id: string, startDate: string | null, dueDate: string | null, extra = {}): PlannerTask => ({
@@ -123,22 +123,6 @@ it("rejects invalid planner data rather than fabricating an empty schedule", asy
 });
 
 describe("task state", () => {
-  it("shows expected time against time spent, and progress, exactly as the planner returns them", () => {
-    const state = (extra: Partial<PlannerTask>) => plannerState(task("a", null, null, extra));
-    expect(state({})).toBe("");
-    expect(
-      state({
-        progress: 20,
-        ownMinutes: 35,
-        expectedMinutes: 60,
-        clockMinutes: 70,
-        expectedClockMinutes: 120,
-      }),
-    ).toBe("20% · own 35m of 1h · clock 1h 10m of 2h");
-    expect(state({ progress: 0, expectedMinutes: 30 })).toBe("0% · own - of 30m");
-    expect(state({ clockMinutes: 5 })).toBe("clock 5m");
-  });
-
   it("gives a task every live session on it, subsessions after their parent", () => {
     const s = (id: string, own: number | null, parent: string | null = null, extra = {}) =>
       ({

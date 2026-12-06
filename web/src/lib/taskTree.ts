@@ -1,4 +1,12 @@
-import { bound, taskSessions, wallNow, type PlannerSnapshot, type PlannerTask } from "./plannerTimeline";
+import {
+  bound,
+  plannerGroups,
+  plannerWindow,
+  taskSessions,
+  wallNow,
+  type PlannerSnapshot,
+  type PlannerTask,
+} from "./plannerTimeline";
 import type { SessionResponse } from "./types";
 
 /** A task as the snapshot carries it; one from `linked` may have any status. */
@@ -152,4 +160,116 @@ export function formatMinutes(total: number): string {
   const whole = Math.max(0, Math.round(total));
   const hours = Math.floor(whole / 60);
   return hours === 0 ? `${whole}m` : `${hours}h ${String(whole % 60).padStart(2, "0")}m`;
+}
+
+export type TimelineSectionKey = "now" | "upcoming" | "flexible" | "overdue";
+
+export interface TimelineSection {
+  key: TimelineSectionKey;
+  label: string;
+  /** The section's tasks that are not inside another task of the same section. */
+  nodes: TaskNode[];
+}
+
+const SECTION_LABELS: [TimelineSectionKey, string][] = [
+  ["now", "Open now"],
+  ["upcoming", "Upcoming"],
+  ["flexible", "Other windows"],
+  ["overdue", "Overdue"],
+];
+
+/** The Timeline's sections as trees (docs/guides/web-dashboard.md, "Planner timeline"); empty sections are left out. */
+export function timelineSections(tree: TaskTree, tasks: PlannerTask[], now: string): TimelineSection[] {
+  const groups = plannerGroups(tasks, now);
+  const listed = new Set(Object.values(groups).flatMap((rows) => rows.map((t) => t.number)));
+  return SECTION_LABELS.flatMap(([key, label]) => {
+    // A task open now or coming up heads its section unless its section already holds a task it is inside; any
+    // other task is listed once, inside the nearest task the panel lists.
+    const timed = key === "now" || key === "upcoming";
+    const holders = timed ? new Set(groups[key].map((t) => t.number)) : listed;
+    const under = (number: number): boolean => {
+      const seen = new Set<number>([number]);
+      for (let up = tree.byNumber.get(number)?.task.parent ?? null; up != null && !seen.has(up);) {
+        if (holders.has(up)) return true;
+        seen.add(up);
+        up = tree.byNumber.get(up)?.task.parent ?? null;
+      }
+      return false;
+    };
+    const nodes = groups[key].flatMap((t) => {
+      const node = tree.byNumber.get(t.number);
+      return node && !under(t.number) ? [node] : [];
+    });
+    return nodes.length > 0 ? [{ key, label, nodes }] : [];
+  });
+}
+
+/** What a Timeline row says under its title. */
+export interface RowFacts {
+  /** The parent's number, on a row that heads a section inside another task. */
+  crumb: number | null;
+  /** The task on now: its window holds the time and a session is on it or inside it. */
+  on: boolean;
+  timeIn: string | null;
+  timeLeft: string | null;
+  /** `in 1h 02m`, before its window. */
+  soon: string | null;
+  /** How much of its window is gone, 0 to 1, while the window holds the time. */
+  share: number | null;
+  /** `working`, or `3 working` on a task with parts. */
+  working: string | null;
+  /** Its window, state, parts done, own time and `no session`, as they apply. */
+  meta: string[];
+}
+
+const hasSession = (node: TaskNode): boolean => node.sessions.length > 0 || node.parts.some(hasSession);
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** `14:45 to 16:15`, with the weekday on a point that is not today; "" unless a bound has a time of day. */
+function shortWindow(task: TreeTask, now: string): string {
+  const point = (p: string | null | undefined): string | null => {
+    if (!p?.includes("T")) return null;
+    const wall = bound(p, false)!;
+    const time = wall.slice(11, 16);
+    return wall.slice(0, 10) === now.slice(0, 10) ? time : `${WEEKDAYS[new Date(`${wall}Z`).getUTCDay()]} ${time}`;
+  };
+  const [start, due] = [point(task.startDate), point(task.dueDate)];
+  if (start && due) return `${start} to ${due}`;
+  return start ? `from ${start}` : due ? `until ${due}` : "";
+}
+
+export function rowFacts(node: TaskNode, now: string, timeZone: string, tree: TaskTree, root: boolean): RowFacts {
+  const { task } = node;
+  const open = task.status === "open";
+  const clock = taskClock(task, now, timeZone);
+  const start = task.startDate?.includes("T") ? bound(task.startDate, false) : null;
+  const begun = !start || start <= now;
+  const left = open && begun && clock.minutesLeft != null && clock.minutesLeft > 0 ? clock.minutesLeft : null;
+  const soon = open && start && start > now ? `in ${formatMinutes(wallMinutes(now, start))}` : null;
+  const on = open && !!start && begun && left != null && hasSession(node);
+  const window =
+    shortWindow(task, now) || (root && !task.startDate?.includes("T") ? plannerWindow(task as PlannerTask) : "");
+
+  const meta: string[] = [];
+  if (window && window !== "Anytime") meta.push(window);
+  if (["missed", "changed", "unmarked"].includes(task.status)) meta.push(task.status);
+  if (root && node.parts.length > 0) meta.push(`${node.partsDone} of ${node.parts.length} done`);
+  if (node.ownSeconds != null && node.ownSeconds >= 30) meta.push(`you ${formatMinutes(node.ownSeconds / 60)}`);
+  if (open && !root && !hasSession(node)) meta.push("no session");
+
+  const running = node.sessions.some((s) => s.status === "Running");
+  return {
+    crumb: root && task.parent != null && tree.byNumber.has(task.parent) ? task.parent : null,
+    on,
+    timeIn:
+      open && start && clock.minutesIn != null && start.slice(0, 10) === now.slice(0, 10)
+        ? `${formatMinutes(clock.minutesIn)} in`
+        : null,
+    timeLeft: left != null ? `${formatMinutes(left)} left` : null,
+    soon,
+    share: left != null && start && begun ? clock.share : null,
+    working: running && node.parts.length === 0 ? "working" : node.working > 0 ? `${node.working} working` : null,
+    meta,
+  };
 }

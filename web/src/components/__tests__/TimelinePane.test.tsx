@@ -123,66 +123,60 @@ it("aborts an upstream wait at the client deadline before unmount", async () => 
   expect(signal.aborted).toBe(true);
 });
 
-it("shows what a task is at and opens its session on click", async () => {
+// Viktor, 6 Dec 2026: "if they have subtassk it should be expandable to them and it should also be more clear what
+// exactly is running right now.. from the tasks and subtassk.. and how long.. and how long is left".
+it("a task expands to its subtasks, shows what runs now, for how long and how long is left", async () => {
   const opened: unknown[] = [];
   const listen = (e: Event) => opened.push((e as CustomEvent).detail.sessionId);
   window.addEventListener("aoe-open-session", listen);
-  const row = {
-    ...snapshot.tasks[0]!,
-    progress: 20,
-    ownMinutes: 35,
-    expectedMinutes: 60,
-  };
+  const base = snapshot.tasks[0]!;
   get.mockResolvedValue({
     ...snapshot,
     tasks: [
-      { ...row, runningSince: "2026-10-26T20:00:00Z" },
-      { ...row, id: "b", number: 43, title: "No session" },
+      // 13:00 to 15:00 there; now is 13:30.
+      { ...base, startDate: "2026-10-26T13:00" },
+      { ...base, id: "b", number: 43, title: "A part", parent: 42, startDate: null, dueDate: null, progress: 50 },
+      { ...base, id: "c", number: 44, title: "A part of a part", parent: 43, startDate: null, dueDate: null },
+      { ...base, id: "e", number: 46, title: "Later", startDate: "2026-10-26T16:00", dueDate: "2026-10-26T17:00" },
+      { ...base, id: "f", number: 47, title: "Inside later", parent: 46, startDate: null, dueDate: null },
     ],
+    linked: [{ ...base, id: "d", number: 45, title: "A done part", parent: 42, status: "done" }],
   });
-  const session = {
-    id: "8c9235711bc24df2",
-    title: "#42 Review",
-    status: "Running",
-    task: 42,
-  };
-  render(<TimelinePane sessions={[session] as never} />);
+  const sessions = [
+    { id: "8c9235711bc24df2", title: "Control", status: "Idle", task: 42, created_at: "2026-10-26T20:00:00Z" },
+    { id: "57871537aaaaaaaa", title: "Worker", status: "Running", task: 44, created_at: "2026-10-26T20:05:00Z" },
+  ];
+  render(<TimelinePane sessions={sessions as never} openSessionId="8c9235711bc24df2" />);
   await flush();
-  expect(screen.getAllByText(/20% · own 35m of 1h/)).toHaveLength(2);
-  expect(screen.queryByText("you")).toBeNull();
-  expect(screen.getByText("agent")).toBeTruthy();
-  expect(screen.getAllByRole("button")).toHaveLength(1);
-  act(() => screen.getByRole("button", { name: /Synthetic review/ }).click());
-  expect(opened).toEqual(["8c9235711bc24df2"]);
-  window.removeEventListener("aoe-open-session", listen);
-});
 
-it("a task with several sessions lists each and opens the clicked one", async () => {
-  const opened: unknown[] = [];
-  const listen = (e: Event) => opened.push((e as CustomEvent).detail.sessionId);
-  window.addEventListener("aoe-open-session", listen);
-  get.mockResolvedValue({
-    ...snapshot,
-    tasks: [{ ...snapshot.tasks[0]!, number: 42 }],
-  });
-  const parent = {
-    id: "8c9235711bc24df2",
-    title: "Review",
-    status: "Idle",
-    task: 42,
-  };
-  const child = {
-    id: "57871537aaaaaaaa",
-    title: "Review part",
-    status: "Running",
-    task: null,
-    parent_session_id: parent.id,
-  };
-  render(<TimelinePane sessions={[parent, child] as never} />);
-  await flush();
-  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Review", "Review part"]);
-  expect(screen.getByText("agent")).toBeTruthy();
-  act(() => screen.getByRole("button", { name: "Review part" }).click());
-  expect(opened).toEqual([child.id]);
+  // The task on now shows its parts at first; theirs and every other task's stay folded.
+  const on = screen.getByTestId("timeline-task-42");
+  expect(on.textContent).toContain("30m in");
+  expect(on.textContent).toContain("1h 30m left");
+  expect(on.textContent).toContain("1 working");
+  expect(on.textContent).toContain("here");
+  expect(on.textContent).toContain("1 of 2 done");
+  // 50% and 100% over two parts.
+  expect(on.textContent).toContain("75%");
+  expect(screen.getByText("A part")).toBeTruthy();
+  expect(screen.getByText("A done part")).toBeTruthy();
+  expect(screen.queryByText("A part of a part")).toBeNull();
+  expect(screen.queryByText("Inside later")).toBeNull();
+  expect(screen.getByTestId("timeline-task-46").textContent).toContain("in 2h 30m");
+
+  // Any depth: the part opens to its own part, which is where the agent runs.
+  act(() => screen.getByRole("button", { name: "Show the subtasks of #43" }).click());
+  const deep = screen.getByTestId("timeline-task-44");
+  expect(deep.textContent).toContain("working");
+  expect(deep.textContent).not.toContain("left");
+  act(() => screen.getByRole("button", { name: "Show the subtasks of #46" }).click());
+  expect(screen.getByText("Inside later")).toBeTruthy();
+  act(() => screen.getByRole("button", { name: "Hide the subtasks of #42" }).click());
+  expect(screen.queryByText("A part")).toBeNull();
+
+  // A name opens the task's main session; a task without one is no button.
+  act(() => screen.getByRole("button", { name: "Synthetic review" }).click());
+  expect(opened).toEqual(["8c9235711bc24df2"]);
+  expect(screen.queryByRole("button", { name: "Later" })).toBeNull();
   window.removeEventListener("aoe-open-session", listen);
 });
