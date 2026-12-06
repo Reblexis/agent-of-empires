@@ -16,6 +16,9 @@ export interface PlannerTask {
   ownMinutes?: number | null;
   clockMinutes?: number | null;
   sessionRefs?: string[];
+  description?: string | null;
+  /** The task's done criteria: its description's `Done when:` paragraph. */
+  doneWhen?: string | null;
   /** When the task was taken on, an ISO instant. */
   startedAt?: string | null;
   /** The number of the task this one is part of. */
@@ -172,6 +175,8 @@ export function plannerTaskMap(
       startDate: t.startDate,
       dueDate: t.dueDate,
       startedOn: startedOn(t.startedAt),
+      doneWhen: t.doneWhen ?? null,
+      description: t.description ?? null,
       ...(closed ? { closed } : {}),
     });
   };

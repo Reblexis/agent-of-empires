@@ -32,8 +32,7 @@ struct Task {
     own_minutes: Option<f64>,
     #[serde(default)]
     clock_minutes: Option<f64>,
-    /// Read only to find session ids; the text never leaves the server.
-    #[serde(default, skip_serializing)]
+    #[serde(default)]
     description: Option<String>,
     /// When the task was taken on, as the planner wrote it.
     #[serde(default)]
@@ -43,6 +42,25 @@ struct Task {
     parent: Option<u64>,
     #[serde(default, skip_deserializing)]
     session_refs: Vec<String>,
+    #[serde(default, skip_deserializing)]
+    done_when: Option<String>,
+}
+
+const DONE_WHEN_MAX: usize = 600;
+const DESCRIPTION_MAX: usize = 4000;
+
+/// The description's paragraph that starts `Done when:`, without those words: the task's done criteria.
+fn done_when(text: &str) -> Option<String> {
+    let start = text.find("Done when:")?;
+    let rest = &text[start + "Done when:".len()..];
+    let para = rest.split("\n\n").next().unwrap_or_default().trim();
+    if para.is_empty() {
+        return None;
+    }
+    Some(match para.char_indices().nth(DONE_WHEN_MAX) {
+        Some((cut, _)) => format!("{}…", para[..cut].trim_end()),
+        None => para.to_owned(),
+    })
 }
 
 /// Session ids a description names: whole 8 or 16 hex digit words, never part
@@ -228,7 +246,14 @@ async fn snapshot(
         }));
     }
     for task in tasks.iter_mut().chain(linked.iter_mut()) {
-        task.session_refs = session_refs(task.description.as_deref().unwrap_or_default());
+        let description = task.description.as_deref().unwrap_or_default();
+        task.session_refs = session_refs(description);
+        task.done_when = done_when(description);
+        if let Some(d) = task.description.as_mut() {
+            if let Some((cut, _)) = d.char_indices().nth(DESCRIPTION_MAX) {
+                d.truncate(cut);
+            }
+        }
     }
     Ok(serde_json::json!({
         "tasks": tasks,
@@ -390,6 +415,22 @@ mod tests {
                 "{known:?} {wanted:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_task_shows_its_done_criteria() {
+        let cases: [(&str, Option<&str>); 5] = [
+            ("Done when: a long reply shows from its first line.\n\nViktor, 5 Dec: 'private'", Some("a long reply shows from its first line.")),
+            ("Why: x\n\nDone when: the plan is accepted\nby Sunday.\n\nNotes", Some("the plan is accepted\nby Sunday.")),
+            ("No criteria here.", None),
+            ("Done when:   \n\nrest", None),
+            ("", None),
+        ];
+        for (text, want) in cases {
+            assert_eq!(done_when(text).as_deref(), want, "{text:?}");
+        }
+        let long = format!("Done when: {}", "a".repeat(700));
+        assert_eq!(done_when(&long).unwrap().chars().count(), DONE_WHEN_MAX + 1);
     }
 
     #[test]

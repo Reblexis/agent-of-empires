@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { sidebarGroupShouldRender, type SidebarGroup, type SidebarWorkspaceView } from "../../lib/sidebarGroups";
 import { standingColor, standingSummary } from "../../lib/sessionSignal";
 import { workspaceIsSunk } from "../../lib/sidebarSort";
-import { taskTimeLine } from "../../lib/sessionTask";
+import { descriptionRest, taskTimeLine, windowLabel } from "../../lib/sessionTask";
 import type { SessionResponse } from "../../lib/types";
 import type { ListContext } from "./GroupLists";
 import { SessionRow } from "./SessionRow";
@@ -90,6 +90,7 @@ export function TaskCardList({
   groups: SidebarGroup[];
   onToggleGroup: (groupId: string) => void;
 }) {
+  const [full, setFull] = useState<ReadonlySet<string>>(() => new Set());
   const drawCard = (card: Card, cardLevel: number): ReactNode => {
     const { group } = card;
     const live = liveOf(group);
@@ -114,8 +115,19 @@ export function TaskCardList({
     };
 
     const time = taskTimeLine(task);
+    const mainTitle = live[0]?.isMain ? live[0].workspace.sessions[0]?.title : undefined;
+    const criteria = task.doneWhen ? `Done when: ${task.doneWhen}` : "";
+    // Everything else the planner knows of the task, after its criteria.
+    const rest = [
+      windowLabel(task.startDate, task.dueDate),
+      [task.progress != null ? `${task.progress}% done` : "", time].filter(Boolean).join(" · "),
+      mainTitle ? `Main session: ${mainTitle}` : "",
+      descriptionRest(task.description),
+    ].filter(Boolean);
+    const hover = [criteria, ...rest].filter(Boolean).join("\n") || undefined;
+    const showsAll = full.has(group.id);
     const top = (
-      <span className="block px-0.5 pb-0.5" data-testid="task-card-top">
+      <span className="block px-0.5 pb-0.5" data-testid="task-card-top" title={hover}>
         <span className="flex items-start gap-2">
           {task.number == null ? (
             <span className="text-[13px] font-semibold text-text-secondary">No task</span>
@@ -157,6 +169,30 @@ export function TaskCardList({
         </span>
       </span>
     );
+    const details = expanded && (criteria || rest.length > 0) && (
+      <div className="px-2 pb-1 text-[11.5px] leading-snug text-text-secondary">
+        <button
+          type="button"
+          data-testid="task-card-done-when"
+          aria-expanded={showsAll}
+          onClick={() =>
+            setFull((was) => {
+              const next = new Set(was);
+              if (!next.delete(group.id)) next.add(group.id);
+              return next;
+            })
+          }
+          className={`block w-full cursor-pointer text-left ${showsAll ? "" : "line-clamp-2"}`}
+        >
+          {criteria || "Details"}
+        </button>
+        {showsAll && (
+          <div data-testid="task-card-details" className="mt-1 whitespace-pre-line break-words text-text-dim">
+            {rest.join("\n")}
+          </div>
+        )}
+      </div>
+    );
 
     const main = live[0]?.isMain ? live[0] : null;
     const under = treeOf(main ? live.slice(1) : live);
@@ -190,6 +226,7 @@ export function TaskCardList({
             {top}
           </button>
         )}
+        {details}
         {expanded && hasUnder && (
           <div className={RAIL}>
             {under.map((node) => draw(node, 1))}

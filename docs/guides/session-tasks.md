@@ -60,6 +60,10 @@ A task row shows:
   full, wrapped, when the planner timeline knows it, otherwise the main
   session's title;
 - its percent done, at the right, when it has one;
+- while the row is expanded, and on hover over its name (on the phone, only
+  expanded): its done criteria (the planner's `doneWhen`) first, then its
+  window, percent, own and clock time, main session, and the rest of its
+  description;
 - one small line under the title: one word on where it stands (`1 needs you`,
   `2 working`, `1 to read`, `1 unreported`, `done`: the most pressing of its
   sessions, by the [state colors](session-priority.md#the-session-state-and-its-color)),

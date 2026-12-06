@@ -281,3 +281,49 @@ describe("taskTimeLine", () => {
     for (const [t, want] of cases) expect(taskTimeLine(t), JSON.stringify(t)).toBe(want);
   });
 });
+
+describe("Viktor 6 Dec: criteria and other task information visible upon expansion or hover", () => {
+  const info = {
+    title: "Block 2",
+    progress: 29,
+    startDate: "2026-12-06T14:45",
+    dueDate: "2026-12-06T16:15",
+    doneWhen: "every asked change is built and checked.",
+    description: "Done when: every asked change is built and checked.\n\nChildren are the open ones.",
+  };
+  const draw = (collapsed: string[]) => {
+    const groups = buildTaskGroups([s("block", { task: 2295, signal: "answer", title: "Block 2 main" })].map(ws), {
+      idleDecayWindowMs: 0,
+      sortMode: "attention",
+      tasks: new Map([[2295, info]]),
+      isCollapsed: (id) => collapsed.includes(id),
+      areSubsessionsHidden: () => false,
+    });
+    const ctx = { hasFilter: false, rowProps: (v: unknown) => v } as unknown as ListContext;
+    render(<TaskCardList ctx={ctx} groups={groups} onToggleGroup={() => {}} />);
+  };
+
+  it("an expanded row shows its done criteria; tapping them shows the rest of the task", () => {
+    draw([]);
+    const row = within(card("2295"));
+    expect(row.getByTestId("task-card-done-when").textContent).toBe(
+      "Done when: every asked change is built and checked.",
+    );
+    expect(row.queryByTestId("task-card-details")).toBeNull();
+    fireEvent.click(row.getByTestId("task-card-done-when"));
+    const details = row.getByTestId("task-card-details").textContent!;
+    expect(details).toContain("14:45 to 16:15");
+    expect(details).toContain("Children are the open ones.");
+    // The criteria are not repeated in the rest of the description.
+    expect(details).not.toContain("Done when");
+  });
+
+  it("a folded row hides them, and hovering its name shows them", () => {
+    draw(["task:2295"]);
+    const row = within(card("2295"));
+    expect(row.queryByTestId("task-card-done-when")).toBeNull();
+    const hover = row.getByTestId("task-card-top").getAttribute("title")!;
+    expect(hover.split("\n")[0]).toBe("Done when: every asked change is built and checked.");
+    expect(hover).toContain("14:45 to 16:15");
+  });
+});

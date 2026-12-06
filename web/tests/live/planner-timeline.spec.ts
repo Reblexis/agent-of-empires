@@ -117,7 +117,8 @@ test("planner is authenticated, read-only, redacted and fails closed", async ({ 
                         dueDate: "2026-10-26T15:00",
                         status: "open",
                         priority: 5,
-                        description: `${token} Session 8c923571, owner aoe 57871537aaaaaaaa, thread 9017fbdf-5ce5-48dc-9c04-aabbccddeeff.`,
+                        description:
+                          "Done when: the appointment is kept.\n\nSession 8c923571, owner aoe 57871537aaaaaaaa, thread 9017fbdf-5ce5-48dc-9c04-aabbccddeeff.",
                         progress: 20,
                         expectedMinutes: 60,
                         ownMinutes: 35,
@@ -162,6 +163,7 @@ test("planner is authenticated, read-only, redacted and fails closed", async ({ 
           expectedMinutes: 60,
           ownMinutes: 35,
           sessionRefs: ["8c923571", "57871537aaaaaaaa"],
+          doneWhen: "the appointment is kept.",
         },
       ],
     });
