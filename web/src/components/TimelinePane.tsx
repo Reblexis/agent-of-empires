@@ -15,11 +15,7 @@ import type { SessionResponse } from "../lib/types";
 
 const NO_SESSIONS: SessionResponse[] = [];
 
-export function TimelinePane({
-  sessions = NO_SESSIONS,
-}: {
-  sessions?: SessionResponse[];
-}) {
+export function TimelinePane({ sessions = NO_SESSIONS }: { sessions?: SessionResponse[] }) {
   const [snapshot, setSnapshot] = useState<PlannerSnapshot | null>(null);
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => new Date());
@@ -82,9 +78,7 @@ export function TimelinePane({
             const state = plannerState(task);
             const title = (
               <>
-                <span className="text-text-dim font-mono text-[10px] mr-1.5">
-                  #{task.number}
-                </span>
+                <span className="text-text-dim font-mono text-[10px] mr-1.5">#{task.number}</span>
                 {task.title}
               </>
             );
@@ -103,15 +97,11 @@ export function TimelinePane({
                 ) : (
                   <div className={tone}>{title}</div>
                 )}
-                <div className="text-[11px] text-text-dim mt-0.5 font-mono break-words">
-                  {plannerWindow(task)}
-                </div>
+                <div className="text-[11px] text-text-dim mt-0.5 font-mono break-words">{plannerWindow(task)}</div>
                 {(state || agent) && (
                   <div className="text-[11px] text-text-secondary mt-0.5 font-mono break-words">
                     {state && <span className="mr-2">{state}</span>}
-                    {agent && (
-                      <span className="text-status-running">agent</span>
-                    )}
+                    {agent && <span className="text-status-running">agent</span>}
                   </div>
                 )}
                 {linked.length > 1 &&
@@ -132,31 +122,18 @@ export function TimelinePane({
       </section>
     );
   return (
-    <div
-      data-testid="planner-timeline"
-      className="flex-1 min-h-0 overflow-y-auto bg-surface-900 text-left px-3 py-3"
-    >
+    <div data-testid="planner-timeline" className="flex-1 min-h-0 overflow-y-auto bg-surface-900 text-left px-3 py-3">
       {!snapshot ? (
         <p className="text-xs text-text-secondary" role="status">
           {failed ? "Timeline unavailable" : "Loading timeline..."}
         </p>
       ) : (
         <>
-          <div className="text-[10px] text-text-dim break-words">
-            {snapshot.timeZone}
-          </div>
-          <div
-            data-testid="timeline-now"
-            className="mt-2 flex items-center gap-2 text-xs text-brand-400 font-medium"
-          >
-            <span
-              className="h-2 w-2 rounded-full bg-brand-400 shrink-0"
-              aria-hidden
-            />
+          <div className="text-[10px] text-text-dim break-words">{snapshot.timeZone}</div>
+          <div data-testid="timeline-now" className="mt-2 flex items-center gap-2 text-xs text-brand-400 font-medium">
+            <span className="h-2 w-2 rounded-full bg-brand-400 shrink-0" aria-hidden />
             <span>Now {wall!.slice(11, 16)}</span>
-            <span className="text-text-dim font-normal">
-              {wall!.slice(0, 10)}
-            </span>
+            <span className="text-text-dim font-normal">{wall!.slice(0, 10)}</span>
             <span className="flex-1 border-t border-brand-400/40" aria-hidden />
           </div>
           {failed && (
@@ -183,12 +160,9 @@ export function TimelinePane({
               {section("Overdue", groups.overdue, true)}
             </>
           )}
-          {groups &&
-            Object.values(groups).every((rows) => rows.length === 0) && (
-              <p className="mt-4 text-xs text-text-secondary">
-                No scheduled work
-              </p>
-            )}
+          {groups && Object.values(groups).every((rows) => rows.length === 0) && (
+            <p className="mt-4 text-xs text-text-secondary">No scheduled work</p>
+          )}
         </>
       )}
     </div>

@@ -17,7 +17,15 @@ it("a local day is its midnight to the next, across daylight saving", () => {
 it("the feed shows his own actions or everything, around the playhead", () => {
   const m = 60_000;
   const ev = (min: number, kind: ReplayEvent["kind"], session = "a"): ReplayEvent => ({ at: min * m, kind, session });
-  const events = [ev(0, "open"), ev(30, "open"), ev(31, "open"), ev(32, "sent"), ev(33, "reply"), ev(34, "from", "b"), ev(50, "sent")];
+  const events = [
+    ev(0, "open"),
+    ev(30, "open"),
+    ev(31, "open"),
+    ev(32, "sent"),
+    ev(33, "reply"),
+    ev(34, "from", "b"),
+    ev(50, "sent"),
+  ];
   expect(eventsAround(events, 40 * m, false).map((e) => e.at / m)).toEqual([30, 32]);
   expect(eventsAround(events, 40 * m, true).map((e) => e.kind)).toEqual(["open", "sent", "reply", "from"]);
   expect(duration(4380)).toBe("1h 13m");

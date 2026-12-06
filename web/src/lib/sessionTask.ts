@@ -1,3 +1,4 @@
+import { formatMinutes as minutes } from "./taskTree";
 import type { SessionResponse } from "./types";
 
 type TaskLink = Pick<SessionResponse, "task" | "parent_session_id">;
@@ -60,12 +61,6 @@ export function parseTaskInput(raw: string): number | null | "invalid" {
   if (text === "") return null;
   return /^\d{1,9}$/.test(text) && Number(text) > 0 ? Number(text) : "invalid";
 }
-
-const minutes = (m: number) => {
-  const h = Math.floor(m / 60);
-  const r = Math.round(m % 60);
-  return h === 0 ? `${r}m` : r === 0 ? `${h}h` : `${h}h ${r}m`;
-};
 
 /** `you 11m · 15m of 1h 30m`: his own time, then the clock time against the window, each when known. */
 export function taskTimeLine(t: Pick<TaskInfo, "ownMinutes" | "timeIn" | "windowMinutes">): string {

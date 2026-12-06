@@ -273,7 +273,7 @@ describe("taskTimeLine", () => {
     const cases: [object, string][] = [
       [{ ownMinutes: 11, timeIn: 15, windowMinutes: 90 }, "you 11m · 15m of 1h 30m"],
       [{ ownMinutes: 86 }, "you 1h 26m"],
-      [{ ownMinutes: 0, timeIn: 0, windowMinutes: 60 }, "you 0m · 0m of 1h"],
+      [{ ownMinutes: 0, timeIn: 0, windowMinutes: 60 }, "you 0m · 0m of 1h 00m"],
       // A task whose window has not come yet has no clock time.
       [{ ownMinutes: 0, windowMinutes: 90 }, "you 0m"],
       [{}, ""],

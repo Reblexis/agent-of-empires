@@ -106,11 +106,7 @@ export function TaskCardList({
     const draw = (node: Tree, level: number): ReactNode => {
       if (node.kids.length === 0) return row(node.view);
       return (
-        <div
-          key={`card-${node.view.key}`}
-          data-testid="subsession-card"
-          data-level={level}
-        >
+        <div key={`card-${node.view.key}`} data-testid="subsession-card" data-level={level}>
           {row(node.view)}
           <div className={RAIL}>{node.kids.map((kid) => draw(kid, level + 1))}</div>
         </div>
