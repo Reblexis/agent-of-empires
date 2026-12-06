@@ -10,6 +10,10 @@ import { shrinkImage } from "../lib/shrinkImage";
 import { escapePastePath } from "./live-terminal/keySequences";
 
 const POLL_MS = 3000;
+/** Messages shown at first, and how many more each scroll to the top loads. */
+const PAGE = 60;
+/** Within this many pixels of the top, earlier messages load. */
+const NEAR_TOP_PX = 200;
 
 const BOX_CLASS: Record<ReadingBox, string> = {
   answer: "border-status-error/60 bg-status-error/10",
@@ -99,6 +103,10 @@ export function ReadingPane({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const pinnedRef = useRef(true);
+  const [count, setCount] = useState(PAGE);
+  const [more, setMore] = useState(false);
+  // Distance from the bottom to keep while earlier messages are put above what is on screen.
+  const keepFromBottomRef = useRef<number | null>(null);
   const unavailableRef = useRef(onUnavailable);
   useEffect(() => {
     unavailableRef.current = onUnavailable;
@@ -106,16 +114,17 @@ export function ReadingPane({
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
-      const reading = await getSessionReading(sessionId, signal);
+      const reading = await getSessionReading(sessionId, signal, count);
       if (!reading || signal?.aborted) return;
       if (!reading.available) return unavailableRef.current();
+      setMore(reading.more === true);
       setMessages((prev) =>
         prev && prev.length === reading.messages.length && prev.at(-1)?.text === reading.messages.at(-1)?.text
           ? prev
           : reading.messages,
       );
     },
-    [sessionId],
+    [sessionId, count],
   );
 
   useEffect(() => {
@@ -134,8 +143,20 @@ export function ReadingPane({
   // Follow the conversation while the reader is at its end; leave them alone once they scroll up.
   useLayoutEffect(() => {
     const el = scrollerRef.current;
-    if (el && pinnedRef.current) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    const keep = keepFromBottomRef.current;
+    if (keep != null && messages && messages.length > 0) {
+      keepFromBottomRef.current = null;
+      el.scrollTop = el.scrollHeight - keep;
+    } else if (pinnedRef.current) el.scrollTop = el.scrollHeight;
   }, [messages]);
+
+  // Scrolled to the top with earlier messages left: load them above, keeping what is on screen in place.
+  const loadEarlier = (el: HTMLDivElement) => {
+    if (!more || keepFromBottomRef.current != null || el.scrollTop > NEAR_TOP_PX) return;
+    keepFromBottomRef.current = el.scrollHeight - el.scrollTop;
+    setCount((c) => c + PAGE);
+  };
 
   const send = async () => {
     const text = draft.trim();
@@ -169,6 +190,7 @@ export function ReadingPane({
         onScroll={(e) => {
           const el = e.currentTarget;
           pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          loadEarlier(el);
         }}
         className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-3 py-3 text-[16px]"
       >
@@ -177,7 +199,11 @@ export function ReadingPane({
         ) : messages.length === 0 ? (
           <p className="text-sm text-text-dim">No messages yet.</p>
         ) : (
-          messages.map((m, i) => <MessageView key={`${i}-${m.role}-${m.text.length}`} message={m} />)
+          <>
+            {messages.map((m, i) => (
+              <MessageView key={`${messages.length - i}-${m.role}-${m.text.length}`} message={m} />
+            ))}
+          </>
         )}
       </div>
       {error && (

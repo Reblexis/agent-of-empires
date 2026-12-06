@@ -7,10 +7,12 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::Value;
 
-/// At most this many messages are returned, the newest last.
-pub const MAX_MESSAGES: usize = 60;
-/// Only the end of a transcript is read; a long session's file runs to many megabytes.
-const TAIL_BYTES: u64 = 3 * 1024 * 1024;
+/// How many messages a reading returns unless asked for more.
+pub const DEFAULT_MESSAGES: usize = 60;
+/// The most a reading returns, however many are asked for.
+pub const MAX_MESSAGES: usize = 2000;
+/// A transcript is read backwards in pieces of this size until enough messages are found.
+const CHUNK_BYTES: u64 = 2 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -25,31 +27,78 @@ pub struct Message {
     pub text: String,
 }
 
-/// The last messages of the transcript at `path`, written by `tool`
-/// (`claude` or `codex`). An unreadable file gives none.
-pub fn read_tail(tool: &str, path: &Path) -> Vec<Message> {
-    let Ok(mut file) = std::fs::File::open(path) else {
-        return Vec::new();
-    };
-    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
-    let start = len.saturating_sub(TAIL_BYTES);
-    let mut bytes = Vec::new();
-    if file.seek(SeekFrom::Start(start)).is_err() || file.read_to_end(&mut bytes).is_err() {
-        return Vec::new();
-    }
-    let text = String::from_utf8_lossy(&bytes);
-    // A tail that starts mid-file starts mid-line: drop the partial first line.
-    let body = if start > 0 {
-        text.split_once('\n').map_or("", |(_, rest)| rest)
-    } else {
-        &text
-    };
-    messages(tool, body)
+/// The last `count` messages of a transcript, newest last, and whether earlier ones exist.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reading {
+    pub messages: Vec<Message>,
+    pub more: bool,
 }
 
-/// The messages in transcript lines, newest last, capped at [`MAX_MESSAGES`].
+/// The last `count` messages of the transcript at `path`, written by `tool`
+/// (`claude` or `codex`), read backwards from its end until there are enough
+/// or the start is reached: tool output between messages can run to many
+/// megabytes. An unreadable file gives none.
+pub fn read_tail(tool: &str, path: &Path, count: usize) -> Reading {
+    let count = count.clamp(1, MAX_MESSAGES);
+    let none = Reading {
+        messages: Vec::new(),
+        more: false,
+    };
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return none;
+    };
+    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+    // Messages found so far, newest last, and the bytes of a line cut by the last piece read.
+    let mut found: Vec<Message> = Vec::new();
+    let mut carry: Vec<u8> = Vec::new();
+    let mut end = len;
+    while end > 0 && found.len() <= count {
+        let start = end.saturating_sub(CHUNK_BYTES);
+        let mut piece = vec![0; (end - start) as usize];
+        if file.seek(SeekFrom::Start(start)).is_err() || file.read_exact(&mut piece).is_err() {
+            return none;
+        }
+        piece.extend_from_slice(&carry);
+        // Every whole line of this piece; the first is whole only at the start of the file.
+        let cut = if start == 0 {
+            0
+        } else {
+            match piece.iter().position(|&b| b == b'\n') {
+                Some(i) => i + 1,
+                None => {
+                    carry = piece;
+                    end = start;
+                    continue;
+                }
+            }
+        };
+        let mut older = lines_to_messages(tool, &String::from_utf8_lossy(&piece[cut..]));
+        older.append(&mut found);
+        found = older;
+        carry = piece[..cut].to_vec();
+        end = start;
+    }
+    let more = found.len() > count;
+    if more {
+        found.drain(..found.len() - count);
+    }
+    Reading {
+        messages: found,
+        more,
+    }
+}
+
+/// The messages in transcript lines, newest last, capped at [`DEFAULT_MESSAGES`].
 pub fn messages(tool: &str, jsonl: &str) -> Vec<Message> {
-    let mut out: Vec<Message> = jsonl
+    let mut out = lines_to_messages(tool, jsonl);
+    if out.len() > DEFAULT_MESSAGES {
+        out.drain(..out.len() - DEFAULT_MESSAGES);
+    }
+    out
+}
+
+fn lines_to_messages(tool: &str, jsonl: &str) -> Vec<Message> {
+    jsonl
         .lines()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .filter_map(|entry| match tool {
@@ -57,11 +106,7 @@ pub fn messages(tool: &str, jsonl: &str) -> Vec<Message> {
             "codex" => codex_message(&entry),
             _ => None,
         })
-        .collect();
-    if out.len() > MAX_MESSAGES {
-        out.drain(..out.len() - MAX_MESSAGES);
-    }
-    out
+        .collect()
 }
 
 /// What the user typed is plain text; a line the harness wrote for the agent
@@ -244,24 +289,59 @@ mod tests {
 
     #[test]
     fn only_the_last_messages_of_a_long_transcript_are_read() {
-        let many: Vec<Value> = (0..MAX_MESSAGES + 5)
+        let many: Vec<Value> = (0..DEFAULT_MESSAGES + 5)
             .map(|i| json!({"type": "user", "message": {"content": format!("m{i}")}}))
             .collect();
         let got = messages("claude", &lines(&many));
-        assert_eq!(got.len(), MAX_MESSAGES);
+        assert_eq!(got.len(), DEFAULT_MESSAGES);
         assert_eq!(got[0].text, "m5");
-        assert_eq!(got.last().unwrap().text, format!("m{}", MAX_MESSAGES + 4));
+        assert!(read_tail(
+            "claude",
+            &tempfile::tempdir().unwrap().path().join("missing.jsonl"),
+            60
+        )
+        .messages
+        .is_empty());
+    }
 
-        // A tail that starts mid-file drops its partial first line instead of misreading it.
+    // Viktor, 6 Dec 2026, on the phone: "i cannot scroll up form some reasonor like there is limit to how high can
+    // i scroll and the limit is pretty tight". Tool output between messages filled the 3 MB that was read.
+    #[test]
+    fn cannot_scroll_up_past_a_tight_limit_when_tool_output_fills_the_transcript() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("t.jsonl");
-        let filler = "x".repeat(TAIL_BYTES as usize);
-        let body = format!(
-            "{{\"type\":\"user\",\"message\":{{\"content\":\"{filler}\"}}}}\n{}\n",
-            json!({"type": "user", "message": {"content": "last"}})
+        let output = "x".repeat(700 * 1024);
+        let mut body = String::new();
+        for i in 0..90 {
+            body += &json!({"type": "user", "message": {"content": format!("m{i}")}}).to_string();
+            body.push('\n');
+            body += &json!({"type": "user", "message": {"content": [{"type": "tool_result", "content": output}]}})
+                .to_string();
+            body.push('\n');
+        }
+        std::fs::write(&path, &body).unwrap();
+        let text = |r: &Reading| {
+            r.messages
+                .iter()
+                .map(|m| m.text.clone())
+                .collect::<Vec<_>>()
+        };
+
+        // The view opens with the last 60 messages, however much output lies between them.
+        let first = read_tail("claude", &path, 60);
+        assert_eq!(
+            text(&first),
+            (30..90).map(|i| format!("m{i}")).collect::<Vec<_>>()
         );
-        std::fs::write(&path, body).unwrap();
-        assert_eq!(read_tail("claude", &path), vec![told(Role::User, "last")]);
-        assert!(read_tail("claude", &dir.path().join("missing.jsonl")).is_empty());
+        assert!(first.more);
+        // Scrolling up asks for more, back to the start of the conversation.
+        let all = read_tail("claude", &path, 120);
+        assert_eq!(
+            text(&all),
+            (0..90).map(|i| format!("m{i}")).collect::<Vec<_>>()
+        );
+        assert!(!all.more);
+        // Exactly all of them: nothing earlier.
+        assert!(!read_tail("claude", &path, 90).more);
     }
 }
