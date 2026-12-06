@@ -177,12 +177,16 @@ it("tasks nest under the tasks above them, open down to what runs now, with time
   expect(screen.queryByText("A part of a part")).toBeNull();
   expect(screen.queryByText("Inside later")).toBeNull();
   expect(screen.getByTestId("timeline-task-46").textContent).toContain("in 2h 30m");
+  // Completion on every row, at every depth: a part with no figure and no parts is 0, a done one 100.
+  expect(screen.getByTestId("timeline-task-46").textContent).toContain("0%");
+  expect(screen.getByTestId("timeline-task-45").textContent).toContain("100%");
 
   // Any depth: the part opens to its own part, which is where the agent runs.
   act(() => screen.getByRole("button", { name: "Show #43 and its subtasks" }).click());
   const deep = screen.getByTestId("timeline-task-44");
   expect(screen.getByTestId("timeline-task-43").contains(deep)).toBe(true);
   expect(deep.textContent).toContain("working");
+  expect(deep.textContent).toContain("0%");
   expect(deep.textContent).not.toContain("left");
   act(() => screen.getByText("1 more subtasks, 1 done").click());
   expect(screen.getByText("A sibling")).toBeTruthy();

@@ -188,8 +188,8 @@ its done criteria in two lines; tapping them shows the rest of the task: its
 window, its percent and time, its main session and its description. Hovering
 over a task's title shows all of it, open or not.
 
-A row shows the task's title and, on the right, its percent, or a check when
-done. Under the title it shows, where they apply: its number; `working` when a
+A row shows the task's title and, on the right, its percent, on every task at
+every depth, done ones included (100%). Under the title it shows, where they apply: its number; `working` when a
 Running session is on it, with the count when it has parts; `here` when the
 open session is on it; its timed window; how many of its parts are done; his
 own time (`you 34m`); `no session` on an open part without one; and the

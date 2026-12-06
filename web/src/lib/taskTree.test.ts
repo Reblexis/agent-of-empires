@@ -67,7 +67,8 @@ describe("the task tree (docs/guides/session-tasks.md)", () => {
     ]);
   });
 
-  it("percent is 100 when done, else the planner's, else the mean of the parts, else none", () => {
+  // Viktor, 6 Dec 2026: "also make sure ot show the completino per task in timleine".
+  it("percent is 100 when done, else the planner's, else the mean of the parts, else 0", () => {
     const tree = buildTaskTree(
       snap(
         [
@@ -85,15 +86,15 @@ describe("the task tree (docs/guides/session-tasks.md)", () => {
       ),
       [],
     );
-    const cases: [number, number | null][] = [
+    const cases: [number, number][] = [
       // (45 + 0 + 75 + 100) / 4
       [1, 55],
-      [3, null],
+      [3, 0],
       [4, 75],
       [5, 100],
       // Its own figure wins over its parts.
       [8, 30],
-      [11, null],
+      [11, 0],
     ];
     for (const [number, percent] of cases) expect(tree.byNumber.get(number)!.percent, `#${number}`).toBe(percent);
     expect(tree.byNumber.get(1)!.partsDone).toBe(1);

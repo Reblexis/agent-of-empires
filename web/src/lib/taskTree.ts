@@ -11,8 +11,8 @@ export interface TaskNode {
   depth: number;
   parts: TaskNode[];
   done: boolean;
-  /** 0 to 100, or null when neither the planner nor its parts say. */
-  percent: number | null;
+  /** 0 to 100: done 100, else the planner's, else the mean of its parts, else 0. */
+  percent: number;
   /** Its parts that are done, one level down. */
   partsDone: number;
   /** Its own live sessions, a parent before its subsessions. */
@@ -81,8 +81,8 @@ export function buildTaskTree(
       : task.progress != null
         ? task.progress
         : parts.length > 0
-          ? Math.round(parts.reduce((sum, p) => sum + (p.percent ?? 0), 0) / parts.length)
-          : null;
+          ? Math.round(parts.reduce((sum, p) => sum + p.percent, 0) / parts.length)
+          : 0;
     const here = opts.openSessionId != null && ids.has(opts.openSessionId);
     const touched = opts.ownSeconds;
     const ownSeconds =

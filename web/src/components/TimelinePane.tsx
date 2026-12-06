@@ -39,7 +39,7 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
   const details = [
     windowLabel(task.startDate, task.dueDate),
     [
-      node.percent != null ? `${node.percent}% done` : "",
+      `${node.percent}% done`,
       node.ownSeconds != null && node.ownSeconds >= 30 ? `you ${formatMinutes(node.ownSeconds / 60)}` : "",
       [facts.timeIn, facts.timeLeft].filter(Boolean).join(" · "),
     ]
@@ -122,9 +122,13 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
             ) : (
               <div className={title}>{task.title}</div>
             )}
-            {node.percent != null && !node.done && (
-              <span className="shrink-0 font-mono text-xs leading-[18px] text-text-primary">{node.percent}%</span>
-            )}
+            {
+              <span
+                className={`shrink-0 font-mono text-xs leading-[18px] ${node.done ? "text-text-dim" : "text-text-primary"}`}
+              >
+                {node.percent}%
+              </span>
+            }
           </div>
           {facts.on && (
             <div className="mt-1.5 flex items-baseline justify-between gap-3 font-mono text-[15px] font-medium leading-5">

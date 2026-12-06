@@ -115,9 +115,9 @@ the day is a task like any other, and every level of the tree is drawn alike.
   a root.
 - **Main session.** Clicking a task's name opens its main session, when it has
   one.
-- **Percent.** A done task is 100. Otherwise the planner's `progress` when
-  set; otherwise the mean of its parts' percents, a part with none counting 0;
-  a task with neither has none.
+- **Percent.** Every task has one. A done task is 100. Otherwise the
+  planner's `progress` when set; otherwise the mean of its parts' percents;
+  otherwise 0.
 - **Parts done.** The parts that are done, of its parts, counted one level
   down.
 - **Working.** The Running sessions on the task and on the tasks inside it.
