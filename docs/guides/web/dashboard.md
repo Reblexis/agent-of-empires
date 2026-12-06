@@ -33,6 +33,8 @@ back to the agent view when that panel is unavailable.
 
 The **Timeline** tab shows the planner's now marker, upcoming work and each
 task's state, read-only. Clicking a task opens its session; a task with several lists each.
+Below it, **Replay** plays back a day minute by minute: the session in front, its
+task, what he sent and what came back ([activity log](../activity-log.md#replay)).
 It stays available across sessions and reloads. See the [planner contract](../web-dashboard.md#planner-timeline)
 for date precision, refresh, timezone and operator setup.
 
