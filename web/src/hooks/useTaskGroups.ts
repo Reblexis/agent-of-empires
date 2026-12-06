@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { SessionResponse, Workspace } from "../lib/types";
 import { getActivityReplay, getPlannerTimeline } from "../lib/api";
 import { plannerTaskMap, wallNow, type PlannerSnapshot } from "../lib/plannerTimeline";
+import { dayBounds } from "../lib/replay";
 import { buildTaskTree, taskClock, type TaskTree } from "../lib/taskTree";
 import { buildTaskGroups, type SidebarGroup } from "../lib/sidebarGroups";
 import type { PluginSortContext, SidebarSortMode } from "../lib/sidebarSort";
@@ -74,7 +75,8 @@ function useOwnSeconds(timeZone: string | null, day: string | null): ReadonlyMap
     if (!timeZone || !day) return;
     let live = true;
     const load = async () => {
-      const replay = await getActivityReplay(day, timeZone).catch(() => null);
+      const { from, to } = dayBounds(day, timeZone);
+      const replay = await getActivityReplay(from, to).catch(() => null);
       if (live && replay?.totals) setOwn(new Map(replay.totals.map((t) => [t.session, t.seconds])));
     };
     void load();

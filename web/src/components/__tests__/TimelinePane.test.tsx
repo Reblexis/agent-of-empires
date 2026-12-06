@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TimelinePane } from "../TimelinePane";
 import * as api from "../../lib/api";
 vi.mock("../../lib/api", () => ({ getPlannerTimeline: vi.fn() }));
+// The replay has its own test; here it would add its buttons to the counts.
+vi.mock("../ReplaySection", () => ({ ReplaySection: () => null }));
 const get = vi.mocked(api.getPlannerTimeline);
 const snapshot = {
   tasks: [

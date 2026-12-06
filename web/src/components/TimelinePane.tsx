@@ -11,9 +11,19 @@ import {
   type PlannerTask,
 } from "../lib/plannerTimeline";
 import { requestOpenSession } from "../lib/sessionRoute";
+import { ReplaySection } from "./ReplaySection";
 import type { SessionResponse } from "../lib/types";
 
 const NO_SESSIONS: SessionResponse[] = [];
+const titlesCache = new WeakMap<PlannerTask[], Map<number, string>>();
+function taskTitles(tasks: PlannerTask[]): Map<number, string> {
+  let m = titlesCache.get(tasks);
+  if (!m) {
+    m = new Map(tasks.map((t) => [t.number, t.title]));
+    titlesCache.set(tasks, m);
+  }
+  return m;
+}
 
 export function TimelinePane({ sessions = NO_SESSIONS }: { sessions?: SessionResponse[] }) {
   const [snapshot, setSnapshot] = useState<PlannerSnapshot | null>(null);
@@ -163,6 +173,7 @@ export function TimelinePane({ sessions = NO_SESSIONS }: { sessions?: SessionRes
           {groups && Object.values(groups).every((rows) => rows.length === 0) && (
             <p className="mt-4 text-xs text-text-secondary">No scheduled work</p>
           )}
+          <ReplaySection timeZone={snapshot.timeZone} taskTitles={taskTitles(snapshot.tasks)} />
         </>
       )}
     </div>

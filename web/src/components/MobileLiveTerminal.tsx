@@ -518,16 +518,7 @@ export function MobileLiveTerminal({
       echoSent(data, delivered, delivered && inputSeq ? inputSeq() : null);
       return delivered;
     },
-    [
-      inputSeq,
-      sendDataRaw,
-      stopMomentum,
-      cancelTouchWheelQueue,
-      echoSent,
-      forwardModeRef,
-      liveDetachedRef,
-      jumpToLatest,
-    ],
+    [inputSeq, sendDataRaw, stopMomentum, cancelTouchWheelQueue, echoSent, forwardModeRef, liveDetachedRef, jumpToLatest],
   );
 
   const pinchRef = useRef<{

@@ -2269,11 +2269,13 @@ export function getPlannerTimeline(signal?: AbortSignal): Promise<import("./plan
   return fetchJson("/api/planner/timeline", { signal, cache: "no-store" });
 }
 
-/** One local day of his work, replayed from the activity log (docs/guides/activity-log.md, "Replay"). */
-export function getActivityReplay(day: string, tz: string): Promise<import("./replay").ReplayDay | null> {
-  return fetchJson(`/api/activity/replay?day=${encodeURIComponent(day)}&tz=${encodeURIComponent(tz)}`, {
-    cache: "no-store",
-  });
+/** One local day of his work, `[from, to)` in ms (docs/guides/activity-log.md, "Replay"); null when the request fails. */
+export function getActivityReplay(
+  from: number,
+  to: number,
+  signal?: AbortSignal,
+): Promise<import("./replay").ReplayDay | null> {
+  return fetchJson(`/api/activity/replay?from=${from}&to=${to}`, { signal, cache: "no-store" });
 }
 
 /** The HTML of a session's current ask page, or null without one. */

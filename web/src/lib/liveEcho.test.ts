@@ -462,12 +462,7 @@ describe("EchoTracker", () => {
 
       it("a password prompt still never shows what is typed, whatever the frames say", () => {
         const t = new EchoTracker();
-        const pw = (ack: number): EchoRow => ({
-          segs: [{ text: "[sudo] password for v: ", style: {} }],
-          x: 23,
-          width: 40,
-          ack,
-        });
+        const pw = (ack: number): EchoRow => ({ segs: [{ text: "[sudo] password for v: ", style: {} }], x: 23, width: 40, ack });
         t.input("s", pw(0), 0, 1);
         t.input("3", pw(0), 10, 2);
         t.reconcile(pw(1));
