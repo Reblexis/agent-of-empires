@@ -75,6 +75,25 @@ fn to_read(known: &[(u64, Option<u64>)], wanted: &[u64], tried: &[u64]) -> Vec<u
     need
 }
 
+/// The tasks of `pool` that are part, at any depth, of a task already known, as `(number, parent)` pairs.
+fn parts_inside(known: &[(u64, Option<u64>)], pool: &[(u64, Option<u64>)]) -> Vec<u64> {
+    let mut have: std::collections::HashSet<u64> = known.iter().map(|(n, _)| *n).collect();
+    let mut parts = Vec::new();
+    loop {
+        let before = parts.len();
+        for (number, parent) in pool {
+            if parent.is_some_and(|p| have.contains(&p)) && have.insert(*number) {
+                parts.push(*number);
+            }
+        }
+        if parts.len() == before {
+            break;
+        }
+    }
+    parts.sort_unstable();
+    parts
+}
+
 /// At most this many tasks are read one by one per snapshot.
 const LINKED_READS: usize = 100;
 
@@ -189,6 +208,25 @@ async fn snapshot(
             }
         }
     }
+    // The parts of every task known, in any state, among the planner's newest tasks. A failed read leaves them out.
+    if let Ok(recent) = read_json::<TaskPage>(&client, &url, &token, &[("limit", "500")]).await {
+        let known: Vec<(u64, Option<u64>)> = tasks
+            .iter()
+            .chain(&linked)
+            .map(|t| (t.number, t.parent))
+            .collect();
+        let pool: Vec<(u64, Option<u64>)> =
+            recent.tasks.iter().map(|t| (t.number, t.parent)).collect();
+        let parts = parts_inside(&known, &pool);
+        let mut taken = std::collections::HashSet::new();
+        linked.extend(recent.tasks.into_iter().filter(|t| {
+            parts.binary_search(&t.number).is_ok()
+                && !t.is_template
+                && t.status.len() <= 40
+                && !malformed(t)
+                && taken.insert(t.number)
+        }));
+    }
     for task in tasks.iter_mut().chain(linked.iter_mut()) {
         task.session_refs = session_refs(task.description.as_deref().unwrap_or_default());
     }
@@ -289,10 +327,39 @@ pub async fn get_planner_timeline(State(state): State<Arc<AppState>>) -> Respons
 
 #[cfg(test)]
 mod tests {
-    use super::{session_refs, to_read};
+    use super::{parts_inside, session_refs, to_read};
 
     // Viktor, 1 Dec 2026, on the #1793 block showing one session while #2120 to #2124 were its subtasks: "why isnt it
     // as proper subtask session of this block".
+    // Viktor, 6 Dec 2026, on #2295 showing none of its parts: "if they have subtassk it should be expandable to them".
+    #[test]
+    fn the_parts_of_every_known_task_are_taken_at_any_depth_whatever_their_state() {
+        let cases: [(&[(u64, Option<u64>)], &[(u64, Option<u64>)], &[u64]); 4] = [
+            // #2332 is done and #2340 is a part of it, listed before it; #9 belongs to an unknown task.
+            (
+                &[(2295, Some(2037)), (2334, Some(2295))],
+                &[
+                    (2340, Some(2332)),
+                    (2332, Some(2295)),
+                    (9, Some(8)),
+                    (2334, Some(2295)),
+                ],
+                &[2332, 2340],
+            ),
+            // A task already known is not taken again, and a circle ends.
+            (
+                &[(1, None)],
+                &[(1, Some(2)), (2, Some(1)), (2, Some(1))],
+                &[2],
+            ),
+            (&[(1, None)], &[(5, None)], &[]),
+            (&[], &[(5, Some(4))], &[]),
+        ];
+        for (known, pool, expected) in cases {
+            assert_eq!(parts_inside(known, pool), expected, "{known:?} {pool:?}");
+        }
+    }
+
     #[test]
     fn a_session_task_that_is_not_open_and_every_missing_parent_is_read() {
         let cases: [(&[(u64, Option<u64>)], &[u64], &[u64], &[u64]); 5] = [

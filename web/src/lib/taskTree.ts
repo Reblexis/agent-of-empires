@@ -1,0 +1,155 @@
+import { bound, taskSessions, wallNow, type PlannerSnapshot, type PlannerTask } from "./plannerTimeline";
+import type { SessionResponse } from "./types";
+
+/** A task as the snapshot carries it; one from `linked` may have any status. */
+export type TreeTask = Omit<PlannerTask, "status"> & { status: string };
+
+/** One task of the tree (docs/guides/session-tasks.md, "The task tree"). Every level is the same node. */
+export interface TaskNode {
+  task: TreeTask;
+  /** 0 for a root. */
+  depth: number;
+  parts: TaskNode[];
+  done: boolean;
+  /** 0 to 100, or null when neither the planner nor its parts say. */
+  percent: number | null;
+  /** Its parts that are done, one level down. */
+  partsDone: number;
+  /** Its own live sessions, a parent before its subsessions. */
+  sessions: SessionResponse[];
+  /** The session its name opens: its oldest session with no parent on the same task. */
+  main: SessionResponse | null;
+  /** Running sessions on it and on the tasks inside it. */
+  working: number;
+  /** The open session is on this task itself. */
+  here: boolean;
+  /** The open session is on it or on a task inside it. */
+  hereInside: boolean;
+  /** His own time on it and inside it, in seconds; null when nothing is known. */
+  ownSeconds: number | null;
+}
+
+export interface TaskTree {
+  roots: TaskNode[];
+  byNumber: Map<number, TaskNode>;
+}
+
+/**
+ * The one tree the sidebar and the Timeline draw. `ownSeconds` is today's touched time per session id, from the
+ * activity replay; without it only the planner's own-time figures are known.
+ */
+export function buildTaskTree(
+  snapshot: Pick<PlannerSnapshot, "tasks" | "linked">,
+  sessions: readonly SessionResponse[],
+  opts: { ownSeconds?: ReadonlyMap<string, number>; openSessionId?: string | null } = {},
+): TaskTree {
+  const tasks = new Map<number, TreeTask>();
+  for (const task of [...snapshot.tasks, ...(snapshot.linked ?? [])])
+    if (!tasks.has(task.number)) tasks.set(task.number, task);
+
+  // A parent the snapshot lacks, or a chain of parents that comes back around, leaves a root.
+  const parentOf = (task: TreeTask): number | null => {
+    const parent = task.parent ?? null;
+    if (parent == null || !tasks.has(parent)) return null;
+    const seen = new Set<number>([task.number]);
+    for (let up: number | null = parent; up != null && tasks.has(up); up = tasks.get(up)!.parent ?? null) {
+      if (seen.has(up)) return null;
+      seen.add(up);
+    }
+    return parent;
+  };
+  const inside = new Map<number, TreeTask[]>();
+  const rootTasks: TreeTask[] = [];
+  for (const task of tasks.values()) {
+    const parent = parentOf(task);
+    if (parent == null) rootTasks.push(task);
+    else inside.set(parent, [...(inside.get(parent) ?? []), task]);
+  }
+
+  const byNumber = new Map<number, TaskNode>();
+  const node = (task: TreeTask, depth: number): TaskNode => {
+    const parts = (inside.get(task.number) ?? []).sort((a, b) => a.number - b.number).map((p) => node(p, depth + 1));
+    const own = taskSessions(task as PlannerTask, sessions);
+    const ids = new Set(own.map((s) => s.id));
+    const main =
+      own
+        .filter((s) => !s.parent_session_id || !ids.has(s.parent_session_id))
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))[0] ?? null;
+    const done = task.status === "done";
+    const percent = done
+      ? 100
+      : task.progress != null
+        ? task.progress
+        : parts.length > 0
+          ? Math.round(parts.reduce((sum, p) => sum + (p.percent ?? 0), 0) / parts.length)
+          : null;
+    const here = opts.openSessionId != null && ids.has(opts.openSessionId);
+    const touched = opts.ownSeconds;
+    const ownSeconds =
+      task.ownMinutes != null
+        ? Math.round(task.ownMinutes * 60)
+        : touched
+          ? own.reduce((sum, s) => sum + (touched.get(s.id) ?? 0), 0) +
+            parts.reduce((sum, p) => sum + (p.ownSeconds ?? 0), 0)
+          : null;
+    const made: TaskNode = {
+      task,
+      depth,
+      parts,
+      done,
+      percent,
+      partsDone: parts.filter((p) => p.done).length,
+      sessions: own,
+      main,
+      working: own.filter((s) => s.status === "Running").length + parts.reduce((sum, p) => sum + p.working, 0),
+      here,
+      hereInside: here || parts.some((p) => p.hereInside),
+      ownSeconds,
+    };
+    byNumber.set(task.number, made);
+    return made;
+  };
+  const roots = rootTasks.sort((a, b) => a.number - b.number).map((task) => node(task, 0));
+  return { roots, byNumber };
+}
+
+/** Wall-clock minutes from `from` to `to`, both `YYYY-MM-DDTHH:MM:SS` in one zone. */
+const wallMinutes = (from: string, to: string): number => (Date.parse(`${to}Z`) - Date.parse(`${from}Z`)) / 60_000;
+
+export interface TaskClock {
+  /** Minutes since it began, once it has; null before, when done, or without a timed start. */
+  minutesIn: number | null;
+  /** Minutes to the end of its timed window, 0 once over; null without one or when done. */
+  minutesLeft: number | null;
+  /** How much of its window is gone, 0 to 1; null unless both ends are timed and it has begun. */
+  share: number | null;
+}
+
+/** Time in and time left of an open task; `now` is the wall clock in `timeZone`. */
+export function taskClock(task: TreeTask, now: string, timeZone: string): TaskClock {
+  const none: TaskClock = { minutesIn: null, minutesLeft: null, share: null };
+  if (task.status === "done") return none;
+  const start = task.startDate?.includes("T") ? bound(task.startDate, false) : null;
+  const due = task.dueDate?.includes("T") ? bound(task.dueDate, true) : null;
+  let began = start;
+  if (task.startedAt) {
+    const at = new Date(task.startedAt);
+    if (Number.isFinite(at.getTime())) began = wallNow(at, timeZone);
+  }
+  const minutesIn = began && began <= now ? Math.round(wallMinutes(began, now)) : null;
+  // A due to the minute ends at that minute; a coarser one ends with its interval, a second after `bound`'s last.
+  const toMinute = /T\d\d:\d\d/.test(task.dueDate ?? "");
+  const toEnd = (from: string) =>
+    toMinute ? wallMinutes(from, bound(task.dueDate, false)!) : wallMinutes(from, due!) + 1 / 60;
+  const minutesLeft = due ? Math.max(0, Math.round(toEnd(now))) : null;
+  const share =
+    start && due && start <= now ? Math.min(1, Math.max(0, wallMinutes(start, now) / Math.max(1, toEnd(start)))) : null;
+  return { minutesIn, minutesLeft, share };
+}
+
+/** `30m`, `1h 00m`, `3h 15m`. */
+export function formatMinutes(total: number): string {
+  const whole = Math.max(0, Math.round(total));
+  const hours = Math.floor(whole / 60);
+  return hours === 0 ? `${whole}m` : `${hours}h ${String(whole % 60).padStart(2, "0")}m`;
+}

@@ -94,12 +94,41 @@ done or changed is still drawn around its parts. A parent the planner does not
 have at all is not drawn, and its parts are top cards. aoe only reads the
 parent, from `parent` on each task of `GET /api/planner/timeline`, where
 `linked` adds the tasks that are neither open nor missed but carried by a
-listed session, and their parents; it is set in the planner:
+listed session, and their parents, and the parts of every task it holds, in
+any state and to any depth, among the planner's 500 newest tasks; it is set in
+the planner:
 
 ```sh
 tasks edit 2112 --parent 2053      # #2112 is part of #2053
 tasks edit 2112 --parent ''        # on its own again
 ```
+
+## The task tree
+
+The sidebar's cards and the Timeline's task list draw one tree, built once from
+the planner snapshot and the session list. aoe knows tasks only: a block of
+the day is a task like any other, and every level of the tree is drawn alike.
+
+- **Parts.** A task's parts are the tasks whose `parent` it is. A task whose
+  parent the snapshot does not hold, or whose chain of parents is a circle, is
+  a root.
+- **Main session.** Clicking a task's name opens its main session, when it has
+  one.
+- **Percent.** A done task is 100. Otherwise the planner's `progress` when
+  set; otherwise the mean of its parts' percents, a part with none counting 0;
+  a task with neither has none.
+- **Parts done.** The parts that are done, of its parts, counted one level
+  down.
+- **Working.** The Running sessions on the task and on the tasks inside it.
+- **Here.** The task of the session open in this browser.
+- **Own time.** The planner's `ownMinutes` once the evening log wrote it.
+  Until then his touched time today, from the
+  [activity replay](activity-log.md), in the task's sessions and in the tasks
+  inside it.
+- **Time in and time left.** For an open task with a timed window: time in
+  runs from `startedAt`, else from the window's start, to now, once that has
+  come; time left runs from now to the window's end. A part without a timed
+  window of its own has neither; its parent's count.
 
 ## Only the task that is on now asks
 
