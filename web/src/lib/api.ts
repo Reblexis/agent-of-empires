@@ -2269,6 +2269,15 @@ export function getPlannerTimeline(signal?: AbortSignal): Promise<import("./plan
   return fetchJson("/api/planner/timeline", { signal, cache: "no-store" });
 }
 
+/** One local day of his work, `[from, to)` in ms (docs/guides/activity-log.md, "Replay"); null when the request fails. */
+export function getActivityReplay(
+  from: number,
+  to: number,
+  signal?: AbortSignal,
+): Promise<import("./replay").ReplayDay | null> {
+  return fetchJson(`/api/activity/replay?from=${from}&to=${to}`, { signal, cache: "no-store" });
+}
+
 /** The HTML of a session's current ask page, or null without one. */
 export async function getAskPage(id: string): Promise<string | null> {
   try {

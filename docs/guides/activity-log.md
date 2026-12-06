@@ -28,8 +28,8 @@ Viewing in the TUI or directly in tmux is not seen. A line that does not parse
 
 ## Replay
 
-`GET /api/activity/replay?day=YYYY-MM-DD&tz=<IANA zone>` replays one local day
-from this log, `sends.log` and the agents' own transcripts. It returns:
+`GET /api/activity/replay?from=<ms>&to=<ms>` replays one local day (the
+caller's midnight to the next, at most 25 hours) from this log, `sends.log` and the agents' own transcripts. It returns:
 
 - `sessions`: each session seen that day, its `title` and `task` as last
   recorded before the day's end.
@@ -38,8 +38,8 @@ from this log, `sends.log` and the agents' own transcripts. It returns:
     minutes.
   - `sent`: a message he typed into the session, in full: a user message of
     its transcript that no `aoe send` line matches by sha256 of its text.
-  - `from`: a message another session sent with `aoe send`, its sender in
-    `from`.
+  - `from`: a message `aoe send` delivered, its sending session in `from`
+    (null when sent from outside a session).
   - `reply`: the agent's text, its first 600 characters.
   Harness lines (reminders, notifications, command echoes) are not messages;
   a message wrapped in `<pasted_content>` is its content.
@@ -49,21 +49,33 @@ from this log, `sends.log` and the agents' own transcripts. It returns:
 - `front`: spans of the session in front: the one he last had open or typed in,
   until he opens or types in another, and at most 30 minutes after his last
   `open` or `sent` there.
-- `totals`: touched seconds per session, most first. This is the one measure
+- `totals`: touched seconds per session (`seconds`, with its `task`), most
+  first. A session's clock time is its time in `front`. This is the one measure
   of his time in a session; task cards and the task tree read it, not a count
   of their own.
 - `unknown`: spans without an `alive` line, where nothing is known.
-- `first`: the first day the log holds.
+- `first`: when the log's first line was written.
 
 A view that is not active (focus lost to another window) ends nothing: it is
 neither `open` nor away. A session's transcripts are found by every
 `conversation` the log recorded for it.
 
-The Timeline panel's second section, **Replay**, draws it: a strip of the day
-colored by the session in front (full color where touched, faint where only in
-front, with a tick for each message he sent), a playhead to drag or play at
-1 minute, 10 minutes or 1 hour a second, the session in front with its task,
-and the events of the 15 minutes before the playhead and 5 after: **You**
-shows his opens and messages, **Everything** adds replies and messages between
-sessions. Clicking an event opens its session. Under it, touched time per
-session for the day. The day starts as today, and arrows move between days.
+The Timeline panel's second section, **Replay**, draws it:
+
+- A strip of the day: a block per session, solid for his own time (`touched`),
+  faint for its time in front (clock time), empty where nothing is known. Ticks
+  above mark each message he sent; marks below count replies per ten minutes.
+  The playhead shows its time; dragging the strip moves it.
+- Own and clock time per session, or per task (sessions grouped by their task):
+  the four largest, the rest behind "N more", the day's totals above. Picking
+  a row dims every other session in the strip and the log.
+- The minute log: one section per stretch with a session in front, its header
+  the start time, the session (its title opens it) and his own time there, and
+  gaps named `unknown` or `no input`. In it: his messages in full, the
+  session's replies and the messages it sent or received in two lines (a tap
+  shows all), and a line counting what happened in other sessions meanwhile,
+  which opens them.
+- Play steps through the log; scrolling it moves the playhead.
+
+The day starts as today, at its latest moment; the arrows move between days,
+back to the first day the log holds.

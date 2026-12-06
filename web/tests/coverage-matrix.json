@@ -43,14 +43,17 @@
         "tests/live/planner-timeline.spec.ts",
         "src/components/__tests__/TimelinePane.test.tsx",
         "src/lib/__tests__/plannerTimeline.test.ts",
-        "src/lib/__tests__/plannerDock.test.ts"
+        "src/lib/__tests__/plannerDock.test.ts",
+        "src/components/__tests__/ReplaySection.test.tsx",
+        "src/lib/__tests__/replay.test.ts"
       ],
       "components": [
         "web/src/components/TimelinePane.tsx",
+        "web/src/components/ReplaySection.tsx",
         "web/src/components/MobileMainPane.tsx",
         "web/src/components/Dock.tsx"
       ],
-      "description": "Authenticated read-only planner projection, server-only credentials, now and future windows in planner timezone, precision, loading/empty/stale/retry, persistent dock tab and mobile navigation."
+      "description": "Authenticated read-only planner projection, server-only credentials, now and future windows in planner timezone, precision, loading/empty/stale/retry, persistent dock tab and mobile navigation. Replay of a day: strip, own and clock time per session or task, minute log by visit."
     },
     {
       "id": "activity.log",
