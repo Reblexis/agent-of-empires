@@ -173,17 +173,35 @@ precision, never invented appointment times. Missing bounds stay unbounded.
 Recurring work comes only from ordinary instances already emitted by the planner;
 AoE never expands templates. Done tasks and templates are omitted.
 
-Under its window, a task shows the state the planner records, and nothing where
-none is recorded: progress as a percentage, then own time and clock time, each as
-actual of expected (`own 45m of 1h`), with `-` for an actual never counted. Times appear exactly as the planner
-computed them; AoE never recomputes them. `agent` marks a task with a Running session.
+The list is the [task tree](session-tasks.md#the-task-tree). A task open now or
+coming up heads its section unless that section holds a task it is inside; a
+task of the other sections is listed once, inside the nearest task the pane
+lists, and heads its section only when the pane lists none. Every task is one
+row, drawn alike at every depth. A task with parts has a toggle
+that shows or hides them, in any state and to any depth; the parts of the task
+on now are shown at first, all others start hidden.
 
-A task's sessions are the live sessions on it ([session tasks](session-tasks.md),
-a subsession's inherited task included) or, when there is none, the one live
-session the task's description names by id (8 or 16 hex digits; several named
-count as none). Archived and trashed sessions are not live. A task may have none.
-With one session, clicking the task opens it. With several, each is listed under
-the task, a parent before its subsessions, and clicking one opens it.
+A row shows the task's title and, on the right, its percent, or a check when
+done. Under the title it shows, where they apply: its number, after its
+parent's when it heads a section inside another task (`#2037 › #2295`);
+`working` when a Running session is on it, with the count when it has parts;
+`here` when the open session is on it; its window; how many of its parts are
+done; his own time (`you 34m`); `no session` on an open part without one; and
+the planner's state when it is missed, changed or unmarked.
+
+Time is shown for timed windows only. A task whose window began today shows its
+time in, one whose window has not ended its time left, and one that has not
+begun its window and how long until it starts. The task on now, a task whose
+window holds the time and which has a session on it or inside it, is tinted and
+shows time in and time left large above a bar of its window; this holds at any
+depth, so a part given its own time inside its parent's window shows its own.
+
+Clicking a task's name opens its main session; a task without one opens
+nothing. A task's sessions are the live sessions on it
+([session tasks](session-tasks.md), a subsession's inherited task included) or,
+when there is none, the one live session the task's description names by id (8
+or 16 hex digits; several named count as none). Archived and trashed sessions
+are not live.
 
 The pane fetches on open and every minute while mounted, refreshes on return to
 the page, and updates now every 15 seconds. Only one fetch runs at a time. It

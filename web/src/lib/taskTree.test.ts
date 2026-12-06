@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import type { PlannerSnapshot, PlannerTask } from "./plannerTimeline";
-import { buildTaskTree, formatMinutes, taskClock, type TaskNode } from "./taskTree";
+import {
+  buildTaskTree,
+  formatMinutes,
+  rowFacts,
+  taskClock,
+  timelineSections,
+  type RowFacts,
+  type TaskNode,
+} from "./taskTree";
 import type { SessionResponse } from "./types";
 
 const t = (number: number, over: Partial<PlannerTask> & { status?: string } = {}) =>
@@ -189,5 +197,86 @@ describe("time in and time left", () => {
       [1035.4, "17h 15m"],
     ];
     for (const [minutes, text] of cases) expect(formatMinutes(minutes), String(minutes)).toBe(text);
+  });
+});
+
+describe("the Timeline's rows (docs/guides/web-dashboard.md)", () => {
+  const now = "2026-12-06T15:28:00";
+  const zone = "America/Los_Angeles";
+  const block = { startDate: "2026-12-06T14:45", dueDate: "2026-12-06T16:15" };
+  const tasks = [
+    t(2295, { ...block, parent: 2037 }),
+    t(1985, { parent: 2295, startDate: "2026-12-07", dueDate: "2026-12-13", progress: 45 }),
+    t(2296, { parent: 2295 }),
+    // A part given its own time inside its parent's window.
+    t(2334, { parent: 2295, startDate: "2026-12-06T15:00", dueDate: "2026-12-06T15:45" }),
+    t(1974, { startDate: "2026-12-06T13:00", dueDate: "2026-12-06T18:30" }),
+    t(2091, { startDate: "2026-12-05T11:50", dueDate: "2026-12-07T08:30", progress: 66 }),
+    t(2294, { startDate: "2026-12-06T16:30", dueDate: "2026-12-06T18:00", parent: 2053 }),
+    t(2053, { startDate: "2026-11-30", dueDate: "2026-12-06", progress: 19 }),
+    t(2232, { startDate: "2026-12-06T08:00", dueDate: "2026-12-06", status: "missed" }),
+  ];
+  const linked = [t(2037, { status: "done" }), t(2332, { parent: 2295, status: "done" })];
+  const sessions = [
+    s("block", { task: 2295 }),
+    s("replay", { task: 1985, status: "Running" }),
+    s("timeline", { task: 2334, status: "Running" }),
+    s("goal", { task: 2294 }),
+  ];
+  const tree = buildTaskTree(snap(tasks, linked), sessions, {
+    openSessionId: "block",
+    ownSeconds: new Map([
+      ["block", 1920],
+      ["replay", 120],
+    ]),
+  });
+
+  // Viktor, 6 Dec 2026: "timelnie again needs to know that tasks have subtasasks.. i dont think its preoprly
+  // hierarchized".
+  it("every section lists its tasks as trees, a task inside another of its section under it", () => {
+    const sections = timelineSections(tree, tasks, now);
+    expect(sections.map((sec) => [sec.label, sec.nodes.map((n) => n.task.number)])).toEqual([
+      // #2334 holds the time too, and sits inside #2295.
+      ["Open now", [2295, 1974, 2232, 2091]],
+      // Its parent #2053 is in another section: it heads this one.
+      ["Upcoming", [2294]],
+      ["Other windows", [2053]],
+    ]);
+    expect(sections[0]!.nodes[0]!.parts.map((n) => n.task.number)).toEqual([1985, 2296, 2332, 2334]);
+  });
+
+  it("a row says what runs, for how long and how long is left, at any depth", () => {
+    const cases: [number, boolean, Partial<RowFacts>][] = [
+      // number, heads a section, what it says
+      [
+        2295,
+        true,
+        {
+          crumb: 2037,
+          on: true,
+          timeIn: "43m in",
+          timeLeft: "47m left",
+          soon: null,
+          working: "2 working",
+          meta: ["14:45 to 16:15", "1 of 4 done", "you 34m"],
+        },
+      ],
+      // A part with its own time is on with its own clock.
+      [2334, false, { crumb: null, on: true, timeIn: "28m in", timeLeft: "17m left", working: "working" }],
+      // A part without a timed window has no clock; its parent's counts.
+      [1985, false, { on: false, timeIn: null, timeLeft: null, share: null, working: "working", meta: ["you 2m"] }],
+      [2296, false, { on: false, working: null, meta: ["no session"] }],
+      [2332, false, { on: false, timeIn: null, timeLeft: null, meta: [] }],
+      // A workday without a session holds the time and is not the task on now.
+      [1974, true, { on: false, timeIn: "2h 28m in", timeLeft: "3h 02m left", meta: ["13:00 to 18:30"] }],
+      // A window from another day says only what is left.
+      [2091, true, { timeIn: null, timeLeft: "17h 02m left", meta: ["Sat 11:50 to Mon 08:30"] }],
+      [2294, true, { crumb: 2053, on: false, soon: "in 1h 02m", timeLeft: null, meta: ["16:30 to 18:00"] }],
+      [2053, true, { timeIn: null, timeLeft: null, meta: ["2026-11-30 to 2026-12-06", "0 of 1 done"] }],
+      [2232, true, { timeIn: null, timeLeft: null, meta: ["from 08:00", "missed"] }],
+    ];
+    for (const [number, root, facts] of cases)
+      expect(rowFacts(tree.byNumber.get(number)!, now, zone, tree, root), `#${number}`).toMatchObject(facts);
+    expect(rowFacts(tree.byNumber.get(2295)!, now, zone, tree, true).share).toBeCloseTo(43 / 90);
   });
 });
