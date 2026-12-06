@@ -29,6 +29,12 @@ export interface TaskInfo {
   dueDate?: string | null;
   /** The day it was taken on, `YYYY-MM-DD` in the planner's zone. */
   startedOn?: string | null;
+  /** His own minutes on the task and the tasks inside it. */
+  ownMinutes?: number | null;
+  /** Clock minutes since the task's start, once its timed window has come. */
+  timeIn?: number | null;
+  /** The length of its timed window, in minutes. */
+  windowMinutes?: number | null;
   /** The planner lists it as neither open nor missed: it is known only to place cards, and holds nothing. */
   closed?: boolean;
 }
@@ -53,4 +59,19 @@ export function parseTaskInput(raw: string): number | null | "invalid" {
   const text = raw.trim().replace(/^#/, "");
   if (text === "") return null;
   return /^\d{1,9}$/.test(text) && Number(text) > 0 ? Number(text) : "invalid";
+}
+
+const minutes = (m: number) => {
+  const h = Math.floor(m / 60);
+  const r = Math.round(m % 60);
+  return h === 0 ? `${r}m` : r === 0 ? `${h}h` : `${h}h ${r}m`;
+};
+
+/** `you 11m · 15m of 1h 30m`: his own time, then the clock time against the window, each when known. */
+export function taskTimeLine(t: Pick<TaskInfo, "ownMinutes" | "timeIn" | "windowMinutes">): string {
+  const parts: string[] = [];
+  if (t.ownMinutes != null) parts.push(`you ${minutes(t.ownMinutes)}`);
+  if (t.timeIn != null)
+    parts.push(t.windowMinutes != null ? `${minutes(t.timeIn)} of ${minutes(t.windowMinutes)}` : minutes(t.timeIn));
+  return parts.join(" · ");
 }

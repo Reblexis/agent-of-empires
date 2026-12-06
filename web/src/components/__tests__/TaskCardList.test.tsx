@@ -7,6 +7,7 @@ import { TaskCardList } from "../sidebar/TaskCardList";
 import type { ListContext } from "../sidebar/GroupLists";
 import { buildTaskGroups } from "../../lib/sidebarGroups";
 import { standingSummary } from "../../lib/sessionSignal";
+import { taskTimeLine } from "../../lib/sessionTask";
 import type { SessionResponse, Workspace } from "../../lib/types";
 
 vi.mock("../sidebar/SessionRow", () => ({
@@ -77,7 +78,7 @@ describe("standing summary", () => {
 });
 
 describe("the task cards", () => {
-  it("a task is a card with its number, standing, full title, progress and its sessions", () => {
+  it("a task is a row with its number, standing, full title, progress and its sessions", () => {
     renderCards([
       s("a", { task: 1976, status: "Running", signal: null, title: "Feedglade channels" }),
       s("b", { task: 1976, signal: "info", priority: 3 }),
@@ -92,10 +93,10 @@ describe("the task cards", () => {
     expect(feedglade.getByTestId("task-card-meta").textContent).toBe("30%");
     expect(feedglade.getAllByTestId("row")).toHaveLength(2);
     expect(feedglade.getAllByTestId("row")[0]!.getAttribute("data-task")).toBe("1976");
-    // A task the planner does not know shows its number and how many sessions it has.
+    // A task the planner does not know shows its number, and no percent.
     const unknown = within(card("7"));
     expect(unknown.queryByTestId("task-card-title")).toBeNull();
-    expect(unknown.getByTestId("task-card-meta").textContent).toBe("1 session");
+    expect(unknown.queryByTestId("task-card-meta")).toBeNull();
     expect(unknown.getByTestId("task-card-standing").textContent).toBe("1 needs you");
     // No task is its own card, last, and nothing here looks like a folder.
     const cards = screen.getAllByTestId("task-card").map((c) => c.getAttribute("data-task"));
@@ -133,7 +134,7 @@ describe("the task cards", () => {
     expect(nine.getAllByTestId("row")).toHaveLength(4);
   });
 
-  it("a task that is part of another is a card inside that task's card, to any depth", () => {
+  it("a task that is part of another is a row under that task, to any depth", () => {
     const { onToggle } = renderCards(
       [
         s("block", { task: 2112, signal: "answer", priority: 8 }),
@@ -153,7 +154,6 @@ describe("the task cards", () => {
     const goal = within(card("2053"));
     expect(goal.getAllByTestId("task-card-title")[0]!.textContent).toBe("Task 2053");
     expect(goal.getAllByTestId("task-card-standing")[0]!.textContent).toBe("1 needs you");
-    expect(goal.getAllByTestId("task-card-meta")[0]!.textContent).toBe("2 sessions");
     const inner = goal.getAllByTestId("task-card");
     expect(inner.map((c) => [c.getAttribute("data-task"), c.getAttribute("data-level")])).toEqual([
       ["2112", "1"],
@@ -223,5 +223,61 @@ describe("the task cards", () => {
     expect(none.getByTestId("row").getAttribute("data-main")).toBeNull();
     fireEvent.click(none.getByTestId("task-card-header"));
     expect(onToggle).toHaveBeenCalledWith("__no_task__");
+  });
+});
+
+describe("Viktor 6 Dec: the hierarchy is not communicated, time takes too much space", () => {
+  it("every level of the task tree is drawn alike, with no shrinking and no nested card boxes", () => {
+    renderCards(
+      [
+        s("top", { task: 2037, signal: "answer", priority: 6 }),
+        s("block", { task: 2295, signal: "answer", priority: 7 }),
+        s("part", { task: 2275, status: "Running", signal: null }),
+      ],
+      [],
+      [
+        [2037, null],
+        [2295, 2037],
+        [2275, 2295],
+      ],
+    );
+    const rows = screen.getAllByTestId("task-card");
+    expect(rows.map((r) => [r.getAttribute("data-task"), r.getAttribute("data-level")])).toEqual([
+      ["2037", "0"],
+      ["2295", "1"],
+      ["2275", "2"],
+    ]);
+    // One look at every depth: same classes, no zoom anywhere.
+    expect(new Set(rows.map((r) => r.className)).size).toBe(1);
+    expect(document.querySelector('[style*="zoom"]')).toBeNull();
+  });
+
+  it("own time and clock time sit on the task's small line; percent stays on the right", () => {
+    const groups = buildTaskGroups([s("block", { task: 2295, signal: "answer", priority: 7 })].map(ws), {
+      idleDecayWindowMs: 0,
+      sortMode: "attention",
+      tasks: new Map([[2295, { title: "Block 2", progress: 29, ownMinutes: 11, timeIn: 15, windowMinutes: 90 }]]),
+      isCollapsed: () => false,
+      areSubsessionsHidden: () => false,
+    });
+    const ctx = { hasFilter: false, rowProps: (v: unknown) => v } as unknown as ListContext;
+    render(<TaskCardList ctx={ctx} groups={groups} onToggleGroup={() => {}} />);
+    const row = within(card("2295"));
+    expect(row.getByTestId("task-card-meta").textContent).toBe("29%");
+    expect(row.getByTestId("task-card-time").textContent).toBe("you 11m · 15m of 1h 30m");
+  });
+});
+
+describe("taskTimeLine", () => {
+  it("says own time, then clock time against the window, leaving out what is unknown", () => {
+    const cases: [object, string][] = [
+      [{ ownMinutes: 11, timeIn: 15, windowMinutes: 90 }, "you 11m · 15m of 1h 30m"],
+      [{ ownMinutes: 86 }, "you 1h 26m"],
+      [{ ownMinutes: 0, timeIn: 0, windowMinutes: 60 }, "you 0m · 0m of 1h"],
+      // A task whose window has not come yet has no clock time.
+      [{ ownMinutes: 0, windowMinutes: 90 }, "you 0m"],
+      [{}, ""],
+    ];
+    for (const [t, want] of cases) expect(taskTimeLine(t), JSON.stringify(t)).toBe(want);
   });
 });

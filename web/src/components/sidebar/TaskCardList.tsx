@@ -2,14 +2,14 @@ import type { ReactNode } from "react";
 import { sidebarGroupShouldRender, type SidebarGroup, type SidebarWorkspaceView } from "../../lib/sidebarGroups";
 import { standingColor, standingSummary } from "../../lib/sessionSignal";
 import { workspaceIsSunk } from "../../lib/sidebarSort";
+import { taskTimeLine } from "../../lib/sessionTask";
 import type { SessionResponse } from "../../lib/types";
 import type { ListContext } from "./GroupLists";
 import { SessionRow } from "./SessionRow";
 
 const EDGE_NEUTRAL = "var(--color-surface-700)";
-/** Each level of nesting is drawn one step smaller, down to a floor that stays readable. */
-const STEP = 0.95;
-const SMALLEST_LEVEL = 4;
+/** What sits under a row: one step in, on a rail. Every level of the tree is drawn alike. */
+const RAIL = "ml-2.5 border-l border-surface-700/70 pl-1.5";
 
 /** One word on where the card's sessions stand, in their color. */
 function Standing({ sessions }: { sessions: SessionResponse[] }) {
@@ -48,11 +48,6 @@ function treeOf(views: SidebarWorkspaceView[]): Tree[] {
   }
   return roots;
 }
-
-const sessionsOf = (node: Tree): SessionResponse[] => [
-  ...(node.view.subtree ?? node.view.workspace.sessions),
-  ...node.kids.flatMap(sessionsOf),
-];
 
 interface Card {
   group: SidebarGroup;
@@ -115,59 +110,55 @@ export function TaskCardList({
           key={`card-${node.view.key}`}
           data-testid="subsession-card"
           data-level={level}
-          className="my-1 rounded-lg border-l-[3px] bg-surface-900/60 py-0.5 pl-1 pr-0.5"
-          style={{ borderLeftColor: standingColor(sessionsOf(node)) ?? EDGE_NEUTRAL }}
         >
           {row(node.view)}
-          <div
-            className="ml-2 border-l border-surface-700/70 pl-1"
-            style={level < SMALLEST_LEVEL ? { zoom: STEP } : undefined}
-          >
-            {node.kids.map((kid) => draw(kid, level + 1))}
-          </div>
+          <div className={RAIL}>{node.kids.map((kid) => draw(kid, level + 1))}</div>
         </div>
       );
     };
 
+    const time = taskTimeLine(task);
     const top = (
-      <span className="block px-0.5 pb-1" data-testid="task-card-top">
-        <span className="flex items-center gap-2">
+      <span className="block px-0.5 pb-0.5" data-testid="task-card-top">
+        <span className="flex items-start gap-2">
           {task.number == null ? (
             <span className="text-[13px] font-semibold text-text-secondary">No task</span>
           ) : (
-            <span className="font-mono text-[11.5px] text-text-secondary">#{task.number}</span>
+            <span className="min-w-0 flex-1 break-words text-[13.5px] font-semibold leading-snug text-text-primary">
+              <span className="mr-1.5 font-mono text-[11.5px] font-normal text-text-secondary">#{task.number}</span>
+              {task.title && <span data-testid="task-card-title">{task.title}</span>}
+            </span>
           )}
+          {task.progress != null && (
+            <span
+              className="ml-auto shrink-0 pt-px font-mono text-[11.5px] text-text-secondary"
+              data-testid="task-card-meta"
+            >
+              {`${task.progress}%`}
+            </span>
+          )}
+        </span>
+        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-text-secondary">
           {task.slot && (
             <span
               data-testid="task-card-slot"
               data-slot={task.slot.kind}
               className={
                 task.slot.kind === "now"
-                  ? "shrink-0 rounded bg-brand-600 px-1 text-[10.5px] font-bold uppercase tracking-wide text-surface-950"
-                  : "shrink-0 text-[11.5px] text-text-secondary"
+                  ? "shrink-0 rounded bg-brand-600 px-1 text-[10px] font-bold uppercase tracking-wide text-surface-950"
+                  : "shrink-0"
               }
             >
               {task.slot.label}
             </span>
           )}
           <Standing sessions={sessions} />
-          <span className="ml-auto shrink-0 text-[11.5px] text-text-secondary" data-testid="task-card-meta">
-            {task.progress != null ? `${task.progress}%` : `${count} session${count === 1 ? "" : "s"}`}
-          </span>
+          {time && (
+            <span className="font-mono" data-testid="task-card-time">
+              {time}
+            </span>
+          )}
         </span>
-        {task.title && (
-          <span
-            data-testid="task-card-title"
-            className="mt-0.5 block break-words text-[15px] font-semibold leading-snug text-text-primary"
-          >
-            {task.title}
-          </span>
-        )}
-        {task.progress != null && (
-          <span className="mt-1.5 block h-[3px] rounded bg-surface-700/70" aria-hidden="true">
-            <span className="block h-[3px] rounded bg-text-secondary" style={{ width: `${task.progress}%` }} />
-          </span>
-        )}
       </span>
     );
 
@@ -180,12 +171,8 @@ export function TaskCardList({
         data-testid="task-card"
         data-task={task.number ?? "none"}
         data-level={cardLevel}
-        className={`rounded-xl px-2 pb-1.5 pt-2 ${
-          task.number == null
-            ? "border border-dashed border-surface-700"
-            : `border-l-[3px] ${cardLevel === 0 ? "bg-surface-800/50" : "my-1.5 bg-surface-900/60"}`
-        } ${task.slot?.kind === "now" ? "ring-1 ring-brand-500/80" : ""}`}
-        style={task.number == null ? undefined : { borderLeftColor: standingColor(sessions) ?? EDGE_NEUTRAL }}
+        className={`rounded-lg border-l-[3px] px-1.5 py-1 ${task.slot?.kind === "now" ? "ring-1 ring-brand-500/80" : ""}`}
+        style={{ borderLeftColor: (task.number != null && standingColor(sessions)) || EDGE_NEUTRAL }}
       >
         {main ? (
           // The top of the card is the main session itself: its link, its menu, and the card's toggle.
@@ -208,14 +195,9 @@ export function TaskCardList({
           </button>
         )}
         {expanded && hasUnder && (
-          <div className="mt-0.5" style={main ? { zoom: STEP } : undefined}>
+          <div className={RAIL}>
             {under.map((node) => draw(node, 1))}
-            {inside.length > 0 && (
-              // A task inside this one is the same card, one step smaller per level.
-              <div style={!main && cardLevel < SMALLEST_LEVEL ? { zoom: STEP } : undefined}>
-                {inside.map((kid) => drawCard(kid, cardLevel + 1))}
-              </div>
-            )}
+            {inside.map((kid) => drawCard(kid, cardLevel + 1))}
           </div>
         )}
       </section>
