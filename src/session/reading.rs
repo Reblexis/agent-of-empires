@@ -64,6 +64,57 @@ pub fn messages(tool: &str, jsonl: &str) -> Vec<Message> {
     out
 }
 
+/// The messages written in `[from_ms, to_ms)`, with when each was written
+/// (ms since the epoch), oldest first. Only lines that name a UTC day in
+/// `days` (`YYYY-MM-DD`) are parsed, so a long transcript reads fast.
+pub fn timed_messages(
+    tool: &str,
+    jsonl: &str,
+    days: &[String],
+    from_ms: i64,
+    to_ms: i64,
+) -> Vec<(i64, Message)> {
+    let mut out: Vec<(i64, Message)> = jsonl
+        .lines()
+        .filter(|line| days.iter().any(|d| line.contains(d.as_str())))
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter_map(|entry| {
+            let at = entry
+                .get("timestamp")
+                .and_then(Value::as_str)
+                .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())?
+                .timestamp_millis();
+            if at < from_ms || at >= to_ms {
+                return None;
+            }
+            let message = match tool {
+                "claude" => claude_message(&entry),
+                "codex" => codex_message(&entry),
+                _ => None,
+            }?;
+            Some((at, message))
+        })
+        .collect();
+    out.sort_by_key(|(at, _)| *at);
+    out
+}
+
+/// A message pasted into the agent is wrapped in `<pasted_content>`; it is
+/// the person's text all the same.
+fn unwrap_pasted(text: &str) -> &str {
+    let t = text.trim();
+    if !t.starts_with("<pasted_content") {
+        return text;
+    }
+    let Some(open_end) = t.find('>') else {
+        return text;
+    };
+    match t.rfind("</pasted_content") {
+        Some(close) if close > open_end => t[open_end + 1..close].trim(),
+        _ => text,
+    }
+}
+
 /// What the user typed is plain text; a line the harness wrote for the agent
 /// (a reminder, a task notification, a command echo, injected instructions)
 /// starts with a tag or a known heading and is not part of the conversation.
@@ -91,7 +142,7 @@ fn claude_message(entry: &Value) -> Option<Message> {
         let att = entry.get("attachment")?;
         let queued = att.get("type").and_then(Value::as_str) == Some("queued_command")
             && att.get("commandMode").and_then(Value::as_str) == Some("prompt");
-        let prompt = att.get("prompt").and_then(Value::as_str)?;
+        let prompt = unwrap_pasted(att.get("prompt").and_then(Value::as_str)?);
         if !queued || is_harness_text(prompt) {
             return None;
         }
@@ -114,6 +165,7 @@ fn claude_message(entry: &Value) -> Option<Message> {
         "user" => {
             let parts: Vec<&str> = texts("text")
                 .into_iter()
+                .map(unwrap_pasted)
                 .filter(|t| !is_harness_text(t))
                 .collect();
             message(Role::User, parts)
@@ -148,6 +200,7 @@ fn codex_message(entry: &Value) -> Option<Message> {
         "user" => {
             let parts: Vec<&str> = texts("input_text")
                 .into_iter()
+                .map(unwrap_pasted)
                 .filter(|t| !is_harness_text(t))
                 .collect();
             message(Role::User, parts)
@@ -212,6 +265,32 @@ mod tests {
                 told(Role::User, "Reply with PINEAPPLE."),
             ]
         );
+    }
+
+    #[test]
+    fn a_day_reads_the_messages_written_in_it_with_their_time() {
+        let at = |ts: &str, entry: Value| {
+            let mut entry = entry;
+            entry["timestamp"] = json!(ts);
+            entry
+        };
+        let jsonl = lines(&[
+            at("2026-12-05T07:59:59Z", json!({"type": "user", "message": {"content": "before"}})),
+            at("2026-12-05T18:10:20.123Z", json!({"type": "user", "message": {"content":
+                "<pasted_content id=\"a1\">\nyea i like the fork\n</pasted_content id=\"a1\">"}})),
+            at("2026-12-05T18:10:21Z", json!({"type": "assistant", "message": {"content": [{"type": "text", "text": "Post it."}]}})),
+            at("2026-12-05T18:10:22Z", json!({"type": "user", "message": {"content": [{"type": "tool_result", "content": "ok"}]}})),
+            at("2026-12-06T08:00:00Z", json!({"type": "user", "message": {"content": "after"}})),
+        ]);
+        let from = chrono::DateTime::parse_from_rfc3339("2026-12-05T08:00:00Z").unwrap().timestamp_millis();
+        let to = from + 86_400_000;
+        let days = ["2026-12-05".to_string(), "2026-12-06".to_string()];
+        let got = timed_messages("claude", &jsonl, &days, from, to);
+        assert_eq!(
+            got.iter().map(|(_, m)| m.clone()).collect::<Vec<_>>(),
+            vec![told(Role::User, "yea i like the fork"), told(Role::Assistant, "Post it.")]
+        );
+        assert_eq!(got[0].0, from + 36_620_123);
     }
 
     #[test]

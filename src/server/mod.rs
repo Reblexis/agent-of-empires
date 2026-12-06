@@ -27,6 +27,7 @@ pub mod push;
 pub mod push_send;
 pub mod rate_limit;
 pub(crate) mod reload;
+pub(crate) mod replay;
 pub(crate) mod router;
 #[cfg(target_os = "linux")]
 pub(crate) mod runtime_uds;

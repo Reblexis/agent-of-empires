@@ -4,6 +4,7 @@
 pub(super) use super::AppState;
 
 mod acp;
+mod activity;
 mod client_log;
 mod file_provenance;
 mod git;
@@ -14,6 +15,7 @@ mod mutation_guard;
 mod planner;
 pub(crate) mod plugin_settings;
 pub mod plugins;
+pub use activity::get_activity_replay;
 pub use planner::get_planner_timeline;
 mod projects;
 mod queue;
