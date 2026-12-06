@@ -98,6 +98,28 @@ describe("mergeFrame", () => {
     expect(rendered(r.frame)).toEqual([...all.slice(170), ...screen]);
   });
 
+  it("a long reply printed at once shows from its first line, though a repeated line matches by chance", () => {
+    // Viktor, 5 Dec 2026, on a reply whose opening lines were missing: "why dont i see any explanation for this
+    // question". A reply longer than a frame's history lines lands between two frames; its 11th line repeats the
+    // last line already copied (a tool line such as "Applied autostash."), which used to "prove" a 1-line overlap and
+    // splice the frame on top, dropping the reply's first 10 lines.
+    const tool = "  ⎿  Applied autostash.";
+    const reply = Array.from({ length: 40 }, (_, i) => (i === 10 ? tool : `reply line ${i}`));
+    const cases = [
+      { name: "history still growing", before: [...lines(499), tool], full: false },
+      { name: "history full, count unchanged", before: [...lines(1999), tool], full: true },
+    ];
+    for (const { name, before, full } of cases) {
+      const first = mergeFrame(null, frameOf(before, screen, before.length, before.length));
+      const after = full ? [...before, ...reply].slice(reply.length) : [...before, ...reply];
+      const r = mergeFrame(first.cache, frameOf(after, screen, after.length, 30));
+      const shown = rendered(r.frame).slice(0, -screen.length);
+      // Either the copy is right, or it says it is not and gets downloaded again; never a silent gap.
+      if (r.complete) expect(shown, name).toEqual(after);
+      else expect(shown, name).toEqual(after.slice(-30));
+    }
+  });
+
   it("style from an older capture never bleeds into lines spliced after it", () => {
     // tmux emits SGR only on change, so a cached line can leave bold on;
     // the next capture's first line starts from the default style.

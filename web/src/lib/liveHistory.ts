@@ -56,10 +56,14 @@ function appendedSince(cache: HistoryCache, f: readonly string[], history: numbe
   };
   const expected = history - cache.history;
   if (expected >= 0 && matches(expected, false)) return expected;
+  // A count that moved is tmux's own word on how many lines were appended; when they do not overlap, it is a gap.
+  if (expected !== 0) return null;
   // tmux's history is full: lines appended at the bottom push the oldest out and the count stays put, so the shift
-  // has to be found from the content.
-  for (let a = 0; a < f.length; a++) {
-    if (a !== expected && matches(a, true)) return a;
+  // has to be found from the content. A short overlap is no proof (a blank row or a repeated tool line matches by
+  // chance and would splice a long reply's first lines away), so it must cover at least half the frame's history.
+  const minOverlap = Math.min(tail.length, Math.ceil(f.length / 2));
+  for (let a = 1; f.length - a >= minOverlap; a++) {
+    if (matches(a, true)) return a;
   }
   return null;
 }
