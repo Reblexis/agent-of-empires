@@ -3,7 +3,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TimelinePane } from "../TimelinePane";
 import * as api from "../../lib/api";
-vi.mock("../../lib/api", () => ({ getPlannerTimeline: vi.fn() }));
+vi.mock("../../lib/api", () => ({ getPlannerTimeline: vi.fn(), getActivityReplay: vi.fn(async () => null) }));
 // The replay has its own test; here it would add its buttons to the counts.
 vi.mock("../ReplaySection", () => ({ ReplaySection: () => null }));
 const get = vi.mocked(api.getPlannerTimeline);
@@ -126,23 +126,30 @@ it("aborts an upstream wait at the client deadline before unmount", async () => 
 });
 
 // Viktor, 6 Dec 2026: "if they have subtassk it should be expandable to them and it should also be more clear what
-// exactly is running right now.. from the tasks and subtassk.. and how long.. and how long is left".
-it("a task expands to its subtasks, shows what runs now, for how long and how long is left", async () => {
+// exactly is running right now.. from the tasks and subtassk.. and how long.. and how long is left", and on the
+// redraw: "i still don't see it as showing proper hierarchy jsut like the left panel is planned to? e.g. sbutassks
+// with potentially further subtaskss..".
+it("tasks nest under the tasks above them, open down to what runs now, with time in and time left", async () => {
   const opened: unknown[] = [];
   const listen = (e: Event) => opened.push((e as CustomEvent).detail.sessionId);
   window.addEventListener("aoe-open-session", listen);
   const base = snapshot.tasks[0]!;
+  const part = { ...base, startDate: null, dueDate: null };
   get.mockResolvedValue({
     ...snapshot,
     tasks: [
       // 13:00 to 15:00 there; now is 13:30.
-      { ...base, startDate: "2026-10-26T13:00" },
-      { ...base, id: "b", number: 43, title: "A part", parent: 42, startDate: null, dueDate: null, progress: 50 },
-      { ...base, id: "c", number: 44, title: "A part of a part", parent: 43, startDate: null, dueDate: null },
+      { ...base, startDate: "2026-10-26T13:00", parent: 40 },
+      { ...part, id: "b", number: 43, title: "A part", parent: 42, progress: 50 },
+      { ...part, id: "c", number: 44, title: "A part of a part", parent: 43 },
       { ...base, id: "e", number: 46, title: "Later", startDate: "2026-10-26T16:00", dueDate: "2026-10-26T17:00" },
-      { ...base, id: "f", number: 47, title: "Inside later", parent: 46, startDate: null, dueDate: null },
+      { ...part, id: "f", number: 47, title: "Inside later", parent: 46 },
     ],
-    linked: [{ ...base, id: "d", number: 45, title: "A done part", parent: 42, status: "done" }],
+    linked: [
+      { ...part, id: "r", number: 40, title: "The block above", status: "done" },
+      { ...part, id: "s", number: 41, title: "A sibling", parent: 40, status: "done" },
+      { ...part, id: "d", number: 45, title: "A done part", parent: 42, status: "done" },
+    ],
   });
   const sessions = [
     { id: "8c9235711bc24df2", title: "Control", status: "Idle", task: 42, created_at: "2026-10-26T20:00:00Z" },
@@ -151,8 +158,14 @@ it("a task expands to its subtasks, shows what runs now, for how long and how lo
   render(<TimelinePane sessions={sessions as never} openSessionId="8c9235711bc24df2" />);
   await flush();
 
-  // The task on now shows its parts at first; theirs and every other task's stay folded.
+  // Three levels: the block above, the task on now inside it, its parts inside that.
+  const top = screen.getByTestId("timeline-task-40");
   const on = screen.getByTestId("timeline-task-42");
+  expect(top.contains(on)).toBe(true);
+  expect(on.contains(screen.getByTestId("timeline-task-43"))).toBe(true);
+  // The block above is open only down to the task listed now.
+  expect(screen.queryByText("A sibling")).toBeNull();
+  expect(screen.getByText("1 more subtasks, 1 done")).toBeTruthy();
   expect(on.textContent).toContain("30m in");
   expect(on.textContent).toContain("1h 30m left");
   expect(on.textContent).toContain("1 working");
@@ -160,20 +173,20 @@ it("a task expands to its subtasks, shows what runs now, for how long and how lo
   expect(on.textContent).toContain("1 of 2 done");
   // 50% and 100% over two parts.
   expect(on.textContent).toContain("75%");
-  expect(screen.getByText("A part")).toBeTruthy();
   expect(screen.getByText("A done part")).toBeTruthy();
   expect(screen.queryByText("A part of a part")).toBeNull();
   expect(screen.queryByText("Inside later")).toBeNull();
   expect(screen.getByTestId("timeline-task-46").textContent).toContain("in 2h 30m");
 
   // Any depth: the part opens to its own part, which is where the agent runs.
-  act(() => screen.getByRole("button", { name: "Show the subtasks of #43" }).click());
+  act(() => screen.getByRole("button", { name: "Show #43 and its subtasks" }).click());
   const deep = screen.getByTestId("timeline-task-44");
+  expect(screen.getByTestId("timeline-task-43").contains(deep)).toBe(true);
   expect(deep.textContent).toContain("working");
   expect(deep.textContent).not.toContain("left");
-  act(() => screen.getByRole("button", { name: "Show the subtasks of #46" }).click());
-  expect(screen.getByText("Inside later")).toBeTruthy();
-  act(() => screen.getByRole("button", { name: "Hide the subtasks of #42" }).click());
+  act(() => screen.getByText("1 more subtasks, 1 done").click());
+  expect(screen.getByText("A sibling")).toBeTruthy();
+  act(() => screen.getByRole("button", { name: "Hide #42 and its subtasks" }).click());
   expect(screen.queryByText("A part")).toBeNull();
 
   // A name opens the task's main session; a task without one is no button.
@@ -181,4 +194,49 @@ it("a task expands to its subtasks, shows what runs now, for how long and how lo
   expect(opened).toEqual(["8c9235711bc24df2"]);
   expect(screen.queryByRole("button", { name: "Later" })).toBeNull();
   window.removeEventListener("aoe-open-session", listen);
+});
+
+// Viktor, 6 Dec 2026: "i think criteria should be vissible either upon expansion or hoever.." and "as well as other
+// task information".
+it("an open task shows its done criteria, and the rest of the task on a tap or on hover", async () => {
+  const base = snapshot.tasks[0]!;
+  get.mockResolvedValue({
+    ...snapshot,
+    tasks: [
+      {
+        ...base,
+        startDate: "2026-10-26T13:00",
+        progress: 20,
+        doneWhen: "the review is sent.",
+        description: "Done when: the review is sent.\n\nRead the notes first.",
+      },
+      {
+        ...base,
+        id: "e",
+        number: 46,
+        title: "Later",
+        startDate: "2026-10-26T16:00",
+        dueDate: "2026-10-26T17:00",
+        doneWhen: "it is later.",
+      },
+    ],
+  });
+  const sessions = [
+    { id: "8c9235711bc24df2", title: "Control", status: "Idle", task: 42, created_at: "2026-10-26T20:00:00Z" },
+  ];
+  render(<TimelinePane sessions={sessions as never} />);
+  await flush();
+  // The task on now is open: its criteria show; a closed task shows them only on hover.
+  const details = screen.getByTestId("timeline-task-details-42");
+  expect(details.textContent).toBe("Done when: the review is sent.");
+  expect(screen.queryByTestId("timeline-task-details-46")).toBeNull();
+  expect(screen.getByRole("button", { name: "Synthetic review" }).parentElement!.title).toBe(
+    "Done when: the review is sent.\n13:00 to 15:00\n20% done · 30m in · 1h 30m left\nMain session: Control\nRead the notes first.",
+  );
+  expect(screen.getByText("Later").parentElement!.title).toContain("Done when: it is later.");
+  act(() => details.click());
+  expect(details.textContent).toContain("Main session: Control");
+  expect(details.textContent).toContain("Read the notes first.");
+  act(() => screen.getByRole("button", { name: "Show #46" }).click());
+  expect(screen.getByTestId("timeline-task-details-46").textContent).toBe("Done when: it is later.");
 });

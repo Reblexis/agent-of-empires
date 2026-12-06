@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { getPlannerTimeline } from "../lib/api";
 import { validPlannerSnapshot, wallNow, type PlannerSnapshot } from "../lib/plannerTimeline";
 import { requestOpenSession } from "../lib/sessionRoute";
-import { buildTaskTree, rowFacts, timelineSections, type TaskNode, type TaskTree } from "../lib/taskTree";
+import { descriptionRest, windowLabel } from "../lib/sessionTask";
+import { buildTaskTree, formatMinutes, holdsListed, rowFacts, timelineSections, type TaskNode } from "../lib/taskTree";
 import type { SessionResponse } from "../lib/types";
 import { ReplaySection } from "./ReplaySection";
 import { useOwnSeconds } from "../hooks/useTaskGroups";
@@ -12,37 +13,71 @@ const NO_SESSIONS: SessionResponse[] = [];
 interface RowContext {
   now: string;
   timeZone: string;
-  tree: TaskTree;
-  /** The toggles he has set; a task without one shows its parts only while it is on now. */
+  listed: ReadonlySet<number>;
+  path: ReadonlySet<number>;
+  /** The toggles he has set: open shows the details and every part. */
   shown: ReadonlyMap<number, boolean>;
   toggle: (task: number, show: boolean) => void;
+  /** Rows whose details he opened in full. */
+  full: ReadonlySet<number>;
+  toggleFull: (task: number) => void;
+}
+
+/** A row's state before he touches it: the task on now open, the tasks above a listed one open down to it. */
+function rowMode(node: TaskNode, on: boolean, ctx: RowContext): "all" | "path" | "closed" {
+  const set = ctx.shown.get(node.task.number);
+  if (set != null) return set ? "all" : "closed";
+  if (on) return "all";
+  return ctx.path.has(node.task.number) ? "path" : "closed";
 }
 
 /** One task of the tree; every depth draws this row (docs/guides/web-dashboard.md, "Planner timeline"). */
 function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: RowContext }) {
   const { task } = node;
-  const facts = rowFacts(node, ctx.now, ctx.timeZone, ctx.tree, depth === 0);
+  const facts = rowFacts(node, ctx.now, ctx.timeZone, depth === 0);
+  const criteria = task.doneWhen ? `Done when: ${task.doneWhen}` : "";
+  const details = [
+    windowLabel(task.startDate, task.dueDate),
+    [
+      node.percent != null ? `${node.percent}% done` : "",
+      node.ownSeconds != null && node.ownSeconds >= 30 ? `you ${formatMinutes(node.ownSeconds / 60)}` : "",
+      [facts.timeIn, facts.timeLeft].filter(Boolean).join(" · "),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    node.main ? `Main session: ${node.main.title}` : "",
+    descriptionRest(task.description),
+  ].filter(Boolean);
+  const hover = [criteria, ...details].join("\n") || undefined;
   const hasParts = node.parts.length > 0;
-  const open = hasParts && (ctx.shown.get(task.number) ?? facts.on);
+  const expandable = hasParts || !!criteria || !!descriptionRest(task.description);
+  const mode = expandable ? rowMode(node, facts.on, ctx) : "closed";
+  const open = mode !== "closed";
+  const parts = mode === "path" ? node.parts.filter((p) => holdsListed(p, ctx.listed)) : node.parts;
+  const hidden = node.parts.filter((p) => !parts.includes(p));
+  const hiddenDone = hidden.filter((p) => p.done).length;
+  const showsAll = ctx.full.has(task.number);
   const running = node.sessions.some((s) => s.status === "Running");
-  const titleTone = node.done ? "text-text-dim line-through" : "text-text-primary";
+  const titleTone = node.done ? "text-text-dim" : "text-text-primary";
   const title = `text-[13px] leading-[18px] break-words flex-1 min-w-0 text-left ${titleTone} ${depth === 0 ? "font-semibold" : ""}`;
   const quietTime = facts.on
     ? null
     : (facts.soon ? null : [facts.timeIn, facts.timeLeft].filter(Boolean).join(" · ")) || null;
+  const rail = (n: number) =>
+    Array.from({ length: n }, (_, i) => (
+      <span key={i} aria-hidden className="w-4 shrink-0 border-l border-surface-700 ml-[7px] -mr-[7px]" />
+    ));
   return (
     <li data-testid={`timeline-task-${task.number}`}>
       <div className={`flex items-stretch rounded-md px-2 ${facts.on ? "bg-brand-400/10" : ""}`}>
-        {Array.from({ length: depth }, (_, i) => (
-          <span key={i} aria-hidden className="w-4 shrink-0 border-l border-surface-700 ml-[7px] -mr-[7px]" />
-        ))}
-        {hasParts ? (
+        {rail(depth)}
+        {expandable ? (
           <button
             type="button"
             aria-expanded={open}
-            aria-label={`${open ? "Hide" : "Show"} the subtasks of #${task.number}`}
-            className="w-[18px] min-h-11 md:min-h-8 shrink-0 flex items-center justify-center text-text-secondary cursor-pointer"
-            onClick={() => ctx.toggle(task.number, !open)}
+            aria-label={`${open ? "Hide" : "Show"} #${task.number}${hasParts ? " and its subtasks" : ""}`}
+            className="w-[18px] min-h-11 md:min-h-8 shrink-0 flex items-start pt-[13px] md:pt-[11px] justify-center text-text-secondary cursor-pointer"
+            onClick={() => ctx.toggle(task.number, mode !== "all")}
           >
             <svg
               aria-hidden
@@ -75,7 +110,7 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
           )}
         </span>
         <div className="flex-1 min-w-0 pl-1 py-[11px] md:py-[7px]">
-          <div className="flex items-start gap-2.5">
+          <div className="flex items-start gap-2.5" title={hover}>
             {node.main ? (
               <button
                 type="button"
@@ -98,9 +133,7 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
             </div>
           )}
           <div className="mt-0.5 flex flex-wrap gap-x-2 font-mono text-[11.5px] leading-4 text-text-dim">
-            <span>
-              {facts.crumb != null && `#${facts.crumb} › `}#{task.number}
-            </span>
+            <span>#{task.number}</span>
             {quietTime && <span className="text-text-secondary font-medium">{quietTime}</span>}
             {facts.working && <span className="text-status-running">{facts.working}</span>}
             {node.here && <span className="text-brand-400">here</span>}
@@ -119,13 +152,38 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
               />
             </div>
           )}
+          {open && (criteria || details.length > 0) && (
+            <button
+              type="button"
+              data-testid={`timeline-task-details-${task.number}`}
+              aria-expanded={showsAll}
+              className="mt-1.5 block w-full cursor-pointer text-left text-xs leading-[17px] text-text-secondary"
+              onClick={() => ctx.toggleFull(task.number)}
+            >
+              <span className={`block whitespace-pre-line break-words ${showsAll ? "" : "line-clamp-2"}`}>
+                {(showsAll ? [criteria, ...details] : [criteria || details[0]]).filter(Boolean).join("\n")}
+              </span>
+            </button>
+          )}
         </div>
       </div>
-      {open && (
+      {open && hasParts && (
         <ol>
-          {node.parts.map((part) => (
+          {parts.map((part) => (
             <TaskRow key={part.task.number} node={part} depth={depth + 1} ctx={ctx} />
           ))}
+          {hidden.length > 0 && (
+            <li className="flex items-stretch px-2">
+              {rail(depth + 1)}
+              <button
+                type="button"
+                className="min-h-11 md:min-h-8 pl-[38px] text-left text-xs text-text-dim cursor-pointer hover:underline"
+                onClick={() => ctx.toggle(task.number, true)}
+              >
+                {hidden.length} more subtasks{hiddenDone > 0 ? `, ${hiddenDone} done` : ""}
+              </button>
+            </li>
+          )}
         </ol>
       )}
     </li>
@@ -144,6 +202,7 @@ export function TimelinePane({
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const [shown, setShown] = useState<ReadonlyMap<number, boolean>>(() => new Map());
+  const [full, setFull] = useState<ReadonlySet<number>>(() => new Set());
   useEffect(() => {
     let disposed = false;
     let inflight = false;
@@ -200,15 +259,24 @@ export function TimelinePane({
     () => new Map((snapshot?.tasks ?? []).map((t) => [t.number, t.title] as const)),
     [snapshot],
   );
-  const sections = snapshot && tree && wall ? timelineSections(tree, snapshot.tasks, wall) : null;
+  const trees = snapshot && tree && wall ? timelineSections(tree, snapshot.tasks, wall) : null;
+  const sections = trees?.sections ?? null;
   const ctx: RowContext | null =
     snapshot && tree && wall
       ? {
           now: wall,
           timeZone: snapshot.timeZone,
-          tree,
+          listed: trees!.listed,
+          path: trees!.path,
           shown,
           toggle: (task, show) => setShown((was) => new Map(was).set(task, show)),
+          full,
+          toggleFull: (task) =>
+            setFull((was) => {
+              const next = new Set(was);
+              if (!next.delete(task)) next.add(task);
+              return next;
+            }),
         }
       : null;
   return (

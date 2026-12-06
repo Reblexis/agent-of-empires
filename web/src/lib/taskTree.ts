@@ -1,12 +1,4 @@
-import {
-  bound,
-  plannerGroups,
-  plannerWindow,
-  taskSessions,
-  wallNow,
-  type PlannerSnapshot,
-  type PlannerTask,
-} from "./plannerTimeline";
+import { bound, plannerGroups, taskSessions, wallNow, type PlannerSnapshot, type PlannerTask } from "./plannerTimeline";
 import type { SessionResponse } from "./types";
 
 /** A task as the snapshot carries it; one from `linked` may have any status. */
@@ -167,8 +159,16 @@ export type TimelineSectionKey = "now" | "upcoming" | "flexible" | "overdue";
 export interface TimelineSection {
   key: TimelineSectionKey;
   label: string;
-  /** The section's tasks that are not inside another task of the same section. */
+  /** The topmost tasks above the section's tasks, each once in the pane. */
   nodes: TaskNode[];
+}
+
+export interface TimelineTrees {
+  sections: TimelineSection[];
+  /** The tasks open now or coming up: the ones the pane opens the way down to. */
+  listed: ReadonlySet<number>;
+  /** The tasks above a listed one: open at first, showing only the way down to it. */
+  path: ReadonlySet<number>;
 }
 
 const SECTION_LABELS: [TimelineSectionKey, string][] = [
@@ -178,36 +178,52 @@ const SECTION_LABELS: [TimelineSectionKey, string][] = [
   ["overdue", "Overdue"],
 ];
 
-/** The Timeline's sections as trees (docs/guides/web-dashboard.md, "Planner timeline"); empty sections are left out. */
-export function timelineSections(tree: TaskTree, tasks: PlannerTask[], now: string): TimelineSection[] {
+/**
+ * The Timeline's sections as trees (docs/guides/web-dashboard.md, "Planner timeline"): each listed task is drawn
+ * inside every task above it, from the topmost down; empty sections are left out.
+ */
+export function timelineSections(tree: TaskTree, tasks: PlannerTask[], now: string): TimelineTrees {
   const groups = plannerGroups(tasks, now);
-  const listed = new Set(Object.values(groups).flatMap((rows) => rows.map((t) => t.number)));
-  return SECTION_LABELS.flatMap(([key, label]) => {
-    // A task open now or coming up heads its section unless its section already holds a task it is inside; any
-    // other task is listed once, inside the nearest task the panel lists.
-    const timed = key === "now" || key === "upcoming";
-    const holders = timed ? new Set(groups[key].map((t) => t.number)) : listed;
-    const under = (number: number): boolean => {
-      const seen = new Set<number>([number]);
-      for (let up = tree.byNumber.get(number)?.task.parent ?? null; up != null && !seen.has(up);) {
-        if (holders.has(up)) return true;
-        seen.add(up);
-        up = tree.byNumber.get(up)?.task.parent ?? null;
+  const listed = new Set<number>();
+  const path = new Set<number>();
+  const drawn = new Set<number>();
+  const above = (number: number): number[] => {
+    const chain: number[] = [];
+    const seen = new Set<number>([number]);
+    for (let up = tree.byNumber.get(number)?.task.parent ?? null; up != null && tree.byNumber.has(up);) {
+      if (seen.has(up)) break;
+      seen.add(up);
+      chain.push(up);
+      up = tree.byNumber.get(up)!.task.parent ?? null;
+    }
+    return chain;
+  };
+  const sections = SECTION_LABELS.flatMap(([key, label]) => {
+    const nodes: TaskNode[] = [];
+    for (const t of groups[key]) {
+      if (!tree.byNumber.has(t.number)) continue;
+      const chain = above(t.number);
+      if (key === "now" || key === "upcoming") {
+        listed.add(t.number);
+        for (const n of chain) path.add(n);
       }
-      return false;
-    };
-    const nodes = groups[key].flatMap((t) => {
-      const node = tree.byNumber.get(t.number);
-      return node && !under(t.number) ? [node] : [];
-    });
+      const top = chain.length > 0 ? chain[chain.length - 1]! : t.number;
+      if (drawn.has(top)) continue;
+      drawn.add(top);
+      nodes.push(tree.byNumber.get(top)!);
+    }
     return nodes.length > 0 ? [{ key, label, nodes }] : [];
   });
+  return { sections, listed, path };
+}
+
+/** Whether a node or a task inside it is one the pane lists. */
+export function holdsListed(node: TaskNode, listed: ReadonlySet<number>): boolean {
+  return listed.has(node.task.number) || node.parts.some((p) => holdsListed(p, listed));
 }
 
 /** What a Timeline row says under its title. */
 export interface RowFacts {
-  /** The parent's number, on a row that heads a section inside another task. */
-  crumb: number | null;
   /** The task on now: its window holds the time and a session is on it or inside it. */
   on: boolean;
   timeIn: string | null;
@@ -239,7 +255,7 @@ function shortWindow(task: TreeTask, now: string): string {
   return start ? `from ${start}` : due ? `until ${due}` : "";
 }
 
-export function rowFacts(node: TaskNode, now: string, timeZone: string, tree: TaskTree, root: boolean): RowFacts {
+export function rowFacts(node: TaskNode, now: string, timeZone: string, root: boolean): RowFacts {
   const { task } = node;
   const open = task.status === "open";
   const clock = taskClock(task, now, timeZone);
@@ -248,19 +264,17 @@ export function rowFacts(node: TaskNode, now: string, timeZone: string, tree: Ta
   const left = open && begun && clock.minutesLeft != null && clock.minutesLeft > 0 ? clock.minutesLeft : null;
   const soon = open && start && start > now ? `in ${formatMinutes(wallMinutes(now, start))}` : null;
   const on = open && !!start && begun && left != null && hasSession(node);
-  const window =
-    shortWindow(task, now) || (root && !task.startDate?.includes("T") ? plannerWindow(task as PlannerTask) : "");
+  const window = shortWindow(task, now);
 
   const meta: string[] = [];
-  if (window && window !== "Anytime") meta.push(window);
+  if (window) meta.push(window);
   if (["missed", "changed", "unmarked"].includes(task.status)) meta.push(task.status);
-  if (root && node.parts.length > 0) meta.push(`${node.partsDone} of ${node.parts.length} done`);
+  if (node.parts.length > 0) meta.push(`${node.partsDone} of ${node.parts.length} done`);
   if (node.ownSeconds != null && node.ownSeconds >= 30) meta.push(`you ${formatMinutes(node.ownSeconds / 60)}`);
   if (open && !root && !hasSession(node)) meta.push("no session");
 
   const running = node.sessions.some((s) => s.status === "Running");
   return {
-    crumb: root && task.parent != null && tree.byNumber.has(task.parent) ? task.parent : null,
     on,
     timeIn:
       open && start && clock.minutesIn != null && start.slice(0, 10) === now.slice(0, 10)

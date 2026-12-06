@@ -173,21 +173,27 @@ precision, never invented appointment times. Missing bounds stay unbounded.
 Recurring work comes only from ordinary instances already emitted by the planner;
 AoE never expands templates. Done tasks and templates are omitted.
 
-The list is the [task tree](session-tasks.md#the-task-tree). A task open now or
-coming up heads its section unless that section holds a task it is inside; a
-task of the other sections is listed once, inside the nearest task the pane
-lists, and heads its section only when the pane lists none. Every task is one
-row, drawn alike at every depth. A task with parts has a toggle
-that shows or hides them, in any state and to any depth; the parts of the task
-on now are shown at first, all others start hidden.
+The list is the [task tree](session-tasks.md#the-task-tree), drawn with the
+same nesting as the sidebar's: every task is one row, indented one step per
+level with a rail beside its parts, to any depth. A section draws each of its
+tasks inside every task above it, from the topmost down, so a block's task
+shows the task it is part of above it and its own parts under it; a topmost
+task is drawn once, in the first section that reaches it.
+
+A task with parts, done criteria or a description has a toggle. At first the
+task on now is open, a task above a task that is open now or coming up is open
+only down to it, with a row for the rest of its parts (`9 more subtasks, 1
+done`) that opens them all, and every other task is closed. An open task shows
+its done criteria in two lines; tapping them shows the rest of the task: its
+window, its percent and time, its main session and its description. Hovering
+over a task's title shows all of it, open or not.
 
 A row shows the task's title and, on the right, its percent, or a check when
-done. Under the title it shows, where they apply: its number, after its
-parent's when it heads a section inside another task (`#2037 › #2295`);
-`working` when a Running session is on it, with the count when it has parts;
-`here` when the open session is on it; its window; how many of its parts are
-done; his own time (`you 34m`); `no session` on an open part without one; and
-the planner's state when it is missed, changed or unmarked.
+done. Under the title it shows, where they apply: its number; `working` when a
+Running session is on it, with the count when it has parts; `here` when the
+open session is on it; its timed window; how many of its parts are done; his
+own time (`you 34m`); `no session` on an open part without one; and the
+planner's state when it is missed, changed or unmarked.
 
 Time is shown for timed windows only. A task whose window began today shows its
 time in, one whose window has not ended its time left, and one that has not
