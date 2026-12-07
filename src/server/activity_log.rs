@@ -161,6 +161,7 @@ pub(crate) fn spawn(state: Arc<AppState>) {
                         json!({"ts": now.to_rfc3339(), "kind": "alive", "start": alive.is_none()}),
                     );
                     alive = Some(now);
+                    super::replay::warm(state.instances.read().await.clone());
                 }
                 write(rows).await;
             }

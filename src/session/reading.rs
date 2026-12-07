@@ -122,6 +122,7 @@ pub fn timed_messages(
     let mut out: Vec<(i64, Message)> = jsonl
         .lines()
         .filter(|line| days.iter().any(|d| line.contains(d.as_str())))
+        .filter(|line| may_hold_message(tool, line))
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .filter_map(|entry| {
             let at = entry
@@ -142,6 +143,21 @@ pub fn timed_messages(
         .collect();
     out.sort_by_key(|(at, _)| *at);
     out
+}
+
+/// Whether a transcript line can hold a message, judged without parsing it:
+/// most of a transcript's bytes are tool calls and results, never messages.
+fn may_hold_message(tool: &str, line: &str) -> bool {
+    match tool {
+        "claude" => {
+            !line.contains("\"tool_result\"")
+                && (line.contains("\"type\":\"text\"")
+                    || line.contains("\"content\":\"")
+                    || line.contains("\"queued_command\""))
+        }
+        "codex" => line.contains("\"type\":\"message\""),
+        _ => false,
+    }
 }
 
 /// A message pasted into the agent is wrapped in `<pasted_content>`; it is
