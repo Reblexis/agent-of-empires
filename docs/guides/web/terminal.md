@@ -125,20 +125,27 @@ closing box (`▶ NEEDS YOU`, `● FOR YOU`, `✓ DONE, CLOSE ME`) is drawn as a
 card in its state's color.
 
 - It shows the latest messages of the conversation, yours and the agent's, the
-  newest at the bottom, and follows the conversation while it is open. A
+  newest at the bottom, and follows the conversation while it is open.
+  Scrolling up to the top loads earlier messages above, back to the start of
+  the conversation, without moving what is on screen; however much tool output
+  the agent produced in between, the view opens with the last 60 messages. A
   prompt the agent took in while it was still working (one you typed, or an
   `aoe send` message) shows too.
-- Its message box sends to the session like `aoe send`, and its **Picture**
-  button attaches images as Compose does.
-- **Terminal** switches to the live terminal and **Read** switches back; the
-  choice is kept per browser. While the Read view is shown the terminal is not
+- Its message box sends to the session like `aoe send`, and its **Add
+  picture** button, with a picture icon beside Send, attaches screenshots or
+  photos as Compose does.
+- A **Read | Terminal** switch at the top of the session, on both views,
+  names the view you are in and switches to the other; the choice is kept per
+  browser. While the Read view is shown the terminal is not
   connected, so opening a session on the phone does not resize its pane.
 - A session whose transcript aoe cannot read (a sandboxed session, an agent
   other than Claude or Codex, a conversation not started yet) opens in the
   terminal, as before.
 
-`GET /api/sessions/{id}/reading` returns
-`{"available": <bool>, "messages": [{"role": "user" | "assistant", "text": <string>}]}`,
-at most the last 60 messages, read from the end of the transcript.
+`GET /api/sessions/{id}/reading?count=<n>` returns
+`{"available": <bool>, "messages": [{"role": "user" | "assistant", "text": <string>}], "more": <bool>}`:
+the last `n` messages (default 60, at most 2000), read backwards from the end
+of the transcript until it has them or reaches the start; `more` says whether
+earlier messages exist.
 
 A "Back to live" pill appears while you are scrolled up, and the pane stays mounted across view switches so the connection and scroll position survive.

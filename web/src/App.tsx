@@ -1,3 +1,4 @@
+import { sidebarOpenAtStart } from "./lib/phoneLanding";
 import {
   lazy,
   Suspense,
@@ -855,7 +856,7 @@ function AppContent({
   // yet" look the same; the tips auto-pop waits on this so it can't slip in
   // before a pending consent modal.
   const [telemetryConsentKnown, setTelemetryConsentKnown] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768);
+  const [sidebarOpen, setSidebarOpen] = useState(() => sidebarOpenAtStart(window.innerWidth, window.location.pathname));
   const keyboardProxyRef = useRef<HTMLTextAreaElement>(null);
   const [keyboardProxy, setKeyboardProxy] = useState<HTMLTextAreaElement | null>(null);
   const setKeyboardProxyRef = useCallback((element: HTMLTextAreaElement | null) => {
@@ -1976,7 +1977,7 @@ function AppContent({
         // session. See #3088 review.
         return <FilesPane key={activeSessionId ?? "none"} sessionId={activeSessionId} />;
       }
-      if (id === "timeline") return <TimelinePane sessions={sessions} />;
+      if (id === "timeline") return <TimelinePane sessions={sessions} openSessionId={activeSessionId} />;
       if (id === "inbox")
         return (
           <InboxPane
@@ -2254,7 +2255,6 @@ function AppContent({
         <Dashboard
           sessions={sessions}
           onSelectSession={handleSelectSession}
-          onOpenAsk={handleOpenAsk}
           onNewSession={handleNewSession}
           onCloneFromUrl={handleCloneFromUrl}
           onToggleSidebar={handleToggleSidebar}

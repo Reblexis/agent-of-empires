@@ -43,6 +43,7 @@
         "tests/live/planner-timeline.spec.ts",
         "src/components/__tests__/TimelinePane.test.tsx",
         "src/lib/__tests__/plannerTimeline.test.ts",
+        "src/lib/taskTree.test.ts",
         "src/lib/__tests__/plannerDock.test.ts",
         "src/components/__tests__/ReplaySection.test.tsx",
         "src/lib/__tests__/replay.test.ts"

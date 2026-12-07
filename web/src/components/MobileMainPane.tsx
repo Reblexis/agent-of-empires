@@ -256,7 +256,7 @@ export function MobileMainPane({
             className="absolute inset-0 z-10 flex flex-col min-h-0 overflow-hidden bg-surface-900"
             style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
           >
-            <TimelinePane sessions={sessions} />
+            <TimelinePane sessions={sessions} openSessionId={activeSessionId} />
           </div>
         )}
         {view === "inbox" && (

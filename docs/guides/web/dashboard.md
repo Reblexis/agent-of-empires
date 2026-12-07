@@ -6,10 +6,10 @@ The dashboard is the home screen of the web app: a workspace sidebar on the left
 
 ## Layout
 
-- **Workspace sidebar** lists every session with a live status glyph, grouped by repo. On phones it collapses behind a top-bar toggle.
+- **Workspace sidebar** lists every session with a live status glyph, grouped by repo. On phones it collapses behind a top-bar toggle, and a phone that opens aoe without a session open lands on it: the session list by task is the first thing shown.
 - **Main pane** shows the selected session: the agent terminal or structured view, with the diff and paired terminal reachable from the top bar.
 - **Top bar** carries the command palette, the right-panel picker, and the overflow menu.
-- **Home screen** (no session selected) shows a count of running, waiting, and error sessions, and the Inbox.
+- **Home screen** (no session selected) shows a count of running, waiting, and error sessions. It shows no Inbox: in aoe mode the list's colors say what needs you, and the Inbox stays a dock tab.
 
 The dock starts with Context, Timeline and Inbox. Diff and the starter Terminal tab are
 opt-in through the panel picker; existing layouts drop those two starter tabs
@@ -31,8 +31,9 @@ back to the agent view when that panel is unavailable.
 
 ### Timeline pane
 
-The **Timeline** tab shows the planner's now marker, upcoming work and each
-task's state, read-only. Clicking a task opens its session; a task with several lists each.
+The **Timeline** tab shows the planner's now marker and its tasks as a tree,
+read-only: a task expands to its parts, the task on now shows its time in and
+time left, and clicking a task opens its main session.
 Below it, **Replay** plays back a day minute by minute: the session in front, its
 task, what he sent and what came back ([activity log](../activity-log.md#replay)).
 It stays available across sessions and reloads. See the [planner contract](../web-dashboard.md#planner-timeline)

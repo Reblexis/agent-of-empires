@@ -2297,8 +2297,10 @@ export interface ReadingMessage {
 export function getSessionReading(
   id: string,
   signal?: AbortSignal,
-): Promise<{ available: boolean; messages: ReadingMessage[] } | null> {
-  return fetchJson(`/api/sessions/${encodeURIComponent(id)}/reading`, { signal, cache: "no-store" });
+  count?: number,
+): Promise<{ available: boolean; messages: ReadingMessage[]; more?: boolean } | null> {
+  const query = count ? `?count=${count}` : "";
+  return fetchJson(`/api/sessions/${encodeURIComponent(id)}/reading${query}`, { signal, cache: "no-store" });
 }
 
 /** Type one message into a terminal session. Null on success, else the error. */

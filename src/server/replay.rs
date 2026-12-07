@@ -55,7 +55,10 @@ fn ms(text: &str) -> Option<i64> {
 /// Reads the activity log for `[from, to)`. A line that does not parse is skipped.
 pub(crate) fn read_log(text: &str, from: i64, to: i64) -> Log {
     let mut log = Log::default();
-    for row in text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
+    for row in text
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+    {
         let Some(at) = row.get("ts").and_then(Value::as_str).and_then(ms) else {
             continue;
         };
@@ -135,7 +138,10 @@ pub(crate) fn read_sends(text: &str) -> HashMap<String, Option<String>> {
         .filter_map(|l| serde_json::from_str::<Value>(l).ok())
         .filter_map(|r| {
             let hash = r.get("sha256")?.as_str()?.to_owned();
-            Some((hash, r.get("sender").and_then(Value::as_str).map(str::to_owned)))
+            Some((
+                hash,
+                r.get("sender").and_then(Value::as_str).map(str::to_owned),
+            ))
         })
         .collect()
 }
@@ -421,7 +427,12 @@ mod tests {
             ),
             (
                 "two browsers at once count once",
-                vec![("p", 0, Some("a")), ("l", 30, Some("a")), ("p", 60, None), ("l", 90, None)],
+                vec![
+                    ("p", 0, Some("a")),
+                    ("l", 30, Some("a")),
+                    ("p", 60, None),
+                    ("l", 90, None),
+                ],
                 vec![span("a", 0, 90)],
             ),
         ];
@@ -472,7 +483,10 @@ mod tests {
     #[test]
     fn a_message_an_aoe_send_delivered_is_not_his() {
         let mut sends = HashMap::new();
-        sends.insert(sha("From 4ead: recap ready"), Some("4ead76e14ead76e1".to_owned()));
+        sends.insert(
+            sha("From 4ead: recap ready"),
+            Some("4ead76e14ead76e1".to_owned()),
+        );
         sends.insert(sha("cron ping\n"), None);
         let msg = |at, role, text: &str| {
             (
@@ -519,7 +533,10 @@ mod tests {
         let a = &log.sessions["a"];
         assert_eq!((a.title.as_str(), a.task), ("#42 New", Some(42)));
         assert_eq!(a.conversations, ["c1", "c2"]);
-        assert_eq!(log.opens, vec![(ms(&day("09:00:05")).unwrap(), "a".to_owned())]);
+        assert_eq!(
+            log.opens,
+            vec![(ms(&day("09:00:05")).unwrap(), "a".to_owned())]
+        );
         assert_eq!(log.alive.len(), 4);
         let ids: Vec<_> = log.candidates().map(|(id, _)| id.as_str()).collect();
         assert_eq!(ids, ["a"]);
@@ -545,7 +562,12 @@ mod tests {
         let at = |s: i64| T0 + s * 1000;
         let view = |s: i64, id: Option<&str>| ("c".to_owned(), at(s), id.map(str::to_owned));
         let log = Log {
-            views: vec![view(0, Some("a")), view(60, Some("b")), view(150, Some("b")), view(200, None)],
+            views: vec![
+                view(0, Some("a")),
+                view(60, Some("b")),
+                view(150, Some("b")),
+                view(200, None),
+            ],
             ..Log::default()
         };
         let out = assemble(&log, Vec::new(), T0, T0 + 86_400_000);

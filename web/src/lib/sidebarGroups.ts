@@ -69,6 +69,13 @@ export interface SidebarGroup {
     number: number | null;
     title: string | null;
     progress: number | null;
+    ownMinutes?: number | null;
+    timeIn?: number | null;
+    windowMinutes?: number | null;
+    doneWhen?: string | null;
+    description?: string | null;
+    startDate?: string | null;
+    dueDate?: string | null;
     /** The task whose card this one is drawn inside, when that card is in the list. */
     parent?: number | null;
     /** Where the task stands against the clock; none when it is on and unmarked. */
@@ -305,6 +312,13 @@ export function buildTaskGroups(
         number: task,
         title: info?.title ?? null,
         progress: info?.progress ?? null,
+        ownMinutes: info?.ownMinutes,
+        timeIn: info?.timeIn,
+        windowMinutes: info?.windowMinutes,
+        doneWhen: info?.doneWhen,
+        description: info?.description,
+        startDate: info?.startDate,
+        dueDate: info?.dueDate,
         slot: task == null ? undefined : slots.get(task),
       },
     };

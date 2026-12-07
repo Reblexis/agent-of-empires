@@ -12,7 +12,7 @@ const coarse = vi.hoisted(() => ({ value: true }));
 vi.mock("../../hooks/useIsCoarsePointer", () => ({ useIsCoarsePointer: () => coarse.value }));
 
 const REPLY = "Fixed the bug.\n\n- one\n- two\n\n> **▶ NEEDS YOU**\n> Merge it?";
-let reading: { available: boolean; messages: { role: string; text: string }[] };
+let reading: { available: boolean; messages: { role: string; text: string }[]; more?: boolean };
 let fetchSpy: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
@@ -26,7 +26,11 @@ beforeEach(() => {
     ],
   };
   fetchSpy = vi.fn(async (url: string) => {
-    const body = url.endsWith("/reading") ? reading : url.endsWith("/paste-image") ? { path: "/p/shot one.png" } : {};
+    const body = /\/reading(\?|$)/.test(url)
+      ? reading
+      : url.endsWith("/paste-image")
+        ? { path: "/p/shot one.png" }
+        : {};
     return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) };
   });
   vi.stubGlobal("fetch", fetchSpy);
@@ -48,6 +52,39 @@ describe("the phone Read view", () => {
     const box = screen.getByTestId("reading-box");
     expect(box.getAttribute("data-box")).toBe("answer");
     expect(box.textContent).toContain("Merge it?");
+  });
+
+  // Viktor, 6 Dec 2026: "i cannot scroll up form some reasonor like there is limit to how high can i scroll".
+  it("cannot scroll up past a tight limit: scrolling to the top loads earlier messages and keeps the place", async () => {
+    const all = Array.from({ length: 150 }, (_, i) => ({ role: "user", text: `m${i}` }));
+    fetchSpy.mockImplementation(async (url: string) => {
+      const count = Number(new URL(url, "http://x").searchParams.get("count") ?? 60);
+      const body = { available: true, messages: all.slice(-count), more: count < all.length };
+      return { ok: true, status: 200, json: async () => body, text: async () => "{}" };
+    });
+    pane();
+    await vi.waitFor(() => expect(screen.getAllByTestId("reading-user")).toHaveLength(60));
+    const scroller = screen.getByTestId("reading-scroller") as HTMLDivElement;
+    let height = 6000;
+    Object.defineProperty(scroller, "scrollHeight", { configurable: true, get: () => height });
+    Object.defineProperty(scroller, "clientHeight", { configurable: true, get: () => 600 });
+    scroller.scrollTop = 0;
+    fireEvent.scroll(scroller);
+    height = 12000;
+    await vi.waitFor(() => expect(screen.getAllByTestId("reading-user")).toHaveLength(120));
+    expect(screen.getAllByTestId("reading-user")[0]!.textContent).toBe("m30");
+    // What was on screen stays where it was: the earlier messages went above it.
+    expect(scroller.scrollTop).toBe(6000);
+    scroller.scrollTop = 0;
+    fireEvent.scroll(scroller);
+    height = 15000;
+    await vi.waitFor(() => expect(screen.getAllByTestId("reading-user")).toHaveLength(150));
+    // Back at the start of the conversation: nothing more is asked for.
+    const asked = fetchSpy.mock.calls.length;
+    scroller.scrollTop = 0;
+    fireEvent.scroll(scroller);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(fetchSpy.mock.calls.slice(asked).some(([u]) => String(u).includes("count=210"))).toBe(false);
   });
 
   it("sends the typed message to the session and clears the box", async () => {
@@ -99,6 +136,20 @@ describe("which view a session opens in", () => {
     fireEvent.click(screen.getByTestId("terminal-show-reading"));
     expect(screen.getByTestId("reading-pane")).not.toBeNull();
     expect(window.localStorage.getItem(PHONE_VIEW_KEY)).toBe("read");
+  });
+
+  // Viktor, 6 Dec 2026: "dont know what read view is" and "i still dont know how to past" a picture.
+  it("both views name themselves in a Read | Terminal switch, and the picture button says what it does", () => {
+    render(<TerminalView session={session} />);
+    const pressed = () =>
+      screen
+        .getAllByRole("button", { pressed: true })
+        .map((b) => b.textContent)
+        .filter((t) => t === "Read" || t === "Terminal");
+    expect(pressed()).toEqual(["Read"]);
+    expect(screen.getByTestId("reading-picture").textContent).toContain("Add picture");
+    fireEvent.click(screen.getByTestId("reading-show-terminal"));
+    expect(pressed()).toEqual(["Terminal"]);
   });
 
   it("a session with no readable transcript opens in the terminal and offers no Read", async () => {

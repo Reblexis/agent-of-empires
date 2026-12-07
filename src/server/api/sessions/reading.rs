@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 
+use axum::extract::Query;
+
 use super::*;
 
 /// Where the session's conversation transcript is, when aoe can read it: the
@@ -21,11 +23,17 @@ fn transcript_of(inst: &Instance) -> Option<PathBuf> {
     crate::session::handoff::locate_transcript(&inst.tool, id, &inst.project_path, &home)
 }
 
+#[derive(serde::Deserialize)]
+pub struct ReadingQuery {
+    count: Option<usize>,
+}
+
 /// The conversation as text for the phone's Read view. See
 /// docs/guides/web/terminal.md, "Read view".
 pub async fn get_session_reading(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
+    Query(query): Query<ReadingQuery>,
 ) -> axum::response::Response {
     if let Some(resp) = cityhall_block_non_structured(&state, &id).await {
         return resp;
@@ -38,14 +46,23 @@ pub async fn get_session_reading(
         transcript_of(inst).map(|path| (inst.tool.clone(), path))
     };
     let Some((tool, path)) = found else {
-        return Json(serde_json::json!({"available": false, "messages": []})).into_response();
+        return Json(serde_json::json!({"available": false, "messages": [], "more": false}))
+            .into_response();
     };
-    match tokio::task::spawn_blocking(move || crate::session::reading::read_tail(&tool, &path))
-        .await
+    let count = query
+        .count
+        .unwrap_or(crate::session::reading::DEFAULT_MESSAGES);
+    match tokio::task::spawn_blocking(move || {
+        crate::session::reading::read_tail(&tool, &path, count)
+    })
+    .await
     {
-        Ok(messages) => {
-            Json(serde_json::json!({"available": true, "messages": messages})).into_response()
-        }
+        Ok(reading) => Json(serde_json::json!({
+            "available": true,
+            "messages": reading.messages,
+            "more": reading.more,
+        }))
+        .into_response(),
         Err(e) => {
             tracing::warn!(target: "http.api.sessions", "reading the transcript failed: {e}");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()

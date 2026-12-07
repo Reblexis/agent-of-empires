@@ -32,8 +32,7 @@ struct Task {
     own_minutes: Option<f64>,
     #[serde(default)]
     clock_minutes: Option<f64>,
-    /// Read only to find session ids; the text never leaves the server.
-    #[serde(default, skip_serializing)]
+    #[serde(default)]
     description: Option<String>,
     /// When the task was taken on, as the planner wrote it.
     #[serde(default)]
@@ -43,6 +42,25 @@ struct Task {
     parent: Option<u64>,
     #[serde(default, skip_deserializing)]
     session_refs: Vec<String>,
+    #[serde(default, skip_deserializing)]
+    done_when: Option<String>,
+}
+
+const DONE_WHEN_MAX: usize = 600;
+const DESCRIPTION_MAX: usize = 4000;
+
+/// The description's paragraph that starts `Done when:`, without those words: the task's done criteria.
+fn done_when(text: &str) -> Option<String> {
+    let start = text.find("Done when:")?;
+    let rest = &text[start + "Done when:".len()..];
+    let para = rest.split("\n\n").next().unwrap_or_default().trim();
+    if para.is_empty() {
+        return None;
+    }
+    Some(match para.char_indices().nth(DONE_WHEN_MAX) {
+        Some((cut, _)) => format!("{}…", para[..cut].trim_end()),
+        None => para.to_owned(),
+    })
 }
 
 /// Session ids a description names: whole 8 or 16 hex digit words, never part
@@ -73,6 +91,25 @@ fn to_read(known: &[(u64, Option<u64>)], wanted: &[u64], tried: &[u64]) -> Vec<u
     need.sort_unstable();
     need.dedup();
     need
+}
+
+/// The tasks of `pool` that are part, at any depth, of a task already known, as `(number, parent)` pairs.
+fn parts_inside(known: &[(u64, Option<u64>)], pool: &[(u64, Option<u64>)]) -> Vec<u64> {
+    let mut have: std::collections::HashSet<u64> = known.iter().map(|(n, _)| *n).collect();
+    let mut parts = Vec::new();
+    loop {
+        let before = parts.len();
+        for (number, parent) in pool {
+            if parent.is_some_and(|p| have.contains(&p)) && have.insert(*number) {
+                parts.push(*number);
+            }
+        }
+        if parts.len() == before {
+            break;
+        }
+    }
+    parts.sort_unstable();
+    parts
 }
 
 /// At most this many tasks are read one by one per snapshot.
@@ -189,8 +226,34 @@ async fn snapshot(
             }
         }
     }
+    // The parts of every task known, in any state, among the planner's newest tasks. A failed read leaves them out.
+    if let Ok(recent) = read_json::<TaskPage>(&client, &url, &token, &[("limit", "500")]).await {
+        let known: Vec<(u64, Option<u64>)> = tasks
+            .iter()
+            .chain(&linked)
+            .map(|t| (t.number, t.parent))
+            .collect();
+        let pool: Vec<(u64, Option<u64>)> =
+            recent.tasks.iter().map(|t| (t.number, t.parent)).collect();
+        let parts = parts_inside(&known, &pool);
+        let mut taken = std::collections::HashSet::new();
+        linked.extend(recent.tasks.into_iter().filter(|t| {
+            parts.binary_search(&t.number).is_ok()
+                && !t.is_template
+                && t.status.len() <= 40
+                && !malformed(t)
+                && taken.insert(t.number)
+        }));
+    }
     for task in tasks.iter_mut().chain(linked.iter_mut()) {
-        task.session_refs = session_refs(task.description.as_deref().unwrap_or_default());
+        let description = task.description.as_deref().unwrap_or_default();
+        task.session_refs = session_refs(description);
+        task.done_when = done_when(description);
+        if let Some(d) = task.description.as_mut() {
+            if let Some((cut, _)) = d.char_indices().nth(DESCRIPTION_MAX) {
+                d.truncate(cut);
+            }
+        }
     }
     Ok(serde_json::json!({
         "tasks": tasks,
@@ -289,10 +352,39 @@ pub async fn get_planner_timeline(State(state): State<Arc<AppState>>) -> Respons
 
 #[cfg(test)]
 mod tests {
-    use super::{session_refs, to_read};
+    use super::{parts_inside, session_refs, to_read};
 
     // Viktor, 1 Dec 2026, on the #1793 block showing one session while #2120 to #2124 were its subtasks: "why isnt it
     // as proper subtask session of this block".
+    // Viktor, 6 Dec 2026, on #2295 showing none of its parts: "if they have subtassk it should be expandable to them".
+    #[test]
+    fn the_parts_of_every_known_task_are_taken_at_any_depth_whatever_their_state() {
+        let cases: [(&[(u64, Option<u64>)], &[(u64, Option<u64>)], &[u64]); 4] = [
+            // #2332 is done and #2340 is a part of it, listed before it; #9 belongs to an unknown task.
+            (
+                &[(2295, Some(2037)), (2334, Some(2295))],
+                &[
+                    (2340, Some(2332)),
+                    (2332, Some(2295)),
+                    (9, Some(8)),
+                    (2334, Some(2295)),
+                ],
+                &[2332, 2340],
+            ),
+            // A task already known is not taken again, and a circle ends.
+            (
+                &[(1, None)],
+                &[(1, Some(2)), (2, Some(1)), (2, Some(1))],
+                &[2],
+            ),
+            (&[(1, None)], &[(5, None)], &[]),
+            (&[], &[(5, Some(4))], &[]),
+        ];
+        for (known, pool, expected) in cases {
+            assert_eq!(parts_inside(known, pool), expected, "{known:?} {pool:?}");
+        }
+    }
+
     #[test]
     fn a_session_task_that_is_not_open_and_every_missing_parent_is_read() {
         let cases: [(&[(u64, Option<u64>)], &[u64], &[u64], &[u64]); 5] = [
@@ -323,6 +415,28 @@ mod tests {
                 "{known:?} {wanted:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_task_shows_its_done_criteria() {
+        let cases: [(&str, Option<&str>); 5] = [
+            (
+                "Done when: a long reply shows from its first line.\n\nViktor, 5 Dec: 'private'",
+                Some("a long reply shows from its first line."),
+            ),
+            (
+                "Why: x\n\nDone when: the plan is accepted\nby Sunday.\n\nNotes",
+                Some("the plan is accepted\nby Sunday."),
+            ),
+            ("No criteria here.", None),
+            ("Done when:   \n\nrest", None),
+            ("", None),
+        ];
+        for (text, want) in cases {
+            assert_eq!(done_when(text).as_deref(), want, "{text:?}");
+        }
+        let long = format!("Done when: {}", "a".repeat(700));
+        assert_eq!(done_when(&long).unwrap().chars().count(), DONE_WHEN_MAX + 1);
     }
 
     #[test]

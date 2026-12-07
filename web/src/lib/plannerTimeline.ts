@@ -16,6 +16,9 @@ export interface PlannerTask {
   ownMinutes?: number | null;
   clockMinutes?: number | null;
   sessionRefs?: string[];
+  description?: string | null;
+  /** The task's done criteria: its description's `Done when:` paragraph. */
+  doneWhen?: string | null;
   /** When the task was taken on, an ISO instant. */
   startedAt?: string | null;
   /** The number of the task this one is part of. */
@@ -135,28 +138,6 @@ export function plannerWindow(task: PlannerTask): string {
   return `${format(task.startDate)} to ${due}`;
 }
 
-function minutes(total: number): string {
-  const whole = Math.round(total);
-  const hours = Math.floor(whole / 60);
-  if (hours === 0) return `${whole}m`;
-  return whole % 60 ? `${hours}h ${whole % 60}m` : `${hours}h`;
-}
-
-/** Progress and time spent as the planner returned them; "" when it records neither. */
-export function plannerState(task: PlannerTask): string {
-  const spent = (label: string, actual?: number | null, expected?: number | null) =>
-    actual == null && expected == null
-      ? null
-      : `${label} ${actual == null ? "-" : minutes(actual)}${expected == null ? "" : ` of ${minutes(expected)}`}`;
-  return [
-    task.progress == null ? null : `${task.progress}%`,
-    spent("own", task.ownMinutes, task.expectedMinutes),
-    spent("clock", task.clockMinutes, task.expectedClockMinutes),
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
 /** A task's live sessions, parents before their subsessions. Contract: docs/guides/web-dashboard.md. */
 export function taskSessions(task: PlannerTask, sessions: readonly SessionResponse[]): SessionResponse[] {
   const byId = new Map(sessions.map((s) => [s.id, s]));
@@ -194,6 +175,8 @@ export function plannerTaskMap(
       startDate: t.startDate,
       dueDate: t.dueDate,
       startedOn: startedOn(t.startedAt),
+      doneWhen: t.doneWhen ?? null,
+      description: t.description ?? null,
       ...(closed ? { closed } : {}),
     });
   };

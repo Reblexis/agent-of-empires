@@ -1,3 +1,4 @@
+import { PhoneViewSwitch } from "./PhoneViewSwitch";
 import { Children, isValidElement, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
@@ -10,6 +11,10 @@ import { shrinkImage } from "../lib/shrinkImage";
 import { escapePastePath } from "./live-terminal/keySequences";
 
 const POLL_MS = 3000;
+/** Messages shown at first, and how many more each scroll to the top loads. */
+const PAGE = 60;
+/** Within this many pixels of the top, earlier messages load. */
+const NEAR_TOP_PX = 200;
 
 const BOX_CLASS: Record<ReadingBox, string> = {
   answer: "border-status-error/60 bg-status-error/10",
@@ -99,6 +104,10 @@ export function ReadingPane({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const pinnedRef = useRef(true);
+  const [count, setCount] = useState(PAGE);
+  const [more, setMore] = useState(false);
+  // Distance from the bottom to keep while earlier messages are put above what is on screen.
+  const keepFromBottomRef = useRef<number | null>(null);
   const unavailableRef = useRef(onUnavailable);
   useEffect(() => {
     unavailableRef.current = onUnavailable;
@@ -106,16 +115,17 @@ export function ReadingPane({
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
-      const reading = await getSessionReading(sessionId, signal);
+      const reading = await getSessionReading(sessionId, signal, count);
       if (!reading || signal?.aborted) return;
       if (!reading.available) return unavailableRef.current();
+      setMore(reading.more === true);
       setMessages((prev) =>
         prev && prev.length === reading.messages.length && prev.at(-1)?.text === reading.messages.at(-1)?.text
           ? prev
           : reading.messages,
       );
     },
-    [sessionId],
+    [sessionId, count],
   );
 
   useEffect(() => {
@@ -134,8 +144,20 @@ export function ReadingPane({
   // Follow the conversation while the reader is at its end; leave them alone once they scroll up.
   useLayoutEffect(() => {
     const el = scrollerRef.current;
-    if (el && pinnedRef.current) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    const keep = keepFromBottomRef.current;
+    if (keep != null && messages && messages.length > 0) {
+      keepFromBottomRef.current = null;
+      el.scrollTop = el.scrollHeight - keep;
+    } else if (pinnedRef.current) el.scrollTop = el.scrollHeight;
   }, [messages]);
+
+  // Scrolled to the top with earlier messages left: load them above, keeping what is on screen in place.
+  const loadEarlier = (el: HTMLDivElement) => {
+    if (!more || keepFromBottomRef.current != null || el.scrollTop > NEAR_TOP_PX) return;
+    keepFromBottomRef.current = el.scrollHeight - el.scrollTop;
+    setCount((c) => c + PAGE);
+  };
 
   const send = async () => {
     const text = draft.trim();
@@ -164,11 +186,16 @@ export function ReadingPane({
   const button = "h-10 rounded-md px-3 text-sm transition-colors disabled:opacity-40";
   return (
     <div data-testid="reading-pane" className="flex h-full min-h-0 flex-col bg-surface-900 text-text-primary">
+      <div className="flex justify-end border-b border-surface-700/40 px-2 py-1.5">
+        <PhoneViewSwitch reading onRead={() => {}} onTerminal={onShowTerminal} />
+      </div>
       <div
         ref={scrollerRef}
+        data-testid="reading-scroller"
         onScroll={(e) => {
           const el = e.currentTarget;
           pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          loadEarlier(el);
         }}
         className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-3 py-3 text-[16px]"
       >
@@ -177,7 +204,11 @@ export function ReadingPane({
         ) : messages.length === 0 ? (
           <p className="text-sm text-text-dim">No messages yet.</p>
         ) : (
-          messages.map((m, i) => <MessageView key={`${i}-${m.role}-${m.text.length}`} message={m} />)
+          <>
+            {messages.map((m, i) => (
+              <MessageView key={`${messages.length - i}-${m.role}-${m.text.length}`} message={m} />
+            ))}
+          </>
         )}
       </div>
       {error && (
@@ -197,14 +228,6 @@ export function ReadingPane({
           className="max-h-[30vh] w-full resize-none rounded-md border border-surface-700 bg-surface-950 px-2 py-1.5 text-text-primary placeholder:text-text-dim focus:border-brand-600 focus:outline-none"
         />
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            data-testid="reading-show-terminal"
-            className={`${button} text-text-secondary`}
-            onClick={onShowTerminal}
-          >
-            Terminal
-          </button>
           <input
             ref={fileRef}
             type="file"
@@ -225,7 +248,22 @@ export function ReadingPane({
             className={`${button} border border-surface-700 text-text-primary active:bg-surface-800`}
             onClick={() => fileRef.current?.click()}
           >
-            {busy === "picture" ? "Uploading…" : "Picture"}
+            <span className="inline-flex items-center gap-1.5">
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <circle cx="9" cy="9" r="2" />
+                <path d="m21 15-5-5L5 21" />
+              </svg>
+              {busy === "picture" ? "Uploading…" : "Add picture"}
+            </span>
           </button>
           <span className="flex-1" />
           <button

@@ -43,84 +43,114 @@ itself or of one of its own descendants.
 
 ## The list by task
 
-The sidebar's grouping axis **By task** is the default. Each task that has a
-live session is a **card**, never a folder row, and the top of the card is a
-session, not a holder: the task's **main session**, the one responsible for
-it. Clicking the top opens that session, and its menu is a session's menu,
-**New subsession** included. The main session is the task's oldest session
-that has no parent on the same task; the task's other sessions are listed
-under it like its subsessions.
+The sidebar's grouping axis **By task** is the default. It draws the task tree:
+each task that has a live session, or a part that has one, is a **task row**,
+and the task's parts are task rows under it, indented one step on a rail, to
+any depth. Every level is drawn alike: aoe has no kind of task drawn apart
+from the others, and a block of the day is a task like any other. Clicking a
+task's name opens its main session, the one responsible for it, and its menu
+is that session's menu, **New subsession** included. The main session is the
+task's oldest session that has no parent on the same task.
 
-The top of a card shows:
+A task row shows:
 
-- the task's number, one word on where it stands (`1 needs you`, `2 working`,
-  `1 to read`, `1 unreported`, `done`: the most pressing of its sessions, by
-  the [state colors](session-priority.md#the-session-state-and-its-color)),
-  and its progress when the planner timeline knows one, otherwise how many
-  sessions it has;
-- the task's title in full, wrapped, when the planner timeline knows it, and a
-  bar of its progress when known;
-- the main session's own line: its dot, priority and title.
+- its toggle, which hides or shows what is under it; a task with nothing under
+  it has none;
+- the main session's dot and priority, the task's number and its title in
+  full, wrapped, when the planner timeline knows it, otherwise the main
+  session's title;
+- its percent done, at the right, when it has one;
+- while the row is expanded, and on hover over its name (on the phone, only
+  expanded): its done criteria (the planner's `doneWhen`) first, then its
+  window, percent, own and clock time, main session, and the rest of its
+  description;
+- one small line under the title: one word on where it stands (`1 needs you`,
+  `2 working`, `1 to read`, `1 unreported`, `done`: the most pressing of its
+  sessions, by the [state colors](session-priority.md#the-session-state-and-its-color)),
+  its slot (`now`, `at 15:30`, `overdue`), his own time and, for a task with a
+  timed window, the clock time against the window (`you 11m · 15m of 1h 30m`).
 
-Under it come the other sessions, the most pressing first, each with its dot,
-priority and close icon. A session title wraps to two lines, and drops the
-task number it starts with, which the card already shows. The card's left edge
-takes the color of its most pressing session. The top's toggle hides or shows
-what is under it.
-
-Any session with subsessions is drawn the same way, as a card inside its
-parent's card: itself on top, clickable like any session, its subsessions
-inside, one step smaller per level, to any depth. Its toggle hides them;
+Under it come the task's other sessions, the most pressing first, each with
+its dot, priority and close icon, then its parts. A session title wraps to two
+lines and drops the task number it starts with. A session with subsessions
+has them under it on the same rail, to any depth; its toggle hides them, and
 hidden, its dot is the most pressing of its own and theirs. A subsession whose
 parent is not in the list (trashed, archived) is listed like a top session.
 
-Sessions without a task sit in a **No task** card with a dashed outline, last;
-it has no main session. Cards are ordered by their most pressing session:
-answer first, then yellow, information, running and done; a higher priority
-first within one color.
+Sessions without a task sit under a **No task** row, last; it has no main
+session. Top rows are ordered by their most pressing session: answer first,
+then yellow, information, running and done; a higher priority first within
+one color. A row's standing and its place count the sessions of its parts too.
 
 ## Tasks inside tasks
 
-A task that is part of another, its `parent` in the planner, is a card inside
-that task's card, after the parent's own sessions, one step smaller per level,
-to any depth. The parent's card is shown even when it has no session of its
-own; its top is then the task alone (number, standing, title, progress), and
-clicking it hides or shows what is inside. A card's standing, its left edge
-and its place in the list count the sessions of the tasks inside it too.
+A task that is part of another, its `parent` in the planner, is a task row
+under that task, after the parent's own sessions. The parent's row is shown
+even when it has no session of its own; clicking it then hides or shows what
+is under it.
 
 This holds whatever state the planner gives either task: a part that is done
-still sits in its parent's card while it has a session, and a parent that is
-done or changed is still drawn around its parts. A parent the planner does not
-have at all is not drawn, and its parts are top cards. aoe only reads the
+still sits under its parent while it has a session, and a parent that is
+done or changed is still drawn above its parts. A parent the planner does not
+have at all is not drawn, and its parts are top rows. aoe only reads the
 parent, from `parent` on each task of `GET /api/planner/timeline`, where
 `linked` adds the tasks that are neither open nor missed but carried by a
-listed session, and their parents; it is set in the planner:
+listed session, and their parents, and the parts of every task it holds, in
+any state and to any depth, among the planner's 500 newest tasks; it is set in
+the planner:
 
 ```sh
 tasks edit 2112 --parent 2053      # #2112 is part of #2053
 tasks edit 2112 --parent ''        # on its own again
 ```
 
+## The task tree
+
+The sidebar's cards and the Timeline's task list draw one tree, built once from
+the planner snapshot and the session list. aoe knows tasks only: a block of
+the day is a task like any other, and every level of the tree is drawn alike.
+
+- **Parts.** A task's parts are the tasks whose `parent` it is. A task whose
+  parent the snapshot does not hold, or whose chain of parents is a circle, is
+  a root.
+- **Main session.** Clicking a task's name opens its main session, when it has
+  one.
+- **Percent.** Every task has one. A done task is 100. Otherwise the
+  planner's `progress` when set; otherwise the mean of its parts' percents;
+  otherwise 0.
+- **Parts done.** The parts that are done, of its parts, counted one level
+  down.
+- **Working.** The Running sessions on the task and on the tasks inside it.
+- **Here.** The task of the session open in this browser.
+- **Own time.** The planner's `ownMinutes` once the evening log wrote it.
+  Until then his touched time today, from the
+  [activity replay](activity-log.md), in the task's sessions and in the tasks
+  inside it.
+- **Time in and time left.** For an open task with a timed window: time in
+  runs from `startedAt`, else from the window's start, to now, once that has
+  come; time left runs from now to the window's end. A part without a timed
+  window of its own has neither; its parent's count.
+
 ## Only the task that is on now asks
 
-A card is red only while its task is on. The planner's windows say which task
+A task row is red only while its task is on. The planner's windows say which task
 is on, by the Timeline's own reading of them:
 
 - **on now**: a task whose timed window (a start or a due with a time of day)
   holds the current time, or a timed task started today and still open. Its
-  card carries a `now` mark and an outline, and comes first in the list. The
+  row carries a `now` mark and an outline, and comes first in the list. The
   tasks it is part of and the tasks inside it are on with it.
-- **coming up**: a timed window that starts later. The card says when
+- **coming up**: a timed window that starts later. The row says when
   (`at 15:30`, with the date when it is not today).
-- **overdue**: the window has ended and the task is still open. The card says
+- **overdue**: the window has ended and the task is still open. The row says
   `overdue`.
 - **later**: a task with a broader window or none, while another task is on
   now. While no task is on now, such a task is on. A task on now holds the
   others only when it has a session, on itself, on a task it is part of or on
   a task inside it: a meal or a workday without a session holds nothing.
 
-In a card that is not on, a session that needs an answer waits: its dot and
-number are dim, the card says `1 waits`, and it is ordered like information.
+In a row that is not on, a session that needs an answer waits: its dot and
+number are dim, the row says `1 waits`, and it is ordered like information.
 The state its agent set is unchanged, and it turns red when its task comes on.
 A session at priority 9 or 10 is red whatever the time. Sessions without a
 task, and sessions on a task the planner does not list as open or missed,
