@@ -162,14 +162,13 @@ it("tasks nest under the tasks above them, open down to what runs now, with time
   render(<TimelinePane sessions={sessions as never} openSessionId="8c9235711bc24df2" />);
   await flush();
 
-  // Three levels: the block above, the task on now inside it, its parts inside that.
-  const top = screen.getByTestId("timeline-task-40");
+  // Viktor, 7 Dec 2026: "where is the current running block why dont i see it in timeline..". The block on now is
+  // drawn on top, named with the task it is part of, its parts inside it.
   const on = screen.getByTestId("timeline-task-42");
-  expect(top.contains(on)).toBe(true);
-  expect(on.contains(screen.getByTestId("timeline-task-43"))).toBe(true);
-  // The block above is open only down to the task listed now.
+  expect(screen.queryByTestId("timeline-task-40")).toBeNull();
   expect(screen.queryByText("A sibling")).toBeNull();
-  expect(screen.getByText("1 more subtasks, 1 done")).toBeTruthy();
+  expect(screen.getByTestId("timeline-task-parents-42").textContent).toBe("in The block above");
+  expect(on.contains(screen.getByTestId("timeline-task-43"))).toBe(true);
   expect(on.textContent).toContain("30m in");
   expect(on.textContent).toContain("1h 30m left");
   expect(on.textContent).toContain("1 working");
@@ -187,7 +186,7 @@ it("tasks nest under the tasks above them, open down to what runs now, with time
   // Viktor, 6 Dec 2026: "the subtask text gets so squished". The number sits on the topmost row only (a part's is in
   // its hover card), the title wraps in full, and the task on now carries its window bar under the title.
   const row = (n: number) => screen.getByTestId(`timeline-task-${n}`).firstElementChild as HTMLElement;
-  expect(row(40).textContent!.startsWith("40")).toBe(true);
+  expect(row(42).textContent!.includes("42in The block above")).toBe(true);
   expect(row(43).textContent!.startsWith("A part")).toBe(true);
   expect(row(43).innerHTML).not.toContain("line-clamp");
   expect(within(row(42)).getByTestId("task-window-bar").textContent).toBe("1h 30m left");
@@ -201,8 +200,6 @@ it("tasks nest under the tasks above them, open down to what runs now, with time
   expect(within(deep).getByTestId("task-ring").getAttribute("data-running")).toBe("true");
   expect(deep.textContent).toContain("0%");
   expect(deep.textContent).not.toContain("left");
-  act(() => screen.getByText("1 more subtasks, 1 done").click());
-  expect(screen.getByText("A sibling")).toBeTruthy();
   act(() => screen.getByRole("button", { name: "Hide #42 and its subtasks" }).click());
   expect(screen.queryByText("A part")).toBeNull();
 

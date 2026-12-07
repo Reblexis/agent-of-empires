@@ -175,10 +175,15 @@ AoE never expands templates. Done tasks and templates are omitted.
 
 The list is the [task tree](session-tasks.md#the-task-tree), drawn with the
 same nesting as the sidebar's: every task is one row, indented one step per
-level with a rail beside its parts, to any depth. A section draws each of its
-tasks inside every task above it, from the topmost down, so a block's task
-shows the task it is part of above it and its own parts under it; a topmost
-task is drawn once, in the first section that reaches it.
+level with a rail beside its parts, to any depth. Every task with a timed
+window of at most a day (a block, a slot) is drawn at the top of its section,
+in time order: Open now first, then Upcoming, then Overdue, so today's blocks are
+never hidden inside the week goal they are part of. Its parents are named on one
+line above its title (`in Get 10 creators who paid`), not drawn around it, and
+its own parts are drawn under it. A timed task inside another one in the same
+section (a slot inside the running block) is drawn inside it, not again on top.
+Tasks with longer or undated windows (a week goal) are drawn under Other
+windows, each once, with their parts under them.
 
 A task with parts or done criteria has a toggle. At first the
 task on now is open, a task above a task that is open now or coming up is open
@@ -203,8 +208,8 @@ planner's state when it is missed, changed or unmarked.
 
 Time is shown for timed windows only. A task whose window began today shows its
 time in, one whose window has not ended its time left, and one that has not
-begun its window and how long until it starts. The task on now, a task whose
-window holds the time and which has a session on it or inside it, is tinted,
+begun its window and how long until it starts. The task on now, an open task whose
+timed window holds the time, is tinted, open with all its parts,
 with a brand mark at its left edge, and shows under its title a bar of its
 window and its time left; this holds at any
 depth, so a part given its own time inside its parent's window shows its own.
