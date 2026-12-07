@@ -35,7 +35,8 @@ The **Timeline** tab shows the planner's now marker and its tasks as a tree,
 read-only: a task expands to its parts, the task on now shows its time in and
 time left, and clicking a task opens its main session.
 Its top switches between **Tasks** and **Replay** (the choice is kept per
-browser). **Replay** plays back a day minute by minute, and loads only when chosen: the session in front, its
+browser) once a day's replay no longer slows the server; until then Replay is
+hidden and the tab shows Tasks. **Replay** plays back a day minute by minute, and loads only when chosen: the session in front, its
 task, what he sent and what came back ([activity log](../activity-log.md#replay)).
 It stays available across sessions and reloads. See the [planner contract](../web-dashboard.md#planner-timeline)
 for date precision, refresh, timezone and operator setup.

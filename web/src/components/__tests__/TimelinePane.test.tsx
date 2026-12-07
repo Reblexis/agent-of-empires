@@ -271,17 +271,16 @@ it("an open task shows its done criteria, and the rest of the task on a tap or o
   expect(screen.getByTestId("timeline-task-details-46").textContent).toBe("Done when: it is later.");
 });
 
-it("the replay is one tap away at the top and loads only when chosen", async () => {
+it("Viktor 6 Dec: one click must never stall aoe, so Replay stays hidden until its read is cheap", async () => {
   get.mockResolvedValue(snapshot);
-  localStorage.removeItem("aoe.timeline.view");
+  // Even a browser that last chose Replay gets Tasks.
+  localStorage.setItem("aoe.timeline.view", "replay");
   render(<TimelinePane />);
   await act(async () => {
     await Promise.resolve();
   });
+  expect(screen.queryByRole("tab", { name: "replay" })).toBeNull();
   expect(screen.queryByTestId("replay-view")).toBeNull();
-  fireEvent.click(screen.getByRole("tab", { name: "replay" }));
-  expect(screen.getByTestId("replay-view")).toBeTruthy();
-  expect(screen.queryByText("Synthetic review")).toBeNull();
-  expect(localStorage.getItem("aoe.timeline.view")).toBe("replay");
+  expect(screen.getByText("Synthetic review")).toBeTruthy();
   localStorage.removeItem("aoe.timeline.view");
 });

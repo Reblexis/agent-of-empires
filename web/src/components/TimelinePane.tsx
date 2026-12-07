@@ -7,6 +7,8 @@ import { descriptionRest, doneSentence, windowLabel } from "../lib/sessionTask";
 import { buildTaskTree, formatMinutes, holdsListed, rowFacts, timelineSections, type TaskNode } from "../lib/taskTree";
 import type { SessionResponse } from "../lib/types";
 import { ReplaySection } from "./ReplaySection";
+
+const REPLAY_SHOWN = false;
 import { TaskCardBody, TaskRing, WindowBar } from "./TaskRowParts";
 import { useHoverCard } from "../hooks/useHoverCard";
 import { useOwnSeconds } from "../hooks/useTaskGroups";
@@ -213,7 +215,11 @@ export function TimelinePane({
   /** The session open in this browser; its task is marked `here`. */
   openSessionId?: string | null;
 }) {
-  const [view, setView] = useState<"tasks" | "replay">(() => (safeGetItem(VIEW_KEY) === "replay" ? "replay" : "tasks"));
+  const [chosen, setView] = useState<"tasks" | "replay">(() =>
+    safeGetItem(VIEW_KEY) === "replay" ? "replay" : "tasks",
+  );
+  // Hidden while a full day's replay still stalls the server (docs/guides/web/dashboard.md, "Timeline pane").
+  const view = REPLAY_SHOWN ? chosen : "tasks";
   const choose = (v: "tasks" | "replay") => {
     setView(v);
     safeSetItem(VIEW_KEY, v);
@@ -307,20 +313,22 @@ export function TimelinePane({
         </p>
       ) : (
         <>
-          <div role="tablist" aria-label="Timeline view" className="flex gap-3 px-2 mb-2">
-            {(["tasks", "replay"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                role="tab"
-                aria-selected={view === v}
-                className={`border-b py-0.5 text-xs font-medium capitalize transition-colors duration-200 ease-out cursor-pointer ${view === v ? "border-brand-400 text-text-primary" : "border-transparent text-text-dim hover:text-text-secondary"}`}
-                onClick={() => choose(v)}
-              >
-                {v}
-              </button>
-            ))}
-          </div>
+          {REPLAY_SHOWN && (
+            <div role="tablist" aria-label="Timeline view" className="flex gap-3 px-2 mb-2">
+              {(["tasks", "replay"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === v}
+                  className={`border-b py-0.5 text-xs font-medium capitalize transition-colors duration-200 ease-out cursor-pointer ${view === v ? "border-brand-400 text-text-primary" : "border-transparent text-text-dim hover:text-text-secondary"}`}
+                  onClick={() => choose(v)}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+          )}
           {view === "replay" ? (
             <ReplaySection timeZone={snapshot.timeZone} taskTitles={taskTitles} />
           ) : (
