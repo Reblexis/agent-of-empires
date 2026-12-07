@@ -2279,7 +2279,10 @@ export function getActivityReplay(
 }
 
 /** Only the touched seconds per session of `[from, to)`: the cheap read of the activity log alone. */
-export function getActivityTotals(from: number, to: number): Promise<Pick<import("./replay").ReplayDay, "totals"> | null> {
+export function getActivityTotals(
+  from: number,
+  to: number,
+): Promise<Pick<import("./replay").ReplayDay, "totals"> | null> {
   return fetchJson(`/api/activity/replay?from=${from}&to=${to}&totals=1`, { cache: "no-store" });
 }
 
