@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -328,13 +329,14 @@ pub(crate) fn assemble(log: &Log, mut events: Vec<Value>, from: i64, end: i64) -
     })
 }
 
-/// The end of a transcript back to the first line written before `from_ms`:
+/// The end of a transcript back to the first line written before `from_ms`,
+/// up to its last complete line, and the byte offset just past that line:
 /// transcripts are appended in time order, so a day never needs the whole file.
-pub(crate) fn read_since(path: &Path, from_ms: i64) -> std::io::Result<String> {
+pub(crate) fn read_since(path: &Path, from_ms: i64) -> std::io::Result<(String, u64)> {
     read_since_by(path, from_ms, 4 << 20)
 }
 
-fn read_since_by(path: &Path, from_ms: i64, first_chunk: u64) -> std::io::Result<String> {
+fn read_since_by(path: &Path, from_ms: i64, first_chunk: u64) -> std::io::Result<(String, u64)> {
     use std::io::{Read, Seek, SeekFrom};
     let mut file = std::fs::File::open(path)?;
     let len = file.metadata()?.len();
@@ -343,19 +345,37 @@ fn read_since_by(path: &Path, from_ms: i64, first_chunk: u64) -> std::io::Result
         let start = len.saturating_sub(chunk);
         file.seek(SeekFrom::Start(start))?;
         let mut bytes = Vec::new();
-        file.read_to_end(&mut bytes)?;
-        let text = String::from_utf8_lossy(&bytes);
-        let body = if start > 0 {
-            text.split_once('\n').map_or("", |(_, rest)| rest)
+        (&mut file).take(len - start).read_to_end(&mut bytes)?;
+        let whole = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+        let skip = if start > 0 {
+            bytes
+                .iter()
+                .position(|b| *b == b'\n')
+                .map_or(whole, |i| (i + 1).min(whole))
         } else {
-            &text
+            0
         };
+        let body = String::from_utf8_lossy(&bytes[skip..whole]).into_owned();
         let first = body.lines().take(50).find_map(line_ms);
         if start == 0 || first.is_some_and(|t| t < from_ms) {
-            return Ok(body.to_owned());
+            return Ok((body, start + whole as u64));
         }
         chunk = chunk.saturating_mul(4);
     }
+}
+
+/// The complete lines appended to `path` after byte `start`, and the offset past them.
+fn read_after(path: &Path, start: u64) -> std::io::Result<(String, u64)> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(path)?;
+    file.seek(SeekFrom::Start(start))?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    let whole = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+    Ok((
+        String::from_utf8_lossy(&bytes[..whole]).into_owned(),
+        start + whole as u64,
+    ))
 }
 
 fn line_ms(line: &str) -> Option<i64> {
@@ -370,20 +390,193 @@ pub(crate) fn totals_only(log: &Log, from: i64, end: i64) -> Value {
     json!({"from": from, "touched": full["touched"], "front": full["front"], "totals": full["totals"]})
 }
 
-/// Where a session's transcripts are: each recorded conversation, in the
-/// agent's default store, or `extra` (the live session's own roots).
-pub(crate) fn transcripts(seen: &Seen, home: &Path, extra: &[PathBuf]) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = extra.to_vec();
-    for c in &seen.conversations {
-        if let Some(p) =
-            crate::session::handoff::locate_transcript(&seen.tool, c, &seen.project, home)
-        {
-            out.push(p);
+/// Messages are kept this long; an older day is read but not kept.
+const KEEP_MS: i64 = 8 * DAY_MS;
+const DAY_MS: i64 = 86_400_000;
+/// A transcript that was not found is looked for again after this.
+const RELOOK_MS: i64 = 10 * 60_000;
+/// The daemon keeps the last this-many hours warm, covering today in any zone.
+const WARM_MS: i64 = 26 * 3_600_000;
+
+struct Entry {
+    /// Messages written from here on are all held.
+    floor: i64,
+    /// Bytes of the file read so far, always at a line end.
+    read: u64,
+    messages: Vec<(i64, reading::Message)>,
+}
+
+/// Each transcript's recent messages and where reading stopped, and where
+/// each conversation's transcript is.
+#[derive(Default)]
+pub(crate) struct Cache {
+    entries: HashMap<PathBuf, Entry>,
+    located: HashMap<(String, String, String), (Option<PathBuf>, i64)>,
+}
+
+fn parse(tool: &str, text: &str, from: i64, now: i64) -> Vec<(i64, reading::Message)> {
+    let days = utc_days(from, now + DAY_MS);
+    reading::timed_messages(tool, text, &days, from, i64::MAX)
+        .into_iter()
+        .map(|(at, mut m)| {
+            if m.role == Role::Assistant {
+                m.text = m.text.chars().take(REPLY_CHARS).collect();
+            }
+            (at, m)
+        })
+        .collect()
+}
+
+impl Cache {
+    /// The messages of `path` written in `[from, to)`, reading only what the cache lacks.
+    pub(crate) fn messages(
+        &mut self,
+        tool: &str,
+        path: &Path,
+        from: i64,
+        to: i64,
+        now: i64,
+    ) -> Vec<(i64, reading::Message)> {
+        let Ok(len) = std::fs::metadata(path).map(|m| m.len()) else {
+            return Vec::new();
+        };
+        let window = |m: &[(i64, reading::Message)]| -> Vec<(i64, reading::Message)> {
+            m.iter()
+                .filter(|(at, _)| *at >= from && *at < to)
+                .cloned()
+                .collect()
+        };
+        if let Some(e) = self.entries.get_mut(path) {
+            if e.floor <= from && len >= e.read {
+                if len > e.read {
+                    if let Ok((text, read)) = read_after(path, e.read) {
+                        e.messages.extend(parse(tool, &text, e.floor, now));
+                        e.read = read;
+                    }
+                }
+                let keep = now - KEEP_MS;
+                if e.floor < keep {
+                    e.messages.retain(|(at, _)| *at >= keep);
+                    e.floor = keep;
+                }
+                return window(&e.messages);
+            }
+        }
+        let Ok((text, read)) = read_since(path, from) else {
+            return Vec::new();
+        };
+        let messages = parse(tool, &text, from, now);
+        let out = window(&messages);
+        if from >= now - KEEP_MS {
+            self.entries.insert(
+                path.to_owned(),
+                Entry {
+                    floor: from,
+                    read,
+                    messages,
+                },
+            );
+        }
+        out
+    }
+
+    /// Where a conversation's transcript is, looked up once (a miss again after [`RELOOK_MS`]).
+    fn locate(
+        &mut self,
+        tool: &str,
+        conversation: &str,
+        project: &str,
+        home: &Path,
+        now: i64,
+    ) -> Option<PathBuf> {
+        let key = (tool.to_owned(), conversation.to_owned(), project.to_owned());
+        if let Some((found, at)) = self.located.get(&key) {
+            match found {
+                Some(p) if p.is_file() => return Some(p.clone()),
+                None if now - at < RELOOK_MS => return None,
+                _ => {}
+            }
+        }
+        let found = crate::session::handoff::locate_transcript(tool, conversation, project, home);
+        self.located.insert(key, (found.clone(), now));
+        found
+    }
+}
+
+static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Default::default);
+
+/// The replay of `[from, to)`. Runs on the caller's thread and holds the cache
+/// for the whole build, so builds never overlap.
+pub(crate) fn build(from: i64, to: i64, live: &HashMap<String, Vec<PathBuf>>) -> Option<Value> {
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = crate::session::get_app_dir().ok()?;
+    let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
+    let log = read_log(&read("activity-log.jsonl"), from, to);
+    let sends = read_sends(&read("sends.log"));
+    let home = dirs::home_dir()?;
+    let now = Utc::now().timestamp_millis();
+    let since = std::time::UNIX_EPOCH + std::time::Duration::from_millis(from.max(0) as u64);
+    let mut events = Vec::new();
+    for (id, seen) in log.candidates() {
+        let mut paths: Vec<PathBuf> = live.get(id).cloned().unwrap_or_default();
+        for c in &seen.conversations {
+            paths.extend(cache.locate(&seen.tool, c, &seen.project, &home, now));
+        }
+        paths.sort();
+        paths.dedup();
+        for path in paths {
+            let fresh = std::fs::metadata(&path)
+                .and_then(|m| m.modified())
+                .is_ok_and(|m| m >= since);
+            if fresh {
+                let messages = cache.messages(&seen.tool, &path, from, to, now);
+                events.extend(events_of(id, &messages, &sends));
+            }
         }
     }
-    out.sort();
-    out.dedup();
-    out
+    drop(cache);
+    Some(assemble(&log, events, from, to.min(now)))
+}
+
+/// Runs `job` on a thread of its own, off the request pool.
+pub(crate) async fn off_pool<T: Send + 'static>(
+    job: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    std::thread::Builder::new()
+        .name("aoe-replay".into())
+        .spawn(move || {
+            let _ = tx.send(job());
+        })
+        .ok()?;
+    rx.await.ok()
+}
+
+/// Each live Claude session's transcripts, in whatever config root it runs on.
+pub(crate) fn live_paths(instances: &[crate::session::Instance]) -> HashMap<String, Vec<PathBuf>> {
+    instances
+        .iter()
+        .map(|i| {
+            (
+                i.id.clone(),
+                crate::session::conversation_carry::claude_transcript_paths(i),
+            )
+        })
+        .collect()
+}
+
+/// Keeps the last [`WARM_MS`] read, so today's replay costs almost nothing.
+/// Skipped while a build is running.
+pub(crate) fn warm(instances: Vec<crate::session::Instance>) {
+    let now = Utc::now().timestamp_millis();
+    if CACHE.try_lock().is_err() {
+        return;
+    }
+    let _ = std::thread::Builder::new()
+        .name("aoe-replay-warm".into())
+        .spawn(move || {
+            build(now - WARM_MS, now + 1, &live_paths(&instances));
+        });
 }
 
 #[cfg(test)]
@@ -546,15 +739,60 @@ mod tests {
     fn a_transcript_is_read_back_only_to_the_day() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("t.jsonl");
-        let line = |h: u32| format!("{{\"timestamp\":\"2026-12-05T{h:02}:00:00Z\",\"pad\":\"{}\"}}", "x".repeat(200));
+        let line = |h: u32| {
+            format!(
+                "{{\"timestamp\":\"2026-12-05T{h:02}:00:00Z\",\"pad\":\"{}\"}}",
+                "x".repeat(200)
+            )
+        };
         let text: Vec<String> = (0..24).map(line).collect();
         std::fs::write(&path, text.join("\n") + "\n").unwrap();
         let from = ms("2026-12-05T20:00:00Z").unwrap();
-        let got = read_since_by(&path, from, 600).unwrap();
+        let (got, end) = read_since_by(&path, from, 600).unwrap();
+        assert_eq!(end, std::fs::metadata(&path).unwrap().len());
         assert!(got.contains("T20:00") && got.contains("T23:00"));
         assert!(!got.contains("T10:00"), "read far more than the day");
-        let all = read_since_by(&path, 0, 600).unwrap();
+        let (all, _) = read_since_by(&path, 0, 600).unwrap();
         assert!(all.starts_with(&line(0)));
+    }
+
+    #[test]
+    fn a_transcript_is_read_once_and_then_only_what_was_appended() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("t.jsonl");
+        let line = |h: u32, text: &str| {
+            json!({"timestamp": format!("2026-12-05T{h:02}:00:00Z"), "type": "user",
+                "message": {"content": text}})
+            .to_string()
+                + "\n"
+        };
+        std::fs::write(&path, line(9, "first")).unwrap();
+        let from = ms("2026-12-05T08:00:00Z").unwrap();
+        let now = from + 3_600_000 * 4;
+        let mut cache = Cache::default();
+        let texts = |c: &mut Cache| -> Vec<String> {
+            c.messages("claude", &path, from, from + DAY_MS, now)
+                .into_iter()
+                .map(|(_, m)| m.text)
+                .collect()
+        };
+        assert_eq!(texts(&mut cache), ["first"]);
+        // A half-written line is not read until it ends.
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap();
+        use std::io::Write;
+        file.write_all(line(10, "second").as_bytes()).unwrap();
+        file.write_all(b"{\"timestamp\":\"2026-12-05T11").unwrap();
+        assert_eq!(texts(&mut cache), ["first", "second"]);
+        file.write_all(b":00:00Z\",\"type\":\"user\",\"message\":{\"content\":\"third\"}}\n")
+            .unwrap();
+        assert_eq!(texts(&mut cache), ["first", "second", "third"]);
+        assert_eq!(
+            cache.entries[&path].read,
+            std::fs::metadata(&path).unwrap().len()
+        );
     }
 
     #[test]
