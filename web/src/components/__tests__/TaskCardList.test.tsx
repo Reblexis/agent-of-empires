@@ -66,6 +66,8 @@ function hoverCard(top: HTMLElement): HTMLElement {
   vi.useRealTimers();
   return within(top).getByTestId("task-hover-card");
 }
+/** Opens a task row that has nothing under it: it starts closed. */
+const openLeaf = (task: string) => fireEvent.click(within(card(task)).getByTestId("task-card-toggle"));
 const card = (task: string) => screen.getAllByTestId("task-card").find((c) => c.getAttribute("data-task") === task)!;
 
 describe("standing summary", () => {
@@ -105,6 +107,7 @@ describe("the task cards", () => {
     expect(feedglade.getAllByTestId("row")).toHaveLength(2);
     expect(feedglade.getAllByTestId("row")[0]!.getAttribute("data-task")).toBe("1976");
     // A task the planner does not know shows its number, and no percent.
+    openLeaf("7");
     const unknown = within(card("7"));
     expect(unknown.queryByTestId("task-card-title")).toBeNull();
     expect(unknown.queryByTestId("task-card-meta")).toBeNull();
@@ -207,6 +210,8 @@ describe("the task cards", () => {
     );
     const ctx = { hasFilter: false, rowProps: (v: unknown) => v } as unknown as ListContext;
     render(<TaskCardList ctx={ctx} groups={groups} onToggleGroup={() => {}} />);
+    openLeaf("1");
+    openLeaf("2");
     const mark = (task: string) => within(card(task)).getByTestId("task-card-slot");
     expect([mark("1").getAttribute("data-slot"), mark("1").textContent]).toEqual(["now", "now"]);
     expect([mark("2").getAttribute("data-slot"), mark("2").textContent]).toEqual(["upcoming", "at 15:30"]);
@@ -275,6 +280,7 @@ describe("Viktor 6 Dec: the hierarchy is not communicated, time takes too much s
     });
     const ctx = { hasFilter: false, rowProps: (v: unknown) => v } as unknown as ListContext;
     render(<TaskCardList ctx={ctx} groups={groups} onToggleGroup={() => {}} />);
+    openLeaf("2295");
     const row = within(card("2295"));
     expect(row.getByTestId("task-card-meta").textContent).toBe("29%");
     expect(row.getByTestId("task-card-time").textContent).toBe("you 11m · 15m of 1h 30m");
@@ -316,9 +322,13 @@ describe("Viktor 6 Dec: criteria and other task information visible upon expansi
     render(<TaskCardList ctx={ctx} groups={groups} onToggleGroup={() => {}} />);
   };
 
-  it("an expanded row shows its done criteria; tapping them shows the rest of the task", () => {
+  it("an opened row shows its done criteria; tapping them shows the rest of the task", () => {
     draw([]);
     const row = within(card("2295"));
+    // Viktor 6 Dec on the side port build: every part opened with its criteria, and the list grew long again. A task
+    // with nothing under it starts closed.
+    expect(row.queryByTestId("task-card-done-when")).toBeNull();
+    fireEvent.click(row.getByTestId("task-card-toggle"));
     expect(row.getByTestId("task-card-done-when").textContent).toBe(
       "Done when: every asked change is built and checked.",
     );

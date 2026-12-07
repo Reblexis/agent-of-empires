@@ -92,6 +92,8 @@ export function TaskCardList({
   onToggleGroup: (groupId: string) => void;
 }) {
   const [full, setFull] = useState<ReadonlySet<string>>(() => new Set());
+  // A task with nothing under it starts closed; these are the ones he opened.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const drawCard = (card: Card, cardLevel: number): ReactNode => {
     const { group } = card;
     const live = liveOf(group);
@@ -142,32 +144,41 @@ export function TaskCardList({
     const main = live[0]?.isMain ? live[0] : null;
     const under = treeOf(main ? live.slice(1) : live);
     const hasUnder = under.length > 0 || inside.length > 0;
-    const toggle = hasUnder ? (
-      <button
-        type="button"
-        data-testid="task-card-toggle"
-        aria-expanded={expanded}
-        aria-label={`${expanded ? "Hide" : "Show"} what is under ${task.number == null ? "No task" : `#${task.number}`}`}
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (!ctx.hasFilter) onToggleGroup(group.id);
-        }}
-        className="flex h-[18px] w-3.5 shrink-0 cursor-pointer items-center justify-center text-text-dim hover:text-text-primary"
-      >
-        <svg
-          aria-hidden
-          width="10"
-          height="10"
-          viewBox="0 0 10 10"
-          className={`transition-transform duration-200 ease-out ${expanded ? "rotate-90" : ""}`}
+    const hasDetails = task.number != null && (!!criteria || rest.length > 0);
+    const open = hasUnder ? expanded : opened.has(group.id);
+    const toggle =
+      hasUnder || hasDetails ? (
+        <button
+          type="button"
+          data-testid="task-card-toggle"
+          aria-expanded={open}
+          aria-label={`${open ? "Hide" : "Show"} what is under ${task.number == null ? "No task" : `#${task.number}`}`}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!hasUnder)
+              setOpened((was) => {
+                const next = new Set(was);
+                if (!next.delete(group.id)) next.add(group.id);
+                return next;
+              });
+            else if (!ctx.hasFilter) onToggleGroup(group.id);
+          }}
+          className="flex h-[18px] w-3.5 shrink-0 cursor-pointer items-center justify-center text-text-dim hover:text-text-primary"
         >
-          <path d="M3.5 2l3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
-      </button>
-    ) : (
-      <span className="w-3.5 shrink-0" />
-    );
+          <svg
+            aria-hidden
+            width="10"
+            height="10"
+            viewBox="0 0 10 10"
+            className={`transition-transform duration-200 ease-out ${open ? "rotate-90" : ""}`}
+          >
+            <path d="M3.5 2l3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </button>
+      ) : (
+        <span className="w-3.5 shrink-0" />
+      );
     const top = (
       <HoverCardHost
         testId="task-card-top"
@@ -238,7 +249,7 @@ export function TaskCardList({
         {time && <span data-testid="task-card-time">{time}</span>}
       </span>
     );
-    const details = expanded && task.number != null && (
+    const details = open && task.number != null && (
       <div className="pb-1 pl-5 pr-1 text-xs leading-[17px] text-text-secondary" data-testid="task-card-facts">
         {facts}
         {(criteria || rest.length > 0) && (
