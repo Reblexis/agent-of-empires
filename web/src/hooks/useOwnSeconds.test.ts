@@ -4,7 +4,7 @@ import { renderHook } from "@testing-library/react";
 
 const replay = vi.fn(() => Promise.resolve({ totals: [{ session: "s1", task: 1, seconds: 60 }] }));
 vi.mock("../lib/api", () => ({
-  getActivityReplay: (...a: unknown[]) => replay(...(a as [])),
+  getActivityTotals: (...a: unknown[]) => replay(...(a as [])),
   getPlannerTimeline: vi.fn(),
 }));
 

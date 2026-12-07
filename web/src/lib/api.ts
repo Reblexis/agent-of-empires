@@ -2273,11 +2273,14 @@ export function getPlannerTimeline(signal?: AbortSignal): Promise<import("./plan
 export function getActivityReplay(
   from: number,
   to: number,
-  totalsOnly = false,
   signal?: AbortSignal,
 ): Promise<import("./replay").ReplayDay | null> {
-  const totals = totalsOnly ? "&totals=1" : "";
-  return fetchJson(`/api/activity/replay?from=${from}&to=${to}${totals}`, { signal, cache: "no-store" });
+  return fetchJson(`/api/activity/replay?from=${from}&to=${to}`, { signal, cache: "no-store" });
+}
+
+/** Only the touched seconds per session of `[from, to)`: the cheap read of the activity log alone. */
+export function getActivityTotals(from: number, to: number): Promise<Pick<import("./replay").ReplayDay, "totals"> | null> {
+  return fetchJson(`/api/activity/replay?from=${from}&to=${to}&totals=1`, { cache: "no-store" });
 }
 
 /** The HTML of a session's current ask page, or null without one. */

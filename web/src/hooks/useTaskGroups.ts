@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SessionResponse, Workspace } from "../lib/types";
-import { getActivityReplay, getPlannerTimeline } from "../lib/api";
+import { getActivityTotals, getPlannerTimeline } from "../lib/api";
 import { plannerTaskMap, wallNow, type PlannerSnapshot } from "../lib/plannerTimeline";
 import { dayBounds } from "../lib/replay";
 import { buildTaskTree, taskClock, type TaskTree } from "../lib/taskTree";
@@ -22,7 +22,7 @@ function ownSecondsOf(day: string, timeZone: string): Promise<ReadonlyMap<string
   if (replayCache && replayCache.key === key && Date.now() - replayCache.at < REPLAY_REFRESH_MS - 5_000)
     return replayCache.value;
   const { from, to } = dayBounds(day, timeZone);
-  const value = getActivityReplay(from, to, true)
+  const value = getActivityTotals(from, to)
     .then((r) => (r?.totals ? new Map(r.totals.map((t) => [t.session, t.seconds] as const)) : null))
     .catch(() => null);
   replayCache = { key, at: Date.now(), value };
