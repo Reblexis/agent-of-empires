@@ -433,5 +433,8 @@ describe("Viktor 6 Dec on the redesign: the subtask text gets so squished", () =
     const ctx = { hasFilter: false, rowProps: (v: unknown) => v } as unknown as ListContext;
     render(<TaskCardList ctx={ctx} groups={groups} onToggleGroup={() => {}} />);
     expect(within(card("1")).getByTestId("task-window-bar").textContent).toBe("1h 06m left");
+    // On the 6 Dec live build the whole block under the task on now was amber; only its own row is tinted.
+    expect(card("1").className).not.toContain("bg-brand");
+    expect(within(card("1")).getByTestId("task-card-row").className).toContain("bg-brand-400/10");
   });
 });
