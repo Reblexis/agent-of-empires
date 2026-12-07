@@ -192,8 +192,10 @@ fn set_priority(
     if let Some(posted_at) = posted_at {
         log_event(&id, posted_at, inbox_log::Event::Posted);
     }
-    if let (Some(state), Some(score), Some(line)) = (state, value, line.filter(|l| !l.is_empty())) {
-        add_for_you(&id, state, score, line, options);
+    match (state, value, line.filter(|l| !l.is_empty())) {
+        (Some(state), Some(score), Some(line)) => add_for_you(&id, state, score, line, options),
+        (Some(state), Some(_), None) => crate::session::for_you::supersede_now(&id, state),
+        _ => {}
     }
     Ok((title, value))
 }
