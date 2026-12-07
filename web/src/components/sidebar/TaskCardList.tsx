@@ -252,7 +252,7 @@ export function TaskCardList({
     const details = open && task.number != null && (
       <div className="pb-1 pl-5 pr-1 text-xs leading-[17px] text-text-secondary" data-testid="task-card-facts">
         {facts}
-        {(criteria || rest.length > 0) && (
+        {criteria && (
           <button
             type="button"
             data-testid="task-card-done-when"
@@ -266,7 +266,7 @@ export function TaskCardList({
             }
             className={`mt-0.5 w-full cursor-pointer text-left text-text-dim ${showsAll ? "block" : "line-clamp-2"}`}
           >
-            {showsAll ? criteria || "Details" : task.doneWhen ? `Done when: ${doneSentence(task.doneWhen)}` : "Details"}
+            {showsAll ? criteria : `Done when: ${doneSentence(task.doneWhen!)}`}
           </button>
         )}
         {showsAll && (
