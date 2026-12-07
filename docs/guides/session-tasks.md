@@ -37,8 +37,8 @@ anything else, refused in read-only mode; `200` with the session.
 A subsession is a session with a parent session, and it may have subsessions
 of its own, to any depth. It is created with `aoe add --parent <id or title>`,
 or from the dashboard: any row's menu has **New subsession**, which starts a
-session with the same folder, agent and profile as the row's session and that
-session as its parent, and opens it. A session never becomes a subsession of
+session with the same folder, agent and profile as the row's session, that
+session as its parent and that session's task as its own, and opens it. A session never becomes a subsession of
 itself or of one of its own descendants.
 
 ### Subsessions and subtasks correspond
@@ -62,10 +62,12 @@ tree, whatever parent it was started with:
   any depth, is drawn under the main session of the nearest such task that has
   one, and at the top when none has;
 - a session whose own task is part of no other task is drawn at the top;
-- a session without a task of its own is drawn under the parent it was started
-  with.
+- a session without a task of its own is drawn at the top: it is not a
+  subsession, and should be given a task.
 
-The parent it was started with is still stored, and rule 3 still reads it.
+A session started with a parent on the same task as the parent is drawn under
+its parent when it is not the task's main session. The parent it was started
+with is still stored, and rule 3 still reads it.
 
 ## The list by task
 
