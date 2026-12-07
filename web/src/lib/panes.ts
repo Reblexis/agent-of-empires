@@ -6,12 +6,13 @@ import {
   FileDiff,
   FolderTree,
   Inbox,
+  MessageSquareText,
   ScrollText,
   SquareTerminal,
   type LucideIcon,
 } from "lucide-react";
 
-export type BuiltinPaneId = "diff" | "terminal" | "agents" | "files" | "context" | "timeline" | "inbox";
+export type BuiltinPaneId = "diff" | "terminal" | "agents" | "files" | "context" | "timeline" | "inbox" | "foryou";
 
 export type DockLocation = "right" | "bottom";
 
@@ -23,6 +24,7 @@ export interface PaneDescriptor {
 }
 
 export const BUILTIN_PANES: PaneDescriptor[] = [
+  { id: "foryou", title: "For you", icon: MessageSquareText, defaultDock: "right" },
   { id: "timeline", title: "Timeline", icon: CalendarClock, defaultDock: "right" },
   { id: "inbox", title: "Inbox", icon: Inbox, defaultDock: "right" },
   { id: "diff", title: "Diff", icon: FileDiff, defaultDock: "right" },

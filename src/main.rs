@@ -427,6 +427,10 @@ async fn run(
         Some(Commands::Remove(args)) => cli::remove::run(&profile, args).await,
         Some(Commands::Send(args)) => cli::send::run(&profile, args).await,
         Some(Commands::DeliverQueued(args)) => cli::send::deliver_queued(&profile, args),
+        Some(Commands::Channel) => cli::send::run_channel(),
+        Some(Commands::ConfirmChannel(args)) => {
+            cli::send::confirm_channel(&profile, &args.session_id)
+        }
         Some(Commands::Status(args)) => cli::status::run(&profile, args).await,
         Some(Commands::Killall(args)) => cli::killall::run(args).await,
         Some(Commands::Central(args)) => cli::central::run(args),

@@ -151,6 +151,7 @@ import { visibleToFullIndex, type DropTarget } from "./components/paneDnd";
 import { BackgroundAgentsPanel } from "./components/acp/BackgroundAgentsPanel";
 import { TimelinePane } from "./components/TimelinePane";
 import { InboxPane } from "./components/InboxPane";
+import { ForYouPane } from "./components/ForYouPane";
 import { nextAskId } from "./lib/inbox";
 import { AskPage } from "./components/AskPage";
 import { ContextPane } from "./components/ContextPane";
@@ -669,6 +670,7 @@ function AppContent({
     });
   }, []);
 
+  const forYouCount = sessions.find((s) => s.id === activeSessionId)?.for_you ?? 0;
   const paneDescriptor = useCallback(
     (id: string): PaneDisplay => {
       const plugin = pluginPaneById.get(id);
@@ -685,9 +687,11 @@ function AppContent({
         return { title: idx === 0 ? term.title : `${term.title} ${idx + 1}`, icon: term.icon };
       }
       const d = BUILTIN_PANES.find((p) => p.id === id)!;
+      // For you carries the open session's count (docs/guides/session-for-you.md).
+      if (id === "foryou" && forYouCount > 0) return { title: `${d.title} ${forYouCount}`, icon: d.icon };
       return { title: d.title, icon: d.icon };
     },
-    [pluginPaneById, pluginIdentityById],
+    [pluginPaneById, pluginIdentityById, forYouCount],
   );
 
   // A persisted tab is visible only if its backing pane currently exists: diff
@@ -695,7 +699,7 @@ function AppContent({
   const [serverAbout, setServerAbout] = useState<ServerAbout | null>(null);
   const tabAvailable = useCallback(
     (id: string) =>
-      ((id !== "timeline" && id !== "inbox") || !serverAbout?.cityhall_mode) &&
+      ((id !== "timeline" && id !== "inbox" && id !== "foryou") || !serverAbout?.cityhall_mode) &&
       (!id.startsWith("plugin:") || pluginPaneById.has(id)),
     [pluginPaneById, serverAbout?.cityhall_mode],
   );
@@ -1978,6 +1982,10 @@ function AppContent({
         return <FilesPane key={activeSessionId ?? "none"} sessionId={activeSessionId} />;
       }
       if (id === "timeline") return <TimelinePane sessions={sessions} openSessionId={activeSessionId} />;
+      if (id === "foryou")
+        return (
+          <ForYouPane key={activeSessionId ?? "none"} sessionId={activeSessionId} readOnly={!!serverAbout?.read_only} />
+        );
       if (id === "inbox")
         return (
           <InboxPane

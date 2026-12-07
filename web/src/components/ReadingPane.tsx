@@ -62,6 +62,15 @@ const MD_COMPONENTS = {
   ),
 };
 
+/** An agent's reply as the Read view draws it, closing box included. */
+export function ReplyMarkdown({ text }: { text: string }) {
+  return (
+    <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={MD_COMPONENTS}>
+      {text}
+    </ReactMarkdown>
+  );
+}
+
 function MessageView({ message }: { message: ReadingMessage }) {
   if (message.role === "user") {
     return (
@@ -90,11 +99,16 @@ export function ReadingPane({
   sessionId,
   active,
   onShowTerminal,
+  onShowForYou,
+  forYouCount = 0,
   onUnavailable,
 }: {
   sessionId: string;
   active: boolean;
   onShowTerminal: () => void;
+  /** Opens the session's For you queue (docs/guides/session-for-you.md). */
+  onShowForYou?: () => void;
+  forYouCount?: number;
   onUnavailable: () => void;
 }) {
   const [messages, setMessages] = useState<ReadingMessage[] | null>(null);
@@ -187,7 +201,13 @@ export function ReadingPane({
   return (
     <div data-testid="reading-pane" className="flex h-full min-h-0 flex-col bg-surface-900 text-text-primary">
       <div className="flex justify-end border-b border-surface-700/40 px-2 py-1.5">
-        <PhoneViewSwitch reading onRead={() => {}} onTerminal={onShowTerminal} />
+        <PhoneViewSwitch
+          reading
+          onRead={() => {}}
+          onTerminal={onShowTerminal}
+          onForYou={onShowForYou}
+          forYouCount={forYouCount}
+        />
       </div>
       <div
         ref={scrollerRef}

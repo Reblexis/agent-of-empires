@@ -8,7 +8,7 @@ afterEach(() => {
 });
 it("inbox is in every session's dock without stealing focus, and a close is remembered", () => {
   const legacy = {
-    right: [{ tabs: ["diff", "context", "timeline"], active: "diff" }],
+    right: [{ tabs: ["diff", "context", "timeline", "foryou"], active: "diff" }],
     bottom: [],
     nextTerminalIndex: 1,
     closedPlugins: [],

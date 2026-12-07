@@ -107,6 +107,15 @@ pub async fn run(profile: &str, args: SendArgs) -> Result<()> {
     let sender = current_sender();
     if tool == "claude" {
         let root = send_queue::queue_root()?;
+        if send_queue::channel_alive(&root, &session_id) {
+            let item = Queued {
+                message: args.message.clone(),
+                sender,
+            };
+            send_queue::enqueue_in(&root, &session_id, &item)?;
+            println!("Sent message to '{session_title}' through its channel");
+            return Ok(());
+        }
         let input_lock = target.lock_for_input()?;
         let behind_others = !send_queue::pending_in(&root, &session_id).is_empty();
         if !behind_others && input_box(&tmux_session) == InputBox::Empty {
@@ -181,6 +190,12 @@ fn type_message(
 }
 
 #[derive(Args)]
+pub struct ConfirmChannelArgs {
+    /// Session ID whose channel warning to confirm
+    pub session_id: String,
+}
+
+#[derive(Args)]
 pub struct DeliverQueuedArgs {
     /// Session ID whose queued messages to deliver
     session_id: String,
@@ -192,12 +207,17 @@ const EMPTY_FOR: std::time::Duration = std::time::Duration::from_secs(3);
 const POLL: std::time::Duration = std::time::Duration::from_secs(1);
 
 fn spawn_deliverer(profile: &str, session_id: &str) -> Result<()> {
+    spawn_helper(profile, &["__deliver-queued", session_id])
+}
+
+/// Start `aoe <args>` detached from this process, its output dropped.
+pub(crate) fn spawn_helper(profile: &str, args: &[&str]) -> Result<()> {
     let mut child = std::process::Command::new(std::env::current_exe()?);
     if !profile.is_empty() {
         child.args(["-p", profile]);
     }
     child
-        .args(["__deliver-queued", session_id])
+        .args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
@@ -227,6 +247,10 @@ pub fn deliver_queued(profile: &str, args: DeliverQueuedArgs) -> Result<()> {
     let storage = Storage::open_unwatched(profile)?;
     let mut empty_since: Option<std::time::Instant> = None;
     loop {
+        // A channel that started meanwhile delivers what is left.
+        if send_queue::channel_alive(&root, &id) {
+            return Ok(());
+        }
         let Some(next) = send_queue::pending_in(&root, &id).into_iter().next() else {
             return Ok(());
         };
@@ -266,6 +290,74 @@ pub fn deliver_queued(profile: &str, args: DeliverQueuedArgs) -> Result<()> {
         }
         std::thread::sleep(POLL);
     }
+}
+
+/// `aoe __channel`: the MCP server Claude Code starts with an aoe session. It
+/// hands the session's queued messages to the agent as channel events, outside
+/// the input box. Spec: docs/guides/send-queue.md, "Through the session's channel".
+pub fn run_channel() -> Result<()> {
+    use std::io::{BufRead, Write};
+    use std::sync::{Arc, Mutex};
+    let out = Arc::new(Mutex::new(std::io::stdout()));
+    let write = |out: &Mutex<std::io::Stdout>, value: &serde_json::Value| {
+        let mut out = out.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = writeln!(out, "{value}");
+        let _ = out.flush();
+    };
+    let id = std::env::var(crate::tmux::env::AOE_INSTANCE_ID_KEY).ok();
+    let root = send_queue::queue_root()?;
+    // Outside an aoe session, or with another channel already serving it, this
+    // one only answers Claude Code and delivers nothing.
+    let lock = match &id {
+        Some(id) => send_queue::try_lock_channel(&root, id).ok().flatten(),
+        None => None,
+    };
+    if let (Some(id), Some(_)) = (id.clone(), lock.as_ref()) {
+        let out = Arc::clone(&out);
+        std::thread::spawn(move || loop {
+            for path in send_queue::pending_in(&root, &id) {
+                let Ok(item) = send_queue::read(&path) else {
+                    continue;
+                };
+                // Removed first, as the deliverer does: never handed over twice.
+                if std::fs::remove_file(&path).is_err() {
+                    continue;
+                }
+                write(&out, &send_queue::channel_event(&item));
+                record_send_from(&id, item.sender.as_deref(), &item.message);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        });
+    }
+    for line in std::io::stdin().lock().lines() {
+        let Ok(line) = line else { break };
+        if let Some(reply) = send_queue::channel_reply(&line) {
+            write(&out, &reply);
+        }
+    }
+    drop(lock);
+    Ok(())
+}
+
+/// `aoe __confirm-channel <id>`: answer Claude Code's development-channel
+/// warning with its default once, for up to a minute after launch.
+pub fn confirm_channel(profile: &str, session_id: &str) -> Result<()> {
+    let storage = Storage::open_unwatched(profile)?;
+    let Some(target) = storage.load()?.into_iter().find(|i| i.id == session_id) else {
+        return Ok(());
+    };
+    let tmux_session = crate::tmux::Session::new(&target.id, &target.title)?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while std::time::Instant::now() < deadline {
+        if let Ok(capture) = tmux_session.capture_pane(60) {
+            if send_queue::is_channel_warning(&capture) {
+                tmux_session.send_key_tokens(&[crate::agents::KeyToken::Named("Enter")])?;
+                return Ok(());
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    Ok(())
 }
 
 const SEND_LOG_FILE: &str = "sends.log";

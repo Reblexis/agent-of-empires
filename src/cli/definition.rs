@@ -119,6 +119,10 @@ pub enum Commands {
 
     /// Internal: type a session's queued `aoe send` messages once its input
     /// box is empty. Started by `aoe send`. Hidden from help.
+    #[command(name = "__channel", hide = true)]
+    Channel,
+    #[command(name = "__confirm-channel", hide = true)]
+    ConfirmChannel(crate::cli::send::ConfirmChannelArgs),
     #[command(name = "__deliver-queued", hide = true)]
     DeliverQueued(crate::cli::send::DeliverQueuedArgs),
 
@@ -366,9 +370,11 @@ pub fn command_name(command: &Commands) -> Option<&'static str> {
         Commands::Serve(_) => "serve",
         Commands::Url(_) => "url",
         Commands::Acp { .. } => "acp",
-        Commands::AcpRunner(_) | Commands::PrimeRunner(_) | Commands::DeliverQueued(_) => {
-            return None
-        }
+        Commands::AcpRunner(_)
+        | Commands::PrimeRunner(_)
+        | Commands::DeliverQueued(_)
+        | Commands::Channel
+        | Commands::ConfirmChannel(_) => return None,
         Commands::ExtractSessionId(_) => return None,
         Commands::Uninstall(_) => "uninstall",
         Commands::Update(_) => "update",
