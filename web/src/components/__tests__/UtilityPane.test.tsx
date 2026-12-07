@@ -13,9 +13,16 @@ const terms = ["Fears[2027-01-01]", "feedglade-3:Activated accounts, last 30 day
 const snapshot = {
   utility: {
     terms: [
-      { instance: "fleet", workspace: "ef0b39e6", metric: "Fears", date: "2027-01-01", weight: 90, inverse: true },
       {
-        instance: "telarchy.com",
+        instance: "https://telarchy.fleet.vcihal.com",
+        workspace: "ef0b39e6-dedb-4636-942c-cd7ea8de75df",
+        metric: "Fears",
+        date: "2027-01-01",
+        weight: 90,
+        inverse: true,
+      },
+      {
+        instance: "https://telarchy.com",
         workspace: "feedglade-3",
         metric: "Activated accounts, last 30 days",
         date: "2027-01-01",

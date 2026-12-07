@@ -32,9 +32,10 @@ export interface UtilitySnapshot {
   can_refresh: boolean;
 }
 
-/** `metric[date]`, prefixed `workspace:` for a market outside My Utility (any instance but the fleet). */
+/** `metric[date]`, prefixed `workspace:` for a market on telarchy.com; My Utility's terms (the fleet) have none. */
 export function termMarket(t: UtilityTerm): string {
-  const prefix = t.instance && t.instance !== "fleet" && t.workspace ? `${t.workspace}:` : "";
+  const host = (t.instance ?? "").replace(/^https:\/\//, "").replace(/\/$/, "");
+  const prefix = host === "telarchy.com" && t.workspace ? `${t.workspace}:` : "";
   return `${prefix}${t.metric}[${t.date}]`;
 }
 
