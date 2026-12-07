@@ -14,5 +14,6 @@ export type RightPanelView =
   | "agents"
   | "timeline"
   | "inbox"
+  | "utility"
   | "context"
   | `plugin:${string}`;

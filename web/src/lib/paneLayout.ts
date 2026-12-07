@@ -133,7 +133,11 @@ export function removeTab(layout: DockLayout, tabId: TabId): DockLayout {
   // tabs: the auto-add passes (syncPluginTabs, ensureContextTab) must not
   // resurrect an explicitly closed tab on the next render.
   if (
-    (tabId.startsWith("plugin:") || tabId === "context" || tabId === "timeline" || tabId === "inbox") &&
+    (tabId.startsWith("plugin:") ||
+      tabId === "context" ||
+      tabId === "timeline" ||
+      tabId === "inbox" ||
+      tabId === "utility") &&
     !next.closedPlugins.includes(tabId)
   ) {
     next.closedPlugins.push(tabId);
@@ -153,7 +157,12 @@ function ensureInboxTab(layout: DockLayout): DockLayout {
 }
 
 // Timeline and Inbox are global views, present in every session's dock.
-const ensureAlwaysOnTabs = (layout: DockLayout) => ensureInboxTab(ensureTimelineTab(layout));
+function ensureUtilityTab(layout: DockLayout): DockLayout {
+  if (layout.closedPlugins.includes("utility") || findTab(layout, "utility")) return layout;
+  return addTab(layout, "right", "utility", false);
+}
+
+const ensureAlwaysOnTabs = (layout: DockLayout) => ensureUtilityTab(ensureInboxTab(ensureTimelineTab(layout)));
 
 /** Add Context to older layouts unless explicitly closed. */
 export function ensureContextTab(layout: DockLayout): DockLayout {
@@ -255,7 +264,7 @@ export function syncPluginTabs(layout: DockLayout, available: { id: TabId; defau
 
 // Sub agents and Files are opt-in, so they never auto-open as empty tabs.
 const AUTO_OPEN_PANES = BUILTIN_PANES.filter(
-  (p) => p.id !== "agents" && p.id !== "files" && p.id !== "timeline" && p.id !== "inbox",
+  (p) => p.id !== "agents" && p.id !== "files" && p.id !== "timeline" && p.id !== "inbox" && p.id !== "utility",
 );
 
 // Panes that existed in the v1 layout schema. Migration must only carry these:
@@ -410,7 +419,7 @@ export interface PaneLayoutApi {
   moveTab: (tabId: TabId, toDock: DockLocation) => void;
   placeTab: (tabId: TabId, target: PlaceTarget) => void;
   toggleKind: (
-    kind: "diff" | "terminal" | "agents" | "files" | "context" | "timeline" | "inbox",
+    kind: "diff" | "terminal" | "agents" | "files" | "context" | "timeline" | "inbox" | "utility",
     defaultDock: DockLocation,
   ) => void;
   togglePlugin: (id: TabId, defaultDock: DockLocation) => void;
@@ -545,7 +554,10 @@ export function usePaneLayout(sessionId: string | null, outsideRepository: boole
     [mutate],
   );
   const toggleKind = useCallback(
-    (kind: "diff" | "terminal" | "agents" | "files" | "context" | "timeline" | "inbox", defaultDock: DockLocation) =>
+    (
+      kind: "diff" | "terminal" | "agents" | "files" | "context" | "timeline" | "inbox" | "utility",
+      defaultDock: DockLocation,
+    ) =>
       mutate(
         (l) => {
           // Single-instance panes toggle their tab; terminals toggle the whole group.
@@ -555,7 +567,8 @@ export function usePaneLayout(sessionId: string | null, outsideRepository: boole
             kind === "files" ||
             kind === "context" ||
             kind === "timeline" ||
-            kind === "inbox"
+            kind === "inbox" ||
+            kind === "utility"
           ) {
             const at = findTab(l, kind);
             if (at) return isDockCollapsed(l, at.dock) ? openOrRevealTab(l, kind, defaultDock) : removeTab(l, kind);
