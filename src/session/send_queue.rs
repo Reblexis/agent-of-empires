@@ -210,6 +210,8 @@ pub const CHANNEL_FLAG: &str = "--dangerously-load-development-channels";
 /// "I am using this for local development" still selected: the one screen
 /// aoe confirms on the session's behalf.
 pub fn is_channel_warning(capture: &str) -> bool {
+    // The pane is captured with its colours; the screen is matched on its text.
+    let capture = crate::tmux::utils::strip_ansi(capture);
     capture.contains("Loading development channels")
         && capture.lines().any(|l| {
             let l = l.trim();
@@ -398,8 +400,11 @@ mod tests {
         let moved = warning
             .replace("❯ 1.", "  1.")
             .replace("    2. Exit", "  ❯ 2. Exit");
+        // as captured from the pane on 7 Dec, with colour codes around the selection
+        let coloured = warning.replace("❯ 1. I am", "\u{1b}[38;5;153m❯ 1. I am\u{1b}[39m");
         let cases = [
             (warning, true),
+            (coloured.as_str(), true),
             (moved.as_str(), false),
             ("❯ 1. I am using this for local development", false),
             ("❯ my draft", false),
