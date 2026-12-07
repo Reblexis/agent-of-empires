@@ -352,7 +352,7 @@ pub async fn get_planner_timeline(State(state): State<Arc<AppState>>) -> Respons
 
 #[cfg(test)]
 mod tests {
-    use super::{parts_inside, session_refs, to_read};
+    use super::{done_when, parts_inside, session_refs, to_read, DONE_WHEN_MAX};
 
     // Viktor, 1 Dec 2026, on the #1793 block showing one session while #2120 to #2124 were its subtasks: "why isnt it
     // as proper subtask session of this block".
