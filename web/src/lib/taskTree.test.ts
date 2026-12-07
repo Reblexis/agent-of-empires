@@ -235,54 +235,19 @@ describe("the Timeline's rows (docs/guides/web-dashboard.md)", () => {
 
   // Viktor, 6 Dec 2026: "timelnie again needs to know that tasks have subtasasks.. i dont think its preoprly
   // hierarchized".
-  it("every block is drawn on top in time order, named with the tasks it is part of", () => {
-    const { sections, listed, path, parents } = timelineSections(tree, tasks, now);
+  it("every listed task is drawn inside every task above it, from the topmost down, each top once", () => {
+    const { sections, listed, path } = timelineSections(tree, tasks, now);
     expect(sections.map((sec) => [sec.label, sec.nodes.map((n) => n.task.number)])).toEqual([
-      // #2334 runs inside #2295, which is drawn here: it is drawn inside it, not again on top.
-      ["Open now", [2232, 1974, 2295]],
-      ["Upcoming", [2294]],
-      ["Other windows", [2091, 2053]],
+      // #2295 and #2334 sit inside the done #2037.
+      ["Open now", [2037, 1974, 2232, 2091]],
+      // #2294 sits inside #2053, drawn here; #2053 is then not drawn again.
+      ["Upcoming", [2053]],
     ]);
-    expect([...path]).toEqual([2295]);
+    expect([...path].sort()).toEqual([2037, 2053, 2295]);
     expect(listed.has(2334) && listed.has(2294) && !listed.has(2037)).toBe(true);
-    expect([parents.get(2295), parents.get(2294), parents.get(1974)]).toEqual([
-      ["task 2037"],
-      ["task 2053"],
-      undefined,
-    ]);
     const block = tree.byNumber.get(2295)!;
+    expect(sections[0]!.nodes[0]!.parts).toEqual([block]);
     expect(block.parts.filter((p) => holdsListed(p, listed)).map((p) => p.task.number)).toEqual([2334]);
-  });
-
-  // Viktor, 7 Dec 2026, 11:35: "where is the current running block why dont i see it in timeline..", "nor the other
-  // blocks". Today's blocks sat inside the closed week goal #2403.
-  it("where is the current running block: today's blocks are on top, not inside the week goal", () => {
-    const at = "2026-12-07T11:35:00";
-    const week = t(2403, { title: "Get 10 creators who paid", startDate: "2026-12-07", dueDate: "2026-12-13T23:59" });
-    const day = [
-      week,
-      t(2399, { parent: 2403, startDate: "2026-12-07T09:00", dueDate: "2026-12-07T10:30", status: "unmarked" }),
-      t(2404, { parent: 2403, startDate: "2026-12-07T11:25", dueDate: "2026-12-07T12:15" }),
-      // A slot from /do-subtask inside the running block.
-      t(2410, { parent: 2404, startDate: "2026-12-07T11:30", dueDate: "2026-12-07T11:50" }),
-      t(2402, { parent: 2403, startDate: "2026-12-07T13:00", dueDate: "2026-12-07T14:30" }),
-      t(2300, { startDate: "2026-12-05T09:00", dueDate: "2026-12-05T10:00" }),
-    ];
-    const dayTree = buildTaskTree(snap(day), []);
-    const { sections, path, parents } = timelineSections(dayTree, day, at);
-    expect(sections.map((sec) => [sec.label, sec.nodes.map((n) => n.task.number)])).toEqual([
-      ["Open now", [2404]],
-      ["Upcoming", [2402]],
-      ["Earlier today", [2399]],
-      ["Other windows", [2403]],
-      ["Overdue", [2300]],
-    ]);
-    expect(parents.get(2404)).toEqual(["Get 10 creators who paid"]);
-    expect(path.has(2404)).toBe(true);
-    // The block and its slot are both running, with no session on either.
-    for (const n of [2404, 2410])
-      expect(rowFacts(dayTree.byNumber.get(n)!, at, zone, n === 2404), `#${n}`).toMatchObject({ on: true });
-    expect(rowFacts(dayTree.byNumber.get(2410)!, at, zone, false).timeLeft).toBe("15m left");
   });
 
   it("a row says what runs, for how long and how long is left, at any depth", () => {
@@ -306,8 +271,8 @@ describe("the Timeline's rows (docs/guides/web-dashboard.md)", () => {
       [1985, false, { on: false, timeIn: null, timeLeft: null, share: null, working: "working", meta: ["you 2m"] }],
       [2296, false, { on: false, working: null, meta: ["no session"] }],
       [2332, false, { on: false, timeIn: null, timeLeft: null, meta: [] }],
-      // A workday holds the time: it is on, with or without a session.
-      [1974, true, { on: true, timeIn: "2h 28m in", timeLeft: "3h 02m left", meta: ["13:00 to 18:30"] }],
+      // A workday without a session holds the time and is not the task on now.
+      [1974, true, { on: false, timeIn: "2h 28m in", timeLeft: "3h 02m left", meta: ["13:00 to 18:30"] }],
       // A window from another day says only what is left.
       [2091, true, { timeIn: null, timeLeft: "17h 02m left", meta: ["Sat 11:50 to Mon 08:30"] }],
       [2294, true, { on: false, soon: "in 1h 02m", timeLeft: null, meta: ["16:30 to 18:00"] }],

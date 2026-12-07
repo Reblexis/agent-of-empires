@@ -154,12 +154,12 @@ export function formatMinutes(total: number): string {
   return hours === 0 ? `${whole}m` : `${hours}h ${String(whole % 60).padStart(2, "0")}m`;
 }
 
-export type TimelineSectionKey = "now" | "upcoming" | "earlier" | "flexible" | "overdue";
+export type TimelineSectionKey = "now" | "upcoming" | "flexible" | "overdue";
 
 export interface TimelineSection {
   key: TimelineSectionKey;
   label: string;
-  /** The tasks drawn at the top of the section, in its order. */
+  /** The topmost tasks above the section's tasks, each once in the pane. */
   nodes: TaskNode[];
 }
 
@@ -167,41 +167,26 @@ export interface TimelineTrees {
   sections: TimelineSection[];
   /** The tasks open now or coming up: the ones the pane opens the way down to. */
   listed: ReadonlySet<number>;
-  /** The tasks above a listed one inside a drawn task: open at first, showing only the way down to it. */
+  /** The tasks above a listed one: open at first, showing only the way down to it. */
   path: ReadonlySet<number>;
-  /** For a task drawn on top, the tasks it is part of, topmost first: `in Week goal`. */
-  parents: ReadonlyMap<number, string[]>;
 }
 
 const SECTION_LABELS: [TimelineSectionKey, string][] = [
   ["now", "Open now"],
   ["upcoming", "Upcoming"],
-  ["earlier", "Earlier today"],
   ["flexible", "Other windows"],
   ["overdue", "Overdue"],
 ];
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** A block or a slot: a timed window of at most a day. A task with only a timed start runs on and is not one. */
-function isSlot(task: TreeTask): boolean {
-  if (!task.startDate?.includes("T") && !task.dueDate?.includes("T")) return false;
-  const due = bound(task.dueDate, true);
-  if (!due) return false;
-  const start = bound(task.startDate, false);
-  return !start || Date.parse(`${due}Z`) - Date.parse(`${start}Z`) <= DAY_MS;
-}
-
 /**
- * The Timeline's sections (docs/guides/web-dashboard.md, "Planner timeline"): every block or slot on top of its
- * section in time order, named with the tasks it is part of, unless a task above it is drawn in the same section;
- * longer and undated windows under Other windows, unless a task above them is drawn. Empty sections are left out.
+ * The Timeline's sections as trees (docs/guides/web-dashboard.md, "Planner timeline"): each listed task is drawn
+ * inside every task above it, from the topmost down; empty sections are left out.
  */
 export function timelineSections(tree: TaskTree, tasks: PlannerTask[], now: string): TimelineTrees {
   const groups = plannerGroups(tasks, now);
   const listed = new Set<number>();
   const path = new Set<number>();
-  const parents = new Map<number, string[]>();
+  const drawn = new Set<number>();
   const above = (number: number): number[] => {
     const chain: number[] = [];
     const seen = new Set<number>([number]);
@@ -213,45 +198,23 @@ export function timelineSections(tree: TaskTree, tasks: PlannerTask[], now: stri
     }
     return chain;
   };
-  const today = now.slice(0, 10);
-  const startOf = (t: PlannerTask) => bound(t.startDate, false) ?? bound(t.dueDate, true) ?? "";
-  const byTime = (a: PlannerTask, b: PlannerTask) =>
-    startOf(a).localeCompare(startOf(b)) || (bound(a.dueDate, true) ?? "").localeCompare(bound(b.dueDate, true) ?? "");
-  const known = (t: PlannerTask) => tree.byNumber.has(t.number);
-  const slots = (list: PlannerTask[]) => list.filter((t) => known(t) && isSlot(t));
-  const earlier = slots(groups.overdue).filter((t) => (bound(t.dueDate, true) ?? "").slice(0, 10) === today);
-  const members: Record<TimelineSectionKey, PlannerTask[]> = {
-    now: slots(groups.now).sort(byTime),
-    upcoming: slots(groups.upcoming).sort(byTime),
-    earlier: earlier.sort(byTime),
-    flexible: [...groups.now, ...groups.upcoming, ...groups.flexible].filter((t) => known(t) && !isSlot(t)),
-    overdue: groups.overdue.filter((t) => known(t) && !earlier.includes(t)),
-  };
-  const timed = new Set(
-    (["now", "upcoming", "earlier", "overdue"] as const).flatMap((key) => members[key].map((t) => t.number)),
-  );
   const sections = SECTION_LABELS.flatMap(([key, label]) => {
-    // An undated part of a block is drawn inside the block, wherever the block is.
-    const inSection = new Set([...members[key].map((t) => t.number), ...(key === "flexible" ? timed : [])]);
     const nodes: TaskNode[] = [];
-    for (const t of members[key]) {
+    for (const t of groups[key]) {
+      if (!tree.byNumber.has(t.number)) continue;
       const chain = above(t.number);
-      const host = chain.findIndex((n) => inSection.has(n));
       if (key === "now" || key === "upcoming") {
         listed.add(t.number);
-        if (host >= 0) for (const n of chain.slice(0, host + 1)) path.add(n);
+        for (const n of chain) path.add(n);
       }
-      if (host >= 0) continue;
-      nodes.push(tree.byNumber.get(t.number)!);
-      if (chain.length > 0)
-        parents.set(
-          t.number,
-          chain.reverse().map((n) => tree.byNumber.get(n)!.task.title),
-        );
+      const top = chain.length > 0 ? chain[chain.length - 1]! : t.number;
+      if (drawn.has(top)) continue;
+      drawn.add(top);
+      nodes.push(tree.byNumber.get(top)!);
     }
     return nodes.length > 0 ? [{ key, label, nodes }] : [];
   });
-  return { sections, listed, path, parents };
+  return { sections, listed, path };
 }
 
 /** Whether a node or a task inside it is one the pane lists. */
@@ -261,7 +224,7 @@ export function holdsListed(node: TaskNode, listed: ReadonlySet<number>): boolea
 
 /** What a Timeline row says under its title. */
 export interface RowFacts {
-  /** The task on now: an open task whose timed window holds the time. */
+  /** The task on now: its window holds the time and a session is on it or inside it. */
   on: boolean;
   timeIn: string | null;
   timeLeft: string | null;
@@ -300,7 +263,7 @@ export function rowFacts(node: TaskNode, now: string, timeZone: string, root: bo
   const begun = !start || start <= now;
   const left = open && begun && clock.minutesLeft != null && clock.minutesLeft > 0 ? clock.minutesLeft : null;
   const soon = open && start && start > now ? `in ${formatMinutes(wallMinutes(now, start))}` : null;
-  const on = open && !!start && begun && left != null;
+  const on = open && !!start && begun && left != null && hasSession(node);
   const window = shortWindow(task, now);
 
   const meta: string[] = [];
