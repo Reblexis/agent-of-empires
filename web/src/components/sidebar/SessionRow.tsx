@@ -206,7 +206,11 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
       >
         {isSelected && <span className="sr-only">Selected</span>}
         {props.cardTop}
-        <div className={`flex items-center gap-2 ${props.isSubsession && !props.inCard ? "pl-5" : ""}`}>
+        {/* Under a task row the row is the task's (docs/guides/session-tasks.md): the session's own line is not repeated. */}
+        <div
+          hidden={!!props.cardTop}
+          className={`flex items-center gap-2 ${props.isSubsession && !props.inCard ? "pl-5" : ""}`}
+        >
           {props.isSubsession && !props.inCard && (
             <span aria-hidden="true" data-testid="sidebar-subsession-mark" className="shrink-0 text-text-dim">
               └

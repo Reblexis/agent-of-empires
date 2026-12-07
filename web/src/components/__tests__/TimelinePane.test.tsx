@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TimelinePane } from "../TimelinePane";
 import * as api from "../../lib/api";
-vi.mock("../../lib/api", () => ({ getPlannerTimeline: vi.fn(), getActivityReplay: vi.fn(async () => null) }));
+vi.mock("../../lib/api", () => ({
+  getPlannerTimeline: vi.fn(),
+  getActivityReplay: vi.fn(async () => null),
+  getActivityTotals: vi.fn(async () => null),
+}));
 // The replay has its own test; here it would add its buttons to the counts.
 vi.mock("../ReplaySection", () => ({ ReplaySection: () => <div data-testid="replay-view" /> }));
 const get = vi.mocked(api.getPlannerTimeline);
@@ -180,12 +184,21 @@ it("tasks nest under the tasks above them, open down to what runs now, with time
   // Completion on every row, at every depth: a part with no figure and no parts is 0, a done one 100.
   expect(screen.getByTestId("timeline-task-46").textContent).toContain("0%");
   expect(screen.getByTestId("timeline-task-45").textContent).toContain("100%");
+  // Viktor, 6 Dec 2026: "the subtask text gets so squished". The number sits on the topmost row only (a part's is in
+  // its hover card), the title wraps in full, and the task on now carries its window bar under the title.
+  const row = (n: number) => screen.getByTestId(`timeline-task-${n}`).firstElementChild as HTMLElement;
+  expect(row(40).textContent!.startsWith("40")).toBe(true);
+  expect(row(43).textContent!.startsWith("A part")).toBe(true);
+  expect(row(43).innerHTML).not.toContain("line-clamp");
+  expect(within(row(42)).getByTestId("task-window-bar").textContent).toBe("1h 30m left");
+  expect(within(row(42)).getByTestId("task-ring").getAttribute("data-running")).toBe("true");
 
   // Any depth: the part opens to its own part, which is where the agent runs.
   act(() => screen.getByRole("button", { name: "Show #43 and its subtasks" }).click());
   const deep = screen.getByTestId("timeline-task-44");
   expect(screen.getByTestId("timeline-task-43").contains(deep)).toBe(true);
-  expect(deep.textContent).toContain("working");
+  // Where the agent runs, its ring is green.
+  expect(within(deep).getByTestId("task-ring").getAttribute("data-running")).toBe("true");
   expect(deep.textContent).toContain("0%");
   expect(deep.textContent).not.toContain("left");
   act(() => screen.getByText("1 more subtasks, 1 done").click());
@@ -234,10 +247,21 @@ it("an open task shows its done criteria, and the rest of the task on a tap or o
   const details = screen.getByTestId("timeline-task-details-42");
   expect(details.textContent).toBe("Done when: the review is sent.");
   expect(screen.queryByTestId("timeline-task-details-46")).toBeNull();
-  expect(screen.getByRole("button", { name: "Synthetic review" }).parentElement!.title).toBe(
-    "Done when: the review is sent.\n13:00 to 15:00\n20% done · 30m in · 1h 30m left\nMain session: Control\nRead the notes first.",
+  // Hovering a name shows its card, open or not, its description cut short.
+  const card = (n: number) => {
+    const row = screen.getByTestId(`timeline-task-${n}`).firstElementChild!;
+    fireEvent.mouseEnter(row);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    const shown = within(row as HTMLElement).getByTestId("task-hover-card");
+    fireEvent.mouseLeave(row);
+    return shown;
+  };
+  expect(card(42).textContent).toBe(
+    "42Synthetic review20% doneDone when the review is sent.13:00 to 15:00\n20% done · 30m in · 1h 30m left\nMain session: ControlRead the notes first.",
   );
-  expect(screen.getByText("Later").parentElement!.title).toContain("Done when: it is later.");
+  expect(card(46).textContent).toContain("Done when it is later.");
   expect(details.querySelector("span")!.className).toContain("line-clamp-2");
   act(() => details.click());
   expect(details.textContent).toContain("Main session: Control");

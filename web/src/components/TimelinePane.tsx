@@ -7,6 +7,7 @@ import { descriptionRest, doneSentence, windowLabel } from "../lib/sessionTask";
 import { buildTaskTree, formatMinutes, holdsListed, rowFacts, timelineSections, type TaskNode } from "../lib/taskTree";
 import type { SessionResponse } from "../lib/types";
 import { ReplaySection } from "./ReplaySection";
+import { TaskCardBody, TaskRing, WindowBar, useHoverCard } from "./TaskRowParts";
 import { useOwnSeconds } from "../hooks/useTaskGroups";
 
 const NO_SESSIONS: SessionResponse[] = [];
@@ -51,7 +52,6 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
   ].filter(Boolean);
   // The description is long; it is read on hover only.
   const description = descriptionRest(task.description);
-  const hover = [criteria, ...details, description].filter(Boolean).join("\n") || undefined;
   const hasParts = node.parts.length > 0;
   const expandable = hasParts || !!criteria;
   const mode = expandable ? rowMode(node, facts.on, ctx) : "closed";
@@ -60,26 +60,47 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
   const hidden = node.parts.filter((p) => !parts.includes(p));
   const hiddenDone = hidden.filter((p) => p.done).length;
   const showsAll = ctx.full.has(task.number);
-  const running = node.sessions.some((s) => s.status === "Running");
   const titleTone = node.done ? "text-text-dim" : "text-text-primary";
   const title = `text-[13px] leading-[18px] break-words flex-1 min-w-0 text-left ${titleTone} ${depth === 0 ? "font-semibold" : ""}`;
-  const quietTime = facts.on
-    ? null
-    : (facts.soon ? null : [facts.timeIn, facts.timeLeft].filter(Boolean).join(" · ")) || null;
-  const rail = (n: number) =>
-    Array.from({ length: n }, (_, i) => (
-      <span key={i} aria-hidden className="w-4 shrink-0 border-l border-surface-700 ml-[7px] -mr-[7px]" />
-    ));
+  const window = !facts.on && facts.meta[0]?.match(/\d\d:\d\d/) ? facts.meta[0] : null;
+  const factLine = [
+    facts.working,
+    node.here ? "here" : null,
+    ...facts.meta.filter((m) => m !== window),
+    facts.on ? facts.timeIn : [facts.timeIn, facts.timeLeft].filter(Boolean).join(" · ") || null,
+  ].filter(Boolean);
+  const ring = (
+    <TaskRing percent={node.percent} done={node.done} running={node.working > 0} needsYou={needsYou(node)} />
+  );
+  const hover = useHoverCard(() => (
+    <TaskCardBody
+      number={task.number}
+      title={task.title}
+      ring={ring}
+      progress={`${node.percent}% done${hasParts ? ` · ${node.partsDone} of ${node.parts.length} parts` : ""}`}
+      doneWhen={task.doneWhen ? doneSentence(task.doneWhen) : null}
+      lines={details}
+      more={description}
+    />
+  ));
   return (
     <li data-testid={`timeline-task-${task.number}`}>
-      <div className={`flex items-stretch rounded-md px-2 ${facts.on ? "bg-brand-400/10" : ""}`}>
-        {rail(depth)}
+      <div
+        {...hover.handlers}
+        className={`relative flex items-start gap-1.5 rounded-md px-1.5 py-[13px] md:py-1.5 ${
+          facts.on
+            ? "bg-brand-400/10 before:absolute before:left-0 before:top-1.5 before:h-5 before:w-0.5 before:rounded-sm before:bg-brand-400"
+            : node.here
+              ? "bg-surface-800"
+              : ""
+        }`}
+      >
         {expandable ? (
           <button
             type="button"
             aria-expanded={open}
             aria-label={`${open ? "Hide" : "Show"} #${task.number}${hasParts ? " and its subtasks" : ""}`}
-            className="w-[18px] min-h-11 md:min-h-8 shrink-0 flex items-start pt-[13px] md:pt-[11px] justify-center text-text-secondary cursor-pointer"
+            className="flex h-[18px] w-3.5 shrink-0 cursor-pointer items-center justify-center text-text-dim hover:text-text-primary"
             onClick={() => ctx.toggle(task.number, mode !== "all")}
           >
             <svg
@@ -87,118 +108,100 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
               width="10"
               height="10"
               viewBox="0 0 10 10"
-              className={`transition-transform ${open ? "rotate-90" : ""}`}
+              className={`transition-transform duration-200 ease-out ${open ? "rotate-90" : ""}`}
             >
-              <path d="M3 1.5 7 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              <path d="M3.5 2l3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
             </svg>
           </button>
         ) : (
-          <span className="w-[18px] shrink-0" />
+          <span className="w-3.5 shrink-0" />
         )}
-        <span aria-hidden className="w-4 h-11 md:h-8 shrink-0 flex items-center justify-center">
-          {node.done ? (
-            <svg width="12" height="12" viewBox="0 0 12 12" className="text-text-dim">
-              <path d="M2.5 6.5 5 9l4.5-6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-            </svg>
-          ) : (
-            <span
-              className={`h-2 w-2 rounded-full ${
-                running
-                  ? "bg-status-running"
-                  : node.sessions.length > 0
-                    ? "bg-text-dim"
-                    : "border-[1.5px] border-text-dim"
-              }`}
-            />
-          )}
-        </span>
-        <div className="flex-1 min-w-0 pl-1 py-[11px] md:py-[7px]">
-          <div className="flex items-start gap-2.5" title={hover}>
-            {node.main ? (
-              <button
-                type="button"
-                className={`${title} cursor-pointer hover:underline`}
-                onClick={() => requestOpenSession(node.main!.id)}
-              >
-                {task.title}
-              </button>
-            ) : (
-              <div className={title}>{task.title}</div>
-            )}
-            {
-              <span
-                className={`shrink-0 font-mono text-xs leading-[18px] ${node.done ? "text-text-dim" : "text-text-primary"}`}
-              >
-                {node.percent}%
-              </span>
-            }
-          </div>
-          {facts.on && (
-            <div className="mt-1.5 flex items-baseline justify-between gap-3 font-mono text-[15px] font-medium leading-5">
-              <span className="text-text-primary">{facts.timeIn}</span>
-              <span className="text-brand-400">{facts.timeLeft}</span>
-            </div>
-          )}
-          <div className="mt-0.5 flex flex-wrap gap-x-2 font-mono text-[11.5px] leading-4 text-text-dim">
-            <span>#{task.number}</span>
-            {quietTime && <span className="text-text-secondary font-medium">{quietTime}</span>}
-            {facts.working && <span className="text-status-running">{facts.working}</span>}
-            {node.here && <span className="text-brand-400">here</span>}
-            {facts.meta.length > 0 && <span>{facts.meta.join(" · ")}</span>}
-            {facts.soon && <span>{facts.soon}</span>}
-          </div>
-          {facts.share != null && (
-            <div
-              role="img"
-              aria-label={[facts.timeIn, facts.timeLeft].filter(Boolean).join(", ")}
-              className="mt-1.5 h-1 rounded-sm bg-surface-700 overflow-hidden"
-            >
-              <div
-                className={`h-full rounded-sm ${facts.on ? "bg-brand-400" : "bg-text-dim"}`}
-                style={{ width: `${Math.round(facts.share * 1000) / 10}%` }}
-              />
-            </div>
-          )}
-          {open && criteria && (
+        {ring}
+        {depth === 0 && (
+          <span className="shrink-0 font-mono text-[11px] leading-[18px] text-text-dim">{task.number}</span>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {node.main ? (
             <button
               type="button"
-              data-testid={`timeline-task-details-${task.number}`}
-              aria-expanded={showsAll}
-              className="mt-1.5 block w-full cursor-pointer text-left text-xs leading-[17px] text-text-secondary"
-              onClick={() => ctx.toggleFull(task.number)}
+              className={`${title} cursor-pointer hover:underline`}
+              onClick={() => requestOpenSession(node.main!.id)}
             >
-              <span className={`break-words ${showsAll ? "block whitespace-pre-line" : "line-clamp-2"}`}>
-                {showsAll
-                  ? [criteria, ...details].join("\n")
-                  : task.doneWhen
-                    ? `Done when: ${doneSentence(task.doneWhen)}`
-                    : details[0]}
-              </span>
+              {task.title}
             </button>
+          ) : (
+            <div className={title}>{task.title}</div>
+          )}
+          {facts.on && facts.share != null && facts.timeLeft ? (
+            <WindowBar share={facts.share} left={facts.timeLeft} />
+          ) : (
+            (window || facts.soon) && (
+              <span className="mt-0.5 font-mono text-[11px] leading-[14px] text-text-dim">
+                {[window, facts.soon].filter(Boolean).join(" · ")}
+              </span>
+            )
           )}
         </div>
+        <span
+          className={`shrink-0 font-mono text-[11px] leading-[18px] ${node.done ? "text-text-dim" : "text-text-secondary"}`}
+        >
+          {node.percent}%
+        </span>
+        {hover.card}
       </div>
-      {open && hasParts && (
-        <ol>
-          {parts.map((part) => (
-            <TaskRow key={part.task.number} node={part} depth={depth + 1} ctx={ctx} />
-          ))}
-          {hidden.length > 0 && (
-            <li className="flex items-stretch px-2">
-              {rail(depth + 1)}
-              <button
-                type="button"
-                className="min-h-11 md:min-h-8 pl-[38px] text-left text-xs text-text-dim cursor-pointer hover:underline"
-                onClick={() => ctx.toggle(task.number, true)}
-              >
-                {hidden.length} more subtasks{hiddenDone > 0 ? `, ${hiddenDone} done` : ""}
-              </button>
-            </li>
+      {open && (
+        <div className="ml-2 border-l border-surface-800 pl-0.5">
+          {(factLine.length > 0 || criteria) && (
+            <div className="pb-1 pl-5 pr-1">
+              {factLine.length > 0 && (
+                <div className="font-mono text-[11px] leading-4 text-text-dim">{factLine.join(" · ")}</div>
+              )}
+              {criteria && (
+                <button
+                  type="button"
+                  data-testid={`timeline-task-details-${task.number}`}
+                  aria-expanded={showsAll}
+                  className="mt-0.5 block w-full cursor-pointer text-left text-xs leading-[17px] text-text-dim"
+                  onClick={() => ctx.toggleFull(task.number)}
+                >
+                  <span className={`break-words ${showsAll ? "block whitespace-pre-line" : "line-clamp-2"}`}>
+                    {showsAll
+                      ? [criteria, ...details].join("\n")
+                      : task.doneWhen
+                        ? `Done when: ${doneSentence(task.doneWhen)}`
+                        : details[0]}
+                  </span>
+                </button>
+              )}
+            </div>
           )}
-        </ol>
+          {hasParts && (
+            <ol>
+              {parts.map((part) => (
+                <TaskRow key={part.task.number} node={part} depth={depth + 1} ctx={ctx} />
+              ))}
+              {hidden.length > 0 && (
+                <li>
+                  <button
+                    type="button"
+                    className="min-h-11 pl-6 text-left text-xs text-text-dim cursor-pointer hover:underline md:min-h-8"
+                    onClick={() => ctx.toggle(task.number, true)}
+                  >
+                    {hidden.length} more subtasks{hiddenDone > 0 ? `, ${hiddenDone} done` : ""}
+                  </button>
+                </li>
+              )}
+            </ol>
+          )}
+        </div>
       )}
     </li>
   );
+}
+
+/** Whether a session on the task or inside it needs his answer. */
+function needsYou(node: TaskNode): boolean {
+  return node.sessions.some((s) => s.signal === "answer") || node.parts.some(needsYou);
 }
 
 export function TimelinePane({

@@ -3,13 +3,14 @@ import { sidebarGroupShouldRender, type SidebarGroup, type SidebarWorkspaceView 
 import { standingColor, standingSummary } from "../../lib/sessionSignal";
 import { workspaceIsSunk } from "../../lib/sidebarSort";
 import { descriptionRest, doneSentence, taskTimeLine, windowLabel } from "../../lib/sessionTask";
+import { formatMinutes } from "../../lib/taskTree";
+import { HoverCardHost, TaskCardBody, TaskRing, WindowBar } from "../TaskRowParts";
 import type { SessionResponse } from "../../lib/types";
 import type { ListContext } from "./GroupLists";
 import { SessionRow } from "./SessionRow";
 
-const EDGE_NEUTRAL = "var(--color-surface-700)";
-/** What sits under a row: one step in, on a rail. Every level of the tree is drawn alike. */
-const RAIL = "ml-2.5 border-l border-surface-700/70 pl-1.5";
+/** What sits under a row: one small step in, on a rail, so a deep part keeps the width. Every level is drawn alike. */
+const RAIL = "ml-2 border-l border-surface-800 pl-0.5";
 
 /** One word on where the card's sessions stand, in their color. */
 function Standing({ sessions }: { sessions: SessionResponse[] }) {
@@ -19,7 +20,7 @@ function Standing({ sessions }: { sessions: SessionResponse[] }) {
     <span
       data-testid="task-card-standing"
       data-kind={summary.kind}
-      className="shrink-0 text-[11.5px] font-semibold"
+      className="shrink-0 font-semibold"
       style={{ color: standingColor(sessions) ?? undefined }}
     >
       {summary.text}
@@ -98,7 +99,6 @@ export function TaskCardList({
     const sessions = rows.flatMap((v) => v.subtree ?? v.workspace.sessions);
     const task = group.task ?? { number: null, title: null, progress: null };
     const expanded = ctx.hasFilter || !group.collapsed;
-    const count = rows.length;
     const inside = card.inside.filter(cardShows);
     const row = (v: SidebarWorkspaceView, extra: object = {}) => (
       <SessionRow key={v.key} {...ctx.rowProps(v)} inCard={{ task: task.number }} {...extra} />
@@ -124,68 +124,140 @@ export function TaskCardList({
       mainTitle ? `Main session: ${mainTitle}` : "",
       descriptionRest(task.description),
     ].filter(Boolean);
-    const hover = [criteria, ...rest].filter(Boolean).join("\n") || undefined;
     const showsAll = full.has(group.id);
+    const standing = standingSummary(sessions);
+    const ring = (
+      <TaskRing
+        percent={task.progress ?? 0}
+        done={task.progress === 100}
+        running={sessions.some((s) => s.status === "Running")}
+        needsYou={standing.kind === "answer"}
+      />
+    );
+    const now = task.slot?.kind === "now";
+    const left =
+      now && task.timeIn != null && task.windowMinutes != null
+        ? { share: task.timeIn / task.windowMinutes, text: `${formatMinutes(task.windowMinutes - task.timeIn)} left` }
+        : null;
+    const main = live[0]?.isMain ? live[0] : null;
+    const under = treeOf(main ? live.slice(1) : live);
+    const hasUnder = under.length > 0 || inside.length > 0;
+    const toggle = hasUnder ? (
+      <button
+        type="button"
+        data-testid="task-card-toggle"
+        aria-expanded={expanded}
+        aria-label={`${expanded ? "Hide" : "Show"} what is under ${task.number == null ? "No task" : `#${task.number}`}`}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!ctx.hasFilter) onToggleGroup(group.id);
+        }}
+        className="flex h-[18px] w-3.5 shrink-0 cursor-pointer items-center justify-center text-text-dim hover:text-text-primary"
+      >
+        <svg
+          aria-hidden
+          width="10"
+          height="10"
+          viewBox="0 0 10 10"
+          className={`transition-transform duration-200 ease-out ${expanded ? "rotate-90" : ""}`}
+        >
+          <path d="M3.5 2l3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      </button>
+    ) : (
+      <span className="w-3.5 shrink-0" />
+    );
     const top = (
-      <span className="block px-0.5 pb-0.5" data-testid="task-card-top" title={hover}>
-        <span className="flex items-start gap-2">
+      <HoverCardHost
+        testId="task-card-top"
+        body={
+          task.number == null
+            ? null
+            : () => (
+                <TaskCardBody
+                  number={task.number}
+                  title={task.title ?? mainTitle ?? ""}
+                  ring={ring}
+                  progress={`${task.progress ?? 0}% done`}
+                  doneWhen={task.doneWhen ? doneSentence(task.doneWhen) : null}
+                  lines={[
+                    [windowLabel(task.startDate, task.dueDate), left?.text].filter(Boolean).join(" · "),
+                    time,
+                    mainTitle ? `opens ${mainTitle}` : "",
+                  ].filter(Boolean)}
+                  more={descriptionRest(task.description)}
+                />
+              )
+        }
+      >
+        <span className="flex items-start gap-1.5">
+          {toggle}
           {task.number == null ? (
-            <span className="text-[13px] font-semibold text-text-secondary">No task</span>
+            <span className="text-[13px] font-semibold leading-[18px] text-text-secondary">No task</span>
           ) : (
-            <span className="min-w-0 flex-1 break-words text-[13.5px] font-semibold leading-snug text-text-primary">
-              <span className="mr-1.5 font-mono text-[11.5px] font-normal text-text-secondary">#{task.number}</span>
-              {task.title && <span data-testid="task-card-title">{task.title}</span>}
-            </span>
+            <>
+              {ring}
+              {cardLevel === 0 && (
+                <span className="shrink-0 font-mono text-[11px] leading-[18px] text-text-dim">{task.number}</span>
+              )}
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span
+                  className={`break-words text-[13px] leading-[18px] ${task.progress === 100 ? "text-text-dim" : "text-text-primary"} ${cardLevel === 0 ? "font-semibold" : ""}`}
+                >
+                  {task.title ? (
+                    <span data-testid="task-card-title">{task.title}</span>
+                  ) : (
+                    (mainTitle ?? `#${task.number}`)
+                  )}
+                </span>
+                {left && <WindowBar share={left.share} left={left.text} />}
+              </span>
+            </>
           )}
           {task.progress != null && (
             <span
-              className="ml-auto shrink-0 pt-px font-mono text-[11.5px] text-text-secondary"
+              className="ml-auto shrink-0 font-mono text-[11px] leading-[18px] text-text-dim"
               data-testid="task-card-meta"
             >
               {`${task.progress}%`}
             </span>
           )}
         </span>
-        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-text-secondary">
-          {task.slot && (
-            <span
-              data-testid="task-card-slot"
-              data-slot={task.slot.kind}
-              className={
-                task.slot.kind === "now"
-                  ? "shrink-0 rounded bg-brand-600 px-1 text-[10px] font-bold uppercase tracking-wide text-surface-950"
-                  : "shrink-0"
-              }
-            >
-              {task.slot.label}
-            </span>
-          )}
-          <Standing sessions={sessions} />
-          {time && (
-            <span className="font-mono" data-testid="task-card-time">
-              {time}
-            </span>
-          )}
-        </span>
+      </HoverCardHost>
+    );
+    // Opened: one small line of facts, then the criteria in two lines; a tap shows the rest.
+    const facts = (
+      <span className="flex flex-wrap items-center gap-x-2 font-mono text-[11px] leading-4 text-text-dim">
+        {task.slot && (
+          <span data-testid="task-card-slot" data-slot={task.slot.kind} className={now ? "text-brand-400" : ""}>
+            {task.slot.label}
+          </span>
+        )}
+        <Standing sessions={sessions} />
+        {time && <span data-testid="task-card-time">{time}</span>}
       </span>
     );
-    const details = expanded && (criteria || rest.length > 0) && (
-      <div className="px-2 pb-1 text-[11.5px] leading-snug text-text-secondary">
-        <button
-          type="button"
-          data-testid="task-card-done-when"
-          aria-expanded={showsAll}
-          onClick={() =>
-            setFull((was) => {
-              const next = new Set(was);
-              if (!next.delete(group.id)) next.add(group.id);
-              return next;
-            })
-          }
-          className={`w-full cursor-pointer text-left ${showsAll ? "block" : "line-clamp-2"}`}
-        >
-          {showsAll ? criteria || "Details" : task.doneWhen ? `Done when: ${doneSentence(task.doneWhen)}` : "Details"}
-        </button>
+    const details = expanded && task.number != null && (
+      <div className="pb-1 pl-5 pr-1 text-xs leading-[17px] text-text-secondary" data-testid="task-card-facts">
+        {facts}
+        {(criteria || rest.length > 0) && (
+          <button
+            type="button"
+            data-testid="task-card-done-when"
+            aria-expanded={showsAll}
+            onClick={() =>
+              setFull((was) => {
+                const next = new Set(was);
+                if (!next.delete(group.id)) next.add(group.id);
+                return next;
+              })
+            }
+            className={`mt-0.5 w-full cursor-pointer text-left text-text-dim ${showsAll ? "block" : "line-clamp-2"}`}
+          >
+            {showsAll ? criteria || "Details" : task.doneWhen ? `Done when: ${doneSentence(task.doneWhen)}` : "Details"}
+          </button>
+        )}
         {showsAll && (
           <div data-testid="task-card-details" className="mt-1 whitespace-pre-line break-words text-text-dim">
             {rest.join("\n")}
@@ -194,37 +266,21 @@ export function TaskCardList({
       </div>
     );
 
-    const main = live[0]?.isMain ? live[0] : null;
-    const under = treeOf(main ? live.slice(1) : live);
-    const hasUnder = under.length > 0 || inside.length > 0;
     return (
       <section
         key={group.id}
         data-testid="task-card"
         data-task={task.number ?? "none"}
         data-level={cardLevel}
-        className={`rounded-lg border-l-[3px] px-1.5 py-1 ${task.slot?.kind === "now" ? "ring-1 ring-brand-500/80" : ""}`}
-        style={{ borderLeftColor: (task.number != null && standingColor(sessions)) || EDGE_NEUTRAL }}
+        className={`relative rounded-md py-0.5 ${now ? "bg-brand-400/10 before:absolute before:left-0 before:top-1.5 before:h-5 before:w-0.5 before:rounded-sm before:bg-brand-400" : ""}`}
       >
         {main ? (
           // The top of the card is the main session itself: its link, its menu, and the card's toggle.
-          row(main, {
-            cardTop: top,
-            signalSessions: expanded ? undefined : sessions,
-            subsessions: hasUnder
-              ? { count: count - 1, hidden: !expanded, onToggle: () => onToggleGroup(group.id) }
-              : undefined,
-          })
+          row(main, { cardTop: top })
         ) : (
-          <button
-            type="button"
-            data-testid="task-card-header"
-            aria-expanded={expanded}
-            onClick={() => !ctx.hasFilter && onToggleGroup(group.id)}
-            className="block w-full cursor-pointer rounded-md px-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-          >
+          <div data-testid="task-card-header" className="rounded-md px-1.5 py-2">
             {top}
-          </button>
+          </div>
         )}
         {details}
         {expanded && hasUnder && (
@@ -238,7 +294,7 @@ export function TaskCardList({
   };
 
   return (
-    <div className="flex flex-col gap-2.5 px-2 py-2" data-testid="task-card-list">
+    <div className="flex flex-col gap-0.5 px-1.5 py-2" data-testid="task-card-list">
       {cardsOf(groups)
         .filter(cardShows)
         .map((card) => drawCard(card, 0))}
