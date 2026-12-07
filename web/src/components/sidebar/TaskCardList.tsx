@@ -202,7 +202,11 @@ export function TaskCardList({
               )
         }
       >
-        <span className="flex items-start gap-1.5">
+        <span
+          data-testid="task-card-row"
+          data-now={now || undefined}
+          className={`relative flex items-start gap-1.5 rounded-md ${now ? "-mx-1 -my-0.5 bg-brand-400/10 px-1 py-0.5 before:absolute before:-left-1 before:top-1 before:h-5 before:w-0.5 before:rounded-sm before:bg-brand-400" : ""}`}
+        >
           {toggle}
           {task.number == null ? (
             <span className="text-[13px] font-semibold leading-[18px] text-text-secondary">No task</span>
@@ -283,7 +287,7 @@ export function TaskCardList({
         data-testid="task-card"
         data-task={task.number ?? "none"}
         data-level={cardLevel}
-        className={`relative rounded-md py-0.5 ${now ? "bg-brand-400/10 before:absolute before:left-0 before:top-1.5 before:h-5 before:w-0.5 before:rounded-sm before:bg-brand-400" : ""}`}
+        className="rounded-md py-0.5"
       >
         {main ? (
           // The top of the card is the main session itself: its link, its menu, and the card's toggle.
