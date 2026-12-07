@@ -187,6 +187,10 @@ pub struct Instance {
     /// its title starts with counts. See docs/guides/session-tasks.md.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<u32>,
+    /// When the session was hidden from the session list; `None` is in focus.
+    /// See docs/guides/session-focus.md.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden_at: Option<chrono::DateTime<chrono::Utc>>,
     #[serde(default)]
     pub command: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]

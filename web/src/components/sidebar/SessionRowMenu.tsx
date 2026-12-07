@@ -6,6 +6,8 @@ import {
   BellOff,
   CircleDot,
   CircleStop,
+  Eye,
+  EyeOff,
   FolderPen,
   FolderPlus,
   Folders,
@@ -105,6 +107,9 @@ export interface SingleRowActions {
   openSnooze: () => void;
   unsnooze: () => void;
   unread: () => void;
+  /** Hide or unhide (docs/guides/session-focus.md); absent where the host offers neither. */
+  hide?: () => void;
+  hidden?: boolean;
   /** Present only while the row is red, green or yellow. */
   notNeeded?: () => void;
   remove: () => void;
@@ -436,6 +441,15 @@ function TriageRow({
       {shape.showUnsnooze && (
         <QuickAction onClick={a.unsnooze} testId="sidebar-context-menu-unsnooze" glyph={glyph(Moon)}>
           Unsnooze
+        </QuickAction>
+      )}
+      {a.hide && (
+        <QuickAction
+          onClick={a.hide}
+          testId={a.hidden ? "sidebar-context-menu-unhide" : "sidebar-context-menu-hide"}
+          glyph={glyph(a.hidden ? Eye : EyeOff)}
+        >
+          {a.hidden ? "Unhide" : "Hide"}
         </QuickAction>
       )}
       {a.notNeeded && (

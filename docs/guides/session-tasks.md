@@ -72,7 +72,8 @@ Any session with subsessions is drawn the same way, as a card inside its
 parent's card: itself on top, clickable like any session, its subsessions
 inside, one step smaller per level, to any depth. Its toggle hides them;
 hidden, its dot is the most pressing of its own and theirs. A subsession whose
-parent is not in the list (trashed, archived) is listed like a top session.
+parent is not in the list (trashed, archived, [hidden](session-focus.md)) is
+listed like a top session.
 
 Sessions without a task sit in a **No task** card with a dashed outline, last;
 it has no main session. Cards are ordered by their most pressing session:

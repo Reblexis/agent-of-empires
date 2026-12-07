@@ -1061,6 +1061,13 @@
       "components": ["web/src/components/ReadingPane.tsx", "web/src/components/TerminalView.tsx"]
     },
     {
+      "id": "sidebar.hidden-sessions",
+      "kind": "vitest",
+      "risk": "medium",
+      "specs": ["src/components/__tests__/WorkspaceSidebarHidden.test.tsx", "src/lib/__tests__/sessionFocus.test.ts"],
+      "components": ["web/src/components/sidebar/HiddenSection.tsx", "web/src/lib/sessionFocus.ts"]
+    },
+    {
       "id": "sidebar.task-cards",
       "kind": "vitest",
       "risk": "medium",

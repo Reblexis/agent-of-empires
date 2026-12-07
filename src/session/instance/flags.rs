@@ -314,6 +314,20 @@ impl Instance {
         self.snoozed_until = None;
     }
 
+    /// Hide the session from the session list. Only `unhide` ends it. See
+    /// docs/guides/session-focus.md.
+    pub fn hide(&mut self) {
+        self.hidden_at.get_or_insert_with(Utc::now);
+    }
+
+    pub fn unhide(&mut self) {
+        self.hidden_at = None;
+    }
+
+    pub fn is_hidden(&self) -> bool {
+        self.hidden_at.is_some()
+    }
+
     /// True if the session carries the unread marker.
     pub fn is_unread(&self) -> bool {
         self.unread
@@ -405,6 +419,41 @@ mod tests {
 
     fn inst() -> Instance {
         Instance::new("test", "/tmp/test")
+    }
+
+    /// docs/guides/session-focus.md: only unhiding ends the hidden state; nothing a
+    /// session does or that is done to its lifecycle brings it back into focus.
+    #[test]
+    fn a_hidden_session_stays_hidden_until_unhidden() {
+        let steps: [(&str, fn(&mut Instance)); 9] = [
+            ("a message reaches it", |i| i.touch_last_accessed()),
+            ("input lands", |i| i.touch_after_input()),
+            ("it asks for an answer", |i| i.set_priority(Some(9), None)),
+            ("archived", |i| i.archive()),
+            ("unarchived", |i| i.unarchive()),
+            ("trashed", |i| i.trash()),
+            ("restored", |i| i.untrash()),
+            ("favorited", |i| i.favorite()),
+            ("snoozed", |i| i.snooze(30)),
+        ];
+        let mut i = inst();
+        assert!(!i.is_hidden(), "in focus by default");
+        i.hide();
+        let first = i.hidden_at;
+        assert!(i.is_hidden());
+        i.hide();
+        assert_eq!(
+            i.hidden_at, first,
+            "hiding a hidden session changes nothing"
+        );
+        for (what, step) in steps {
+            step(&mut i);
+            assert!(i.is_hidden(), "{what} must not unhide it");
+        }
+        i.unhide();
+        assert!(!i.is_hidden());
+        i.unhide();
+        assert!(!i.is_hidden(), "unhiding one in focus changes nothing");
     }
 
     #[test]

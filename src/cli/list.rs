@@ -81,6 +81,7 @@ pub(crate) struct SessionJson {
     pub(crate) snoozed_until: Option<chrono::DateTime<chrono::Utc>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) pinned_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub(crate) hidden: bool,
     pub(crate) workspace_repos: Vec<WorkspaceRepoJson>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) worktree: Option<WorktreeJson>,
@@ -130,6 +131,7 @@ fn session_json(inst: &Instance, profile: &str, systemd_active: bool) -> Session
         archived_at: row.archived_at,
         snoozed_until: row.active_snoozed_until,
         pinned_at: row.pinned_at,
+        hidden: row.hidden_at.is_some(),
         workspace_repos: row
             .workspace_repos
             .iter()
@@ -637,6 +639,17 @@ mod tests {
         assert_eq!(json.state, "trashed");
         assert!(json.trashed_at.is_some());
         assert!(json.archived_at.is_none());
+    }
+
+    #[test]
+    fn session_json_says_whether_the_session_is_hidden() {
+        let mut inst = Instance::new("z", "/repo");
+        let hidden = |i: &Instance| {
+            serde_json::to_value(session_json(i, "p", false)).unwrap()["hidden"].clone()
+        };
+        assert_eq!(hidden(&inst), serde_json::json!(false));
+        inst.hide();
+        assert_eq!(hidden(&inst), serde_json::json!(true));
     }
 
     #[test]

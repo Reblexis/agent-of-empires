@@ -73,6 +73,9 @@ export interface SessionResponse {
   /** Null once the snooze expires, so any non-null value is an active snooze. */
   snoozed_until?: string | null;
   trashed_at?: string | null;
+  /** When the session was hidden from the list; absent while in focus.
+   *  See docs/guides/session-focus.md. */
+  hidden_at?: string | null;
   /** Needs attention (unreviewed finished turn or manual flag). */
   unread?: boolean;
   has_managed_worktree: boolean;

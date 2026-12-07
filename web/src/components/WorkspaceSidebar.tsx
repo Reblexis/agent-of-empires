@@ -34,6 +34,7 @@ import { TaskCardList } from "./sidebar/TaskCardList";
 import { SessionRow } from "./sidebar/SessionRow";
 import { FacetPanel, SidebarToolbar } from "./sidebar/SidebarToolbar";
 import { TrashMenu } from "./sidebar/TrashMenu";
+import { FocusCount, HiddenSection } from "./sidebar/HiddenSection";
 import { useFacetFilter } from "./sidebar/useFacetFilter";
 import { useSidebarSelection } from "./sidebar/useSidebarSelection";
 import { useSidebarWidth } from "./sidebar/useSidebarWidth";
@@ -47,6 +48,10 @@ interface Props {
   orgGroups: OrgNestedGroup[];
   /** Workspaces whose every session is trashed, computed by the parent from the unsliced list. */
   trashedWorkspaces?: Workspace[];
+  /** Live hidden sessions' workspaces, for the Hidden section (docs/guides/session-focus.md). */
+  hiddenWorkspaces?: Workspace[];
+  focus?: { active: number; hidden: number; hiddenNeedsYou: boolean };
+  onHiddenToggle?: (ws: Workspace, hidden: boolean) => void;
   onToggleSubgroup: (repoId: string, groupPath: string) => void;
   onToggleOrg: (orgId: string) => void;
   onToggleOrgRepo: (orgId: string, repoId: string) => void;
@@ -125,6 +130,7 @@ export function WorkspaceSidebar(props: Props) {
   const [facetOpen, setFacetOpen] = useState(false);
   const filterRef = useRef<HTMLInputElement>(null);
   const [sunkExpanded, toggleSunkExpanded] = usePersistedFlag("aoe-sidebar-sunk-expanded", false);
+  const [hiddenExpanded, toggleHiddenExpanded] = usePersistedFlag("aoe-sidebar-hidden-expanded", false);
   // The compact rail has no filter controls, so a query typed earlier stops applying without being cleared.
   const activeFilterQuery = compact ? "" : filterQuery;
   const q = activeFilterQuery.trim().toLowerCase();
@@ -272,6 +278,7 @@ export function WorkspaceSidebar(props: Props) {
       onArchiveToggle: triage.archiveToggle,
       onSnooze: triage.snooze,
       onUnreadToggle: triage.unreadToggle,
+      onHiddenToggle: readOnly ? undefined : props.onHiddenToggle,
       bulkApi: selection.rowBulkApi,
     }),
   };
@@ -342,23 +349,28 @@ export function WorkspaceSidebar(props: Props) {
             onClose={props.onToggle}
           />
 
-          <div className={`flex gap-1 pb-2 ${compact ? "px-1 flex-col" : "px-3"}`} aria-label="Session activity view">
-            {([true, false] as const).map((onlyActive) => (
-              <button
-                key={String(onlyActive)}
-                type="button"
-                aria-label={onlyActive ? "Active sessions" : "All sessions"}
-                aria-pressed={activeOnly === onlyActive}
-                onClick={() => updateWebSettings({ sidebarActiveOnly: onlyActive })}
-                className={`flex-1 rounded-md px-2 py-1.5 text-xs cursor-pointer transition-colors ${
-                  activeOnly === onlyActive
-                    ? "bg-brand-500/15 text-brand-500"
-                    : "text-text-dim hover:text-text-secondary hover:bg-surface-700/40"
-                }`}
-              >
-                {onlyActive ? "Active" : "All"}
-              </button>
-            ))}
+          <div className={`flex items-center gap-2 pb-2 ${compact ? "px-1 flex-col" : "px-3"}`}>
+            {!compact && props.focus && (
+              <FocusCount focus={props.focus} expanded={hiddenExpanded} onToggle={toggleHiddenExpanded} />
+            )}
+            <div className={`flex flex-1 gap-1 ${compact ? "flex-col w-full" : ""}`} aria-label="Session activity view">
+              {([true, false] as const).map((onlyActive) => (
+                <button
+                  key={String(onlyActive)}
+                  type="button"
+                  aria-label={onlyActive ? "Active sessions" : "All sessions"}
+                  aria-pressed={activeOnly === onlyActive}
+                  onClick={() => updateWebSettings({ sidebarActiveOnly: onlyActive })}
+                  className={`flex-1 rounded-md px-2 py-1.5 text-xs cursor-pointer transition-colors ${
+                    activeOnly === onlyActive
+                      ? "bg-brand-500/15 text-brand-500"
+                      : "text-text-dim hover:text-text-secondary hover:bg-surface-700/40"
+                  }`}
+                >
+                  {onlyActive ? "Active" : "All"}
+                </button>
+              ))}
+            </div>
           </div>
 
           {!compact && <CentralSwitch />}
@@ -438,6 +450,14 @@ export function WorkspaceSidebar(props: Props) {
                 onReorderGroups={props.onReorderGroups}
                 onReorderWorkspaces={props.onReorderWorkspaces}
                 dragSuppressRef={dragSuppressRef}
+              />
+            )}
+
+            {hiddenExpanded && !compact && (
+              <HiddenSection
+                workspaces={props.hiddenWorkspaces ?? []}
+                rowProps={ctx.rowProps}
+                onUnhide={readOnly || !props.onHiddenToggle ? undefined : (ws) => props.onHiddenToggle!(ws, false)}
               />
             )}
 
