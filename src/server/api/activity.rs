@@ -18,6 +18,8 @@ use crate::server::state::AppState;
 pub struct ReplayQuery {
     from: i64,
     to: i64,
+    #[serde(default)]
+    totals: Option<u8>,
 }
 
 /// A day is at most 25 hours (a daylight-saving day).
@@ -29,6 +31,21 @@ pub async fn get_activity_replay(
 ) -> Response {
     if q.to <= q.from || q.to - q.from > MAX_SPAN_MS {
         return StatusCode::BAD_REQUEST.into_response();
+    }
+    let (from, to) = (q.from, q.to);
+    if q.totals == Some(1) {
+        let built = tokio::task::spawn_blocking(move || {
+            let dir = crate::session::get_app_dir().ok()?;
+            let text = std::fs::read_to_string(dir.join("activity-log.jsonl")).unwrap_or_default();
+            let log = replay::read_log(&text, from, to);
+            let end = to.min(chrono::Utc::now().timestamp_millis());
+            Some(replay::totals_only(&log, from, end))
+        })
+        .await;
+        return match built {
+            Ok(Some(body)) => Json(body).into_response(),
+            _ => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+        };
     }
     let live: HashMap<String, Vec<PathBuf>> = state
         .instances
@@ -42,7 +59,6 @@ pub async fn get_activity_replay(
             )
         })
         .collect();
-    let (from, to) = (q.from, q.to);
     let built = tokio::task::spawn_blocking(move || {
         let dir = crate::session::get_app_dir().ok()?;
         let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
@@ -58,7 +74,7 @@ pub async fn get_activity_replay(
                 let fresh = std::fs::metadata(&path)
                     .and_then(|m| m.modified())
                     .is_ok_and(|m| m >= since);
-                let Some(text) = fresh.then(|| std::fs::read_to_string(&path).ok()).flatten()
+                let Some(text) = fresh.then(|| replay::read_since(&path, from).ok()).flatten()
                 else {
                     continue;
                 };

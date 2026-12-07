@@ -56,6 +56,11 @@ caller's midnight to the next, at most 25 hours) from this log, `sends.log` and 
 - `unknown`: spans without an `alive` line, where nothing is known.
 - `first`: when the log's first line was written.
 
+With `&totals=1` only this log is read, for a cheap count: the answer holds
+`from`, `touched`, `front` (from `open` alone) and `totals`, nothing else.
+
+A transcript is read from its end back to the day's start, never whole.
+
 A view that is not active (focus lost to another window) ends nothing: it is
 neither `open` nor away. A session's transcripts are found by every
 `conversation` the log recorded for it.
