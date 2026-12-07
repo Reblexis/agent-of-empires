@@ -180,13 +180,13 @@ tasks inside every task above it, from the topmost down, so a block's task
 shows the task it is part of above it and its own parts under it; a topmost
 task is drawn once, in the first section that reaches it.
 
-A task with parts, done criteria or a description has a toggle. At first the
+A task with parts or done criteria has a toggle. At first the
 task on now is open, a task above a task that is open now or coming up is open
 only down to it, with a row for the rest of its parts (`9 more subtasks, 1
 done`) that opens them all, and every other task is closed. An open task shows
-its done criteria in two lines; tapping them shows the rest of the task: its
-window, its percent and time, its main session and its description. Hovering
-over a task's title shows all of it, open or not.
+its done criteria in two lines; tapping them shows them whole with its window,
+its percent and time and its main session. Hovering over a task's title shows
+all of that and its description, open or not.
 
 A row shows the task's title and, on the right, its percent, on every task at
 every depth, done ones included (100%). Under the title it shows, where they apply: its number; `working` when a

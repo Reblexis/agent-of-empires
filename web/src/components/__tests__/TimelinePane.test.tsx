@@ -238,9 +238,11 @@ it("an open task shows its done criteria, and the rest of the task on a tap or o
     "Done when: the review is sent.\n13:00 to 15:00\n20% done · 30m in · 1h 30m left\nMain session: Control\nRead the notes first.",
   );
   expect(screen.getByText("Later").parentElement!.title).toContain("Done when: it is later.");
+  expect(details.querySelector("span")!.className).toContain("line-clamp-2");
   act(() => details.click());
   expect(details.textContent).toContain("Main session: Control");
-  expect(details.textContent).toContain("Read the notes first.");
+  // Viktor, 6 Dec 2026: "the descriptions are way too long". The description is read on hover only.
+  expect(details.textContent).not.toContain("Read the notes first.");
   act(() => screen.getByRole("button", { name: "Show #46" }).click());
   expect(screen.getByTestId("timeline-task-details-46").textContent).toBe("Done when: it is later.");
 });
