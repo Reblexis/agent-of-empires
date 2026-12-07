@@ -4,6 +4,7 @@ import { buildTaskGroups, NO_TASK_GROUP_ID } from "./sidebarGroups";
 import { parseTaskInput, sessionTask, taskLabel, titleInCard } from "./sessionTask";
 import { plannerTaskMap, type PlannerSnapshot, type PlannerTask } from "./plannerTimeline";
 import type { SessionResponse, Workspace } from "./types";
+import { listedSessions } from "./sessionFocus";
 
 const s = (id: string, over: Partial<SessionResponse> = {}) =>
   ({ id, title: id, status: "Idle", priority: 0, group_path: "", ...over }) as SessionResponse;
@@ -221,6 +222,56 @@ describe("subtask sessions of a block", () => {
     expect(shape.slice(2).sort()).toEqual([
       [2120, 1793],
       [2121, 1793],
+    ]);
+  });
+});
+
+// docs/guides/session-tasks.md "Tasks inside tasks", docs/guides/session-focus.md
+describe("hidden sessions still show their task cards", () => {
+  const t = (number: number, status: string, parent: number | null = null) =>
+    ({ id: `id${number}`, number, title: `t${number}`, status, parent, startDate: null, dueDate: null }) as PlannerTask;
+  it("draws a card only for a visible session; a done or missed task without one is not drawn around its parts", () => {
+    const HID = "2026-12-07T10:00:00Z";
+    const snapshot = {
+      tasks: [
+        t(2037, "done"),
+        t(2295, "open", 2037),
+        t(2053, "missed"),
+        t(2294, "done", 2053),
+        t(2353, "done", 2294),
+        t(2254, "done"),
+        t(2010, "open"),
+        t(2400, "open"),
+        t(2401, "open", 2400),
+      ],
+      timeZone: "UTC",
+    } as unknown as PlannerSnapshot;
+    const sessions = [
+      s("block2", { task: 2295, signal: "info" }),
+      s("post", { task: 2353, signal: "info" }),
+      s("outbound", { task: 2254, signal: "info" }),
+      s("parked", { task: 2010, signal: "answer", priority: 7, hidden_at: HID }),
+      s("parked-too", { task: 2037, signal: "info", hidden_at: HID }),
+      s("part", { task: 2401, signal: "info" }),
+    ];
+    const groups = buildTaskGroups(
+      listedSessions(sessions).map((x) => ws(x)),
+      {
+        idleDecayWindowMs: 0,
+        sortMode: "attention",
+        tasks: plannerTaskMap(snapshot),
+        isCollapsed: () => false,
+        areSubsessionsHidden: () => false,
+      },
+    );
+    const shape = groups.map((g) => [g.task?.number, g.task?.parent ?? null]);
+    // An open parent is still drawn around its part without a session of its own.
+    expect(shape.sort()).toEqual([
+      [2254, null],
+      [2295, null],
+      [2353, null],
+      [2400, null],
+      [2401, 2400],
     ]);
   });
 });

@@ -166,7 +166,7 @@ export function plannerTaskMap(
     }
   };
   const tasks = new Map<number, TaskInfo>();
-  const add = (t: Omit<PlannerTask, "status">, closed: boolean) => {
+  const add = (t: Omit<PlannerTask, "status"> & { status: string }, closed: boolean) => {
     if (tasks.has(t.number)) return;
     tasks.set(t.number, {
       title: t.title,
@@ -178,6 +178,7 @@ export function plannerTaskMap(
       doneWhen: t.doneWhen ?? null,
       description: t.description ?? null,
       ...(closed ? { closed } : {}),
+      ...(t.status === "done" || t.status === "missed" ? { finished: true } : {}),
     });
   };
   for (const t of snapshot.tasks) add(t, false);

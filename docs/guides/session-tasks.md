@@ -128,10 +128,11 @@ under that task, after the parent's own sessions. The parent's row is shown
 even when it has no session of its own; clicking it then hides or shows what
 is under it.
 
-This holds whatever state the planner gives either task: a part that is done
-still sits under its parent while it has a session, and a parent that is
-done or changed is still drawn above its parts. A parent the planner does not
-have at all is not drawn, and its parts are top rows. aoe only reads the
+A part that is done still sits under its parent while it has a session. A
+task that is done or missed is drawn only while a session shown in the list is
+on it, [hidden](session-focus.md) sessions not counting: otherwise its parts
+sit under its nearest drawn ancestor, or are top rows. A parent the planner
+does not have at all is not drawn either, and its parts are top rows. aoe only reads the
 parent, from `parent` on each task of `GET /api/planner/timeline`, where
 `linked` adds the tasks that are neither open nor missed but carried by a
 listed session, and their parents, and the parts of every task it holds, in

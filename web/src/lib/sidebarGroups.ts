@@ -324,15 +324,20 @@ export function buildTaskGroups(
     };
   };
   // The task a task is part of, when the planner lists that one and the chain of parents is not a circle.
+  // A done or missed task without a visible session is skipped: its parts go to the next drawn ancestor.
+  const drawn = (n: number) => !opts.tasks.get(n)?.finished || withSession.has(n);
   const parentTask = (task: number): number | null => {
     const parent = opts.tasks.get(task)?.parent ?? null;
     if (parent == null || !opts.tasks.has(parent)) return null;
+    const chain: number[] = [];
     const seen = new Set<number>([task]);
     for (let up: number | null = parent; up != null; up = opts.tasks.get(up)?.parent ?? null) {
       if (seen.has(up)) return null;
       seen.add(up);
+      if (!opts.tasks.has(up)) break;
+      chain.push(up);
     }
-    return parent;
+    return chain.find(drawn) ?? null;
   };
 
   const groups: SidebarGroup[] = [];

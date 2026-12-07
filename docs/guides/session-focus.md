@@ -17,6 +17,8 @@ hidden ones included, low stays the goal: hiding is not closing.
   A hidden session that needs your answer stays hidden.
 - Its subsessions that are not hidden themselves are listed as if their parent
   were not in the list.
+- A task whose sessions are all hidden has no row in the list; its hidden
+  sessions are in the Hidden section.
 
 A session leaves the hidden state only when it is unhidden. Archiving or
 trashing a hidden session keeps it hidden; restoring it brings it back hidden.

@@ -41,6 +41,8 @@ export interface TaskInfo {
   windowMinutes?: number | null;
   /** The planner lists it as neither open nor missed: it is known only to place cards, and holds nothing. */
   closed?: boolean;
+  /** Done or missed: drawn only while a visible session is on it. */
+  finished?: boolean;
 }
 
 /** `#1915 Make aoe mark ...`, or `#1915` alone when the planner does not know the task. */
