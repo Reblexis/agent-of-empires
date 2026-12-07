@@ -41,6 +41,19 @@ session with the same folder, agent and profile as the row's session and that
 session as its parent, and opens it. A session never becomes a subsession of
 itself or of one of its own descendants.
 
+Wherever sessions are drawn nested (the dashboard, the TUI and `aoe list`),
+the parent a session is drawn under follows the task tree, not who started it:
+
+- a session whose own task (rules 1 and 2 above) is part of another task, at
+  any depth, is drawn under the main session of the nearest such task that has
+  one, and at the top when none has;
+- a session whose own task is part of no other task is drawn at the top,
+  whatever parent it was started with;
+- a session without a task of its own is drawn under the parent it was started
+  with.
+
+The parent it was started with is still stored, and rule 3 still reads it.
+
 ## The list by task
 
 The sidebar's grouping axis **By task** is the default. It draws the task tree:
