@@ -19,7 +19,7 @@ const savedLayout = (active = "context") => ({
 
 it("Diff and Terminal no longer clutter the default dock, but remain opt-in", () => {
   const { result } = renderHook(() => usePaneLayout("fresh"));
-  expect(dockTabs(result.current.layout, "right")).toEqual(["foryou", "context", "timeline", "inbox"]);
+  expect(dockTabs(result.current.layout, "right")).toEqual(["foryou", "context", "timeline", "inbox", "utility"]);
   act(() => result.current.openTab("diff", "right"));
   act(() => result.current.toggleKind("terminal", "right"));
   expect(dockTabs(result.current.layout, "right")).toEqual([
@@ -27,6 +27,7 @@ it("Diff and Terminal no longer clutter the default dock, but remain opt-in", ()
     "context",
     "timeline",
     "inbox",
+    "utility",
     "diff",
     "terminal:0",
   ]);
@@ -45,7 +46,13 @@ it("existing starter tabs disappear once, while additional terminals and reopene
   const first = renderHook(({ id }) => usePaneLayout(id), { initialProps: { id: "a" } });
   for (const id of ["a", "b"]) {
     first.rerender({ id });
-    expect(dockTabs(first.result.current.layout, "right")).toEqual(["foryou", "context", "timeline", "inbox"]);
+    expect(dockTabs(first.result.current.layout, "right")).toEqual([
+      "foryou",
+      "context",
+      "timeline",
+      "inbox",
+      "utility",
+    ]);
     expect(dockTabs(first.result.current.layout, "bottom")).toEqual(["terminal:2"]);
     expect(first.result.current.layout.collapsed.bottom).toBe(true);
     expect(first.result.current.layout.nextTerminalIndex).toBe(3);
@@ -59,18 +66,25 @@ it("existing starter tabs disappear once, while additional terminals and reopene
     "context",
     "timeline",
     "inbox",
+    "utility",
     "diff",
     "terminal:0",
   ]);
   second.unmount();
   const fresh = renderHook(() => usePaneLayout("new"));
-  expect(dockTabs(fresh.result.current.layout, "right")).toEqual(["foryou", "context", "timeline", "inbox"]);
+  expect(dockTabs(fresh.result.current.layout, "right")).toEqual(["foryou", "context", "timeline", "inbox", "utility"]);
   expect(JSON.parse(localStorage.getItem("aoe-web-settings")!).desktopFontSize).toBe(17);
   fresh.unmount();
   // A stale server preference snapshot must not restore the old defaults on reload.
   localStorage.setItem("aoe-web-settings", JSON.stringify({ autoOpenDiffPane: true, autoOpenTerminalPane: true }));
   const restored = renderHook(() => usePaneLayout("another"));
-  expect(dockTabs(restored.result.current.layout, "right")).toEqual(["foryou", "context", "timeline", "inbox"]);
+  expect(dockTabs(restored.result.current.layout, "right")).toEqual([
+    "foryou",
+    "context",
+    "timeline",
+    "inbox",
+    "utility",
+  ]);
   restored.unmount();
   const prefs = renderHook(() => useWebSettings());
   act(() => prefs.result.current.update({ autoOpenDiffPane: true, autoOpenTerminalPane: true }));
@@ -81,6 +95,7 @@ it("existing starter tabs disappear once, while additional terminals and reopene
     "context",
     "timeline",
     "inbox",
+    "utility",
   ]);
 });
 

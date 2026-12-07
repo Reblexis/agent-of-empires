@@ -154,13 +154,16 @@ describe("usePaneLayout migration + persistence", () => {
       JSON.stringify({ diff: { open: true, dock: "right" }, terminal: { open: true, dock: "bottom" } }),
     );
     const { layout: l } = hook().current;
-    expect([dockTabs(l, "right"), dockTabs(l, "bottom")]).toEqual([["foryou", "context", "timeline", "inbox"], []]);
+    expect([dockTabs(l, "right"), dockTabs(l, "bottom")]).toEqual([
+      ["foryou", "context", "timeline", "inbox", "utility"],
+      [],
+    ]);
   });
 
   it("migrates the legacy collapsed flag to empty docks except the ensured context tab", () => {
     localStorage.setItem("aoe-right-collapsed", "1");
     const { layout: l } = hook().current;
-    expect([dockTabs(l, "right"), l.bottom]).toEqual([["foryou", "context", "timeline", "inbox"], []]);
+    expect([dockTabs(l, "right"), l.bottom]).toEqual([["foryou", "context", "timeline", "inbox", "utility"], []]);
   });
 
   it("opens For you as the active right tab on every session, once (docs/guides/session-for-you.md)", () => {
@@ -171,7 +174,14 @@ describe("usePaneLayout migration + persistence", () => {
 
   it("adds context to a stored layout that predates the pane", () => {
     persistV2([{ tabs: ["diff"], active: "diff" }]);
-    expect(dockTabs(hook().current.layout, "right")).toEqual(["foryou", "diff", "context", "timeline", "inbox"]);
+    expect(dockTabs(hook().current.layout, "right")).toEqual([
+      "foryou",
+      "diff",
+      "context",
+      "timeline",
+      "inbox",
+      "utility",
+    ]);
   });
 
   it("does not resurrect an explicitly closed context tab, and reopen clears the ledger", () => {
@@ -223,7 +233,7 @@ describe("usePaneLayout migration + persistence", () => {
     persistV2([{ tabs: ["diff", "diff", "terminal:0"], active: "diff" }], [{ tabs: ["diff"], active: "diff" }]);
     const { layout: l } = hook().current;
     expect([dockTabs(l, "right"), dockTabs(l, "bottom")]).toEqual([
-      ["foryou", "diff", "terminal:0", "context", "timeline", "inbox"],
+      ["foryou", "diff", "terminal:0", "context", "timeline", "inbox", "utility"],
       [],
     ]);
   });
@@ -234,7 +244,7 @@ describe("usePaneLayout migration + persistence", () => {
       { tabs: ["terminal:0"], active: "terminal:0" },
     ]);
     expect(groups(hook().current.layout)).toEqual([
-      [["foryou", "diff", "context", "timeline", "inbox"], "foryou"],
+      [["foryou", "diff", "context", "timeline", "inbox", "utility"], "foryou"],
       [["terminal:0"], "terminal:0"],
     ]);
   });
@@ -243,9 +253,16 @@ describe("usePaneLayout migration + persistence", () => {
     localStorage.setItem("aoe-right-collapsed", "1");
     const result = hook();
     act(() => result.current.toggleKind("terminal", "right"));
-    expect(dockTabs(result.current.layout, "right")).toEqual(["foryou", "context", "timeline", "inbox", "terminal:0"]);
+    expect(dockTabs(result.current.layout, "right")).toEqual([
+      "foryou",
+      "context",
+      "timeline",
+      "inbox",
+      "utility",
+      "terminal:0",
+    ]);
     act(() => result.current.toggleKind("terminal", "right"));
-    expect(dockTabs(result.current.layout, "right")).toEqual(["foryou", "context", "timeline", "inbox"]);
+    expect(dockTabs(result.current.layout, "right")).toEqual(["foryou", "context", "timeline", "inbox", "utility"]);
   });
 });
 
@@ -263,11 +280,11 @@ describe("usePaneLayout outside a repository (#4574)", () => {
 
   it.each([
     // [outside, autoOpenTerminalPane, seeded tabs]; context is ensured on every session (LOCAL PATCH).
-    [false, true, ["foryou", "diff", "terminal:0", "context", "timeline", "inbox"]],
+    [false, true, ["foryou", "diff", "terminal:0", "context", "timeline", "inbox", "utility"]],
     // Not yet known: Diff waits for the Session row.
-    [null, true, ["foryou", "terminal:0", "context", "timeline", "inbox"]],
-    [true, true, ["foryou", "terminal:0", "context", "timeline", "inbox"]],
-    [true, false, ["foryou", "context", "timeline", "inbox"]],
+    [null, true, ["foryou", "terminal:0", "context", "timeline", "inbox", "utility"]],
+    [true, true, ["foryou", "terminal:0", "context", "timeline", "inbox", "utility"]],
+    [true, false, ["foryou", "context", "timeline", "inbox", "utility"]],
   ])("outside=%s terminal=%s seeds %o, whatever autoOpenDiffPane says", (outside, terminal, expected) => {
     seededTemplate();
     localStorage.setItem(

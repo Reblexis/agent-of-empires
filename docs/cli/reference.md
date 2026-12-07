@@ -14,6 +14,8 @@ This document contains the help content for the `aoe` command-line program.
 * [`aoe log-level`↴](#aoe-log-level)
 * [`aoe remove`↴](#aoe-remove)
 * [`aoe send`↴](#aoe-send)
+* [`aoe utility`↴](#aoe-utility)
+* [`aoe utility estimate`↴](#aoe-utility-estimate)
 * [`aoe status`↴](#aoe-status)
 * [`aoe killall`↴](#aoe-killall)
 * [`aoe central`↴](#aoe-central)
@@ -37,6 +39,8 @@ This document contains the help content for the `aoe` command-line program.
 * [`aoe session set-base`↴](#aoe-session-set-base)
 * [`aoe session snooze`↴](#aoe-session-snooze)
 * [`aoe session unsnooze`↴](#aoe-session-unsnooze)
+* [`aoe session hide`↴](#aoe-session-hide)
+* [`aoe session unhide`↴](#aoe-session-unhide)
 * [`aoe session favorite`↴](#aoe-session-favorite)
 * [`aoe session unfavorite`↴](#aoe-session-unfavorite)
 * [`aoe session color`↴](#aoe-session-color)
@@ -171,6 +175,7 @@ Run without arguments to launch the TUI dashboard.
 * `log-level` — Get or set the running daemon's log filter at runtime. Pass a bare level (debug/info/...) for the safe expansion, or `--filter <expr>` for raw EnvFilter syntax. `--get` prints the current filter. Changes are ephemeral and lost on daemon restart
 * `remove` — Remove a session
 * `send` — Send a message to a running agent session
+* `utility` — Record a task's utility estimate when its refresh asks for one (docs/guides/task-utility.md)
 * `status` — Show session status summary
 * `killall` — Force-stop everything aoe is running: the serve daemon, all agent workers, and all aoe tmux sessions. Destructive and unprompted
 * `central` — Show, pause or resume the central agent's part in aoe. While paused, aoe ignores the owners file and every session is an ordinary one
@@ -396,6 +401,35 @@ A Claude Code session is typed into only while its input box is empty; while it 
 
 
 
+## `aoe utility`
+
+Record a task's utility estimate when its refresh asks for one (docs/guides/task-utility.md)
+
+**Usage:** `aoe utility <COMMAND>`
+
+###### **Subcommands:**
+
+* `estimate` — Record your best estimate of each term of a task's utility, in the order the refresh request listed them: the market's value at the term's date if work on the task stops now, and if it is finished
+
+
+
+## `aoe utility estimate`
+
+Record your best estimate of each term of a task's utility, in the order the refresh request listed them: the market's value at the term's date if work on the task stops now, and if it is finished
+
+**Usage:** `aoe utility estimate --stop <STOP> --finish <FINISH> <TASK>`
+
+###### **Arguments:**
+
+* `<TASK>` — The task number
+
+###### **Options:**
+
+* `--stop <STOP>` — One value per term if work stops now, comma separated
+* `--finish <FINISH>` — One value per term if the task is finished, comma separated
+
+
+
 ## `aoe status`
 
 Show session status summary
@@ -481,6 +515,8 @@ Manage session lifecycle (start, stop, attach, etc.)
 * `set-base` — Set or clear the per-session diff base branch. The diff view compares the worktree against this ref instead of the auto-detected default. Useful when the PR target differs from the project default (stacked PRs, hotfix off `release/*`, renamed default branch). See #970
 * `snooze` — Snooze a session for a duration (temporary archive, auto wakes)
 * `unsnooze` — Wake a snoozed session immediately
+* `hide` — Hide a session from the dashboard's session list. It keeps running and keeps its status and priority; only `unhide` brings it back. See docs/guides/session-focus.md
+* `unhide` — Bring a hidden session back into focus, onto the session list
 * `favorite` — Mark a session as a favorite. With `session.favorites_first` on (the default), favorited rows pin to the top of their sibling scope in every sort order; with it off, they pin within their status tier in the Attention sort only. Either way the row shows a `✦` in the session list gutter wherever the pin applies. Snoozing a favorite suspends the pin until it wakes
 * `unfavorite` — Clear the favorite flag on a session
 * `color` — Set (or clear) a per-session color label, rendered as a colored dot in the web sidebar for at-a-glance status signaling. Intended for a running agent to flag its own state, e.g. `aoe session color $(aoe session current -q) red`. Colors: `red` (needs attention), `amber` (working), `green` (done); `none` clears it
@@ -755,6 +791,30 @@ Wake a snoozed session immediately
 
 
 
+## `aoe session hide`
+
+Hide a session from the dashboard's session list. It keeps running and keeps its status and priority; only `unhide` brings it back. See docs/guides/session-focus.md
+
+**Usage:** `aoe session hide [IDENTIFIER]`
+
+###### **Arguments:**
+
+* `<IDENTIFIER>` — Session ID or title. Defaults to `$AOE_INSTANCE_ID`, the session this runs in
+
+
+
+## `aoe session unhide`
+
+Bring a hidden session back into focus, onto the session list
+
+**Usage:** `aoe session unhide [IDENTIFIER]`
+
+###### **Arguments:**
+
+* `<IDENTIFIER>` — Session ID or title. Defaults to `$AOE_INSTANCE_ID`, the session this runs in
+
+
+
 ## `aoe session favorite`
 
 Mark a session as a favorite. With `session.favorites_first` on (the default), favorited rows pin to the top of their sibling scope in every sort order; with it off, they pin within their status tier in the Attention sort only. Either way the row shows a `✦` in the session list gutter wherever the pin applies. Snoozing a favorite suspends the pin until it wakes
@@ -916,7 +976,7 @@ Score how soon this session needs you, 0 to 10, or `clear`. An agent runs it at 
 
 ###### **Options:**
 
-* `--state <STATE>` — What the session is to the user now: `answer` (it needs one), `info` (nothing needed, worth reading) or `done` (task complete, closable). The dashboard colors the row by it; a stopped session without one shows yellow
+* `--state <STATE>` — What the session is to the user now: `answer` (it needs one), `info` (nothing needed, worth reading) or `done` (task complete, closable). The dashboard colors the row by it; a stopped session without one shows yellow. With a line it also adds an item to the session's For you queue (docs/guides/session-for-you.md)
 
   Possible values:
   - `answer`:

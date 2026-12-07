@@ -305,6 +305,7 @@ pub enum Commands {
 
 pub const CLI_COMMAND_NAMES: &[&str] = &[
     "add",
+    "utility",
     "agents",
     "init",
     "list",

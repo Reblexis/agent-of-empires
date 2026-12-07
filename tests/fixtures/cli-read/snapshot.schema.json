@@ -310,6 +310,9 @@
         "trashed_at": {
           "oneOf": [{ "$ref": "#/$defs/timestamp" }, { "type": "null" }]
         },
+        "hidden_at": {
+          "oneOf": [{ "$ref": "#/$defs/timestamp" }, { "type": "null" }]
+        },
         "active_snoozed_until": {
           "oneOf": [{ "$ref": "#/$defs/timestamp" }, { "type": "null" }]
         },

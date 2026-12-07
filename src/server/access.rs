@@ -322,6 +322,11 @@ pub(super) const CITYHALL_MUTATION_ALLOW: &[(&str, &str)] = &[
 /// Mutating routes deliberately UNREACHABLE in CityHall.
 #[cfg(test)]
 pub(super) const CITYHALL_MUTATION_DENY: &[(&str, &str)] = &[
+    // Viktor's own tooling: the central agent, a session's For you queue and
+    // the task utility refresh have no CityHall client.
+    ("POST", "/api/central"),
+    ("POST", "/api/sessions/{id}/for-you/close"),
+    ("POST", "/api/task-utility/{task}/refresh"),
     // Terminal surface. The context recap is terminal-derived text, so it is
     // denied with the rest of the pane/output reads.
     ("POST", "/api/sessions/{id}/terminal-context"),
