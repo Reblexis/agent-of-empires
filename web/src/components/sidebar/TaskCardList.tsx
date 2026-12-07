@@ -182,7 +182,7 @@ export function TaskCardList({
               return next;
             })
           }
-          className={`block w-full cursor-pointer text-left ${showsAll ? "" : "line-clamp-2"}`}
+          className={`w-full cursor-pointer text-left ${showsAll ? "block" : "line-clamp-2"}`}
         >
           {criteria || "Details"}
         </button>

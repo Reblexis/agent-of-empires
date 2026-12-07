@@ -98,3 +98,10 @@ export function descriptionRest(description?: string | null): string {
     .join("\n\n")
     .trim();
 }
+
+/** The length of a timed window in minutes, from the planner's wall-clock time points; null unless both have a time. */
+export function windowMinutes(start?: string | null, due?: string | null): number | null {
+  if (!start?.includes("T") || !due?.includes("T")) return null;
+  const ms = Date.parse(`${due.slice(0, 16)}:00Z`) - Date.parse(`${start.slice(0, 16)}:00Z`);
+  return Number.isFinite(ms) && ms > 0 ? Math.round(ms / 60_000) : null;
+}

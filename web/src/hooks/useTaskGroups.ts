@@ -6,12 +6,26 @@ import { dayBounds } from "../lib/replay";
 import { buildTaskTree, taskClock, type TaskTree } from "../lib/taskTree";
 import { buildTaskGroups, type SidebarGroup } from "../lib/sidebarGroups";
 import type { PluginSortContext, SidebarSortMode } from "../lib/sidebarSort";
-import type { TaskInfo } from "../lib/sessionTask";
+import { windowMinutes, type TaskInfo } from "../lib/sessionTask";
 import { useIdleDecayWindowMs } from "../lib/idleDecay";
 import { useCollapsedKeys } from "./useCollapsedKeys";
 
 const TITLES_REFRESH_MS = 60_000;
-const REPLAY_REFRESH_MS = 120_000;
+const REPLAY_REFRESH_MS = 300_000;
+
+// One replay read shared by every reader (sidebar, Timeline): it costs the server seconds.
+let replayCache: { key: string; at: number; value: Promise<ReadonlyMap<string, number> | null> } | null = null;
+function ownSecondsOf(day: string, timeZone: string): Promise<ReadonlyMap<string, number> | null> {
+  const key = `${day} ${timeZone}`;
+  if (replayCache && replayCache.key === key && Date.now() - replayCache.at < REPLAY_REFRESH_MS - 5_000)
+    return replayCache.value;
+  const { from, to } = dayBounds(day, timeZone);
+  const value = getActivityReplay(from, to)
+    .then((r) => (r?.totals ? new Map(r.totals.map((t) => [t.session, t.seconds] as const)) : null))
+    .catch(() => null);
+  replayCache = { key, at: Date.now(), value };
+  return value;
+}
 const NOW_TICK_MS = 20_000;
 
 interface PlannerTasks {
@@ -75,9 +89,8 @@ export function useOwnSeconds(timeZone: string | null, day: string | null): Read
     if (!timeZone || !day) return;
     let live = true;
     const load = async () => {
-      const { from, to } = dayBounds(day, timeZone);
-      const replay = await getActivityReplay(from, to).catch(() => null);
-      if (live && replay?.totals) setOwn(new Map(replay.totals.map((t) => [t.session, t.seconds])));
+      const totals = await ownSecondsOf(day, timeZone);
+      if (live && totals) setOwn(totals);
     };
     void load();
     const timer = setInterval(() => void load(), REPLAY_REFRESH_MS);
@@ -114,7 +127,7 @@ export function usePlannerTree(
         progress: node.percent,
         ownMinutes: node.ownSeconds == null ? null : Math.round(node.ownSeconds / 60),
         timeIn,
-        windowMinutes: timeIn != null && clock?.minutesLeft != null ? timeIn + clock.minutesLeft : null,
+        windowMinutes: windowMinutes(node.task.startDate, node.task.dueDate),
       });
     }
     return { tree, tasks, timeZone, now };

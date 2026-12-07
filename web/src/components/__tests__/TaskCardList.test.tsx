@@ -7,7 +7,7 @@ import { TaskCardList } from "../sidebar/TaskCardList";
 import type { ListContext } from "../sidebar/GroupLists";
 import { buildTaskGroups } from "../../lib/sidebarGroups";
 import { standingSummary } from "../../lib/sessionSignal";
-import { taskTimeLine } from "../../lib/sessionTask";
+import { taskTimeLine, windowMinutes } from "../../lib/sessionTask";
 import type { SessionResponse, Workspace } from "../../lib/types";
 
 vi.mock("../sidebar/SessionRow", () => ({
@@ -325,5 +325,18 @@ describe("Viktor 6 Dec: criteria and other task information visible upon expansi
     const hover = row.getByTestId("task-card-top").getAttribute("title")!;
     expect(hover.split("\n")[0]).toBe("Done when: every asked change is built and checked.");
     expect(hover).toContain("14:45 to 16:15");
+  });
+});
+
+describe("Viktor 6 Dec live: a 1h 30m window read 2h 12m of 2h 12m", () => {
+  it("the window is its length, not the time in plus the time left", () => {
+    const cases: [string | null, string | null, number | null][] = [
+      ["2026-12-06T14:45", "2026-12-06T16:15", 90],
+      ["2026-12-06T23:30", "2026-12-07T00:15", 45],
+      // A window without times of day has no clock length.
+      ["2026-12-06", "2026-12-06", null],
+      [null, "2026-12-06T16:15", null],
+    ];
+    for (const [start, due, want] of cases) expect(windowMinutes(start, due), `${start} ${due}`).toBe(want);
   });
 });
