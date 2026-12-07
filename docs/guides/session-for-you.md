@@ -28,7 +28,7 @@ aoe session priority 0 --state done "Block 1 finished; the session can be closed
 
 - **Kind**: `answer` shows as **Needs you**, `info` as **For you**, `done` as
   **Done**. An `info` call scored 0 adds nothing: 0 says nothing is worth your
-  time. It still replaces older items, as below.
+  time.
 - **Line**: the call's text, the item's heading.
 - **Options**: the call's `--option` choices, if any; tapping one answers
   with it.
@@ -38,44 +38,66 @@ aoe session priority 0 --state done "Block 1 finished; the session can be closed
   after the call and before the next prompt. Until the turn ends the item shows
   its line alone. A session whose transcript aoe cannot read shows the line
   alone.
+- **Score**: the call's score; the session can change it later (below).
 - The same state and line called again while that item is still open adds
-  nothing.
+  nothing; the open item takes the new score.
 
 Items are kept in `<app_dir>/for-you/<session id>.json`, the newest 50 per
 session.
 
 ## When an item leaves the queue
 
-- **Done**: you pressed Done on it.
+An item stays until you have seen or answered it, or the session drops it:
+
+- **Seen**: you pressed Seen on a For you or Done item.
+- **Done**: you pressed Done on a Needs you item without answering it.
 - **Answered**: you answered it from the queue. The answer goes to the session
-  as a message from you, like the dashboard's other message boxes.
-- **Replaced**: the session ended a later turn with a state, with or without
-  a line. Each such call is the session's whole current message to you, so
-  it closes the session's older open **For you** and **Done** items. A
-  `done` call, or an `answer` call with a line (a new question), also closes
-  its older open **Needs you** items; otherwise they stay, since a question
-  stays asked until answered or asked anew. So once a session's news is out of date, its next
-  turn takes it out: the session carries over what is still useful into the
-  new line and reply, and drops the rest with `info` scored 0 or `done`. An
-  answer you typed in the terminal is covered the same way: the session's
-  next item says what is still open. Skip on the dashboard (state `done`)
-  closes every open item.
+  as a message from you that names the item it answers: `Re "<line>":
+  <answer>`.
+- **Dropped**: the session took it out (below).
+- **Skip** on the dashboard (state `done`) closes every open item.
+
+A later turn never closes an item by itself.
+
+## The session keeps its queue current
+
+Viktor, 2026-12-07: "it should be the session agent responsibility to update it
+regularly based on what still is needed from me or to be told to me because i
+haven't confirmed seeeing it.. and it should repriotize as well according to
+improatntte".
+
+Every `aoe session priority` call with a state prints the session's open items,
+numbered in the order they show, so the session sees its queue at the end of
+every turn:
+
+```sh
+aoe session for-you                 # the open items, numbered
+aoe session for-you drop 2 3        # take items 2 and 3 out
+aoe session for-you score 1 8       # item 1 now scores 8
+```
+
+At the end of each turn the session drops what no longer needs you and is not
+worth telling you any more (answered in the terminal, done, outdated, or said
+again in a newer item), keeps what still needs you or what you have not seen,
+and re-scores what changed in importance. The commands default to the session
+in `$AOE_INSTANCE_ID`; `--session <id or title>` names another.
 
 ## Where it shows
 
-- **Desktop**: the **For you** tab, first in the right dock, beside the terminal. It
-  is added once to every layout, opened and selected; closing it is
-  remembered, and the activity bar reopens it. The tab's title carries the
+- **Desktop**: **For you** is a column of its own in the right dock, first,
+  beside the terminal, with Timeline, Inbox and Context in a column next to it
+  ([Dashboard](web/dashboard.md)). It is added once to every layout; closing
+  it is remembered, and the activity bar reopens it. Its title carries the
   number of open items.
 - **Phone**: a **For you N** button beside Read and Terminal at the top of
   every terminal session opens its queue full screen in one tap; Read and
   Terminal return.
 - **Session list**: a row whose session has open items shows their number as
   a badge, on the desktop and the phone.
-- **Order**: Needs you items first, highest score first, then For you and Done
-  items, newest first. Each item shows its kind, its line, the time, and its
-  body. A Needs you item has a box to answer; every item has Done. Both are
-  hidden in read-only mode.
+- **Order**: Needs you items first, then For you and Done items; within each,
+  highest score first, then newest first. Each item shows its kind, its score,
+  its line, the time, and its body. A Needs you item has a box to answer and
+  Done; a For you or Done item has Seen. They are hidden in read-only mode.
 
 The queue belongs to the session. The [Inbox](session-inbox.md) is the list
 across sessions and keeps its own rules; nothing here is sent to any central
@@ -88,6 +110,6 @@ inbox.
 - `GET /api/sessions/{id}/for-you`: `{"items": [{"posted_at", "state",
   "score", "line", "options", "body"}]}`, the open items in the order above; `body` is
   `null` until the turn's reply is found.
-- `POST /api/sessions/{id}/for-you/close` with `{"posted_at", "how": "done" |
-  "answered"}`: closes that item; `400` for anything else, `404` for an
-  unknown item, refused in read-only mode.
+- `POST /api/sessions/{id}/for-you/close` with `{"posted_at", "how": "seen" |
+  "done" | "answered"}`: closes that item; `400` for anything else, `404` for
+  an unknown item, refused in read-only mode.

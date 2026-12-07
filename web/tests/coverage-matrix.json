@@ -1137,6 +1137,8 @@
         "web/src/App.tsx",
         "web/src/components/WorkspaceSidebar.tsx",
         "web/src/components/sidebar/SessionRow.tsx",
+        "web/src/components/DockGroups.tsx",
+        "web/src/lib/dockColumns.ts",
         "web/src/hooks/useKeyboardShortcuts.ts",
         "web/src/lib/shortcuts.ts"
       ]
@@ -4954,7 +4956,12 @@
       "id": "sessions.for-you-queue",
       "kind": "vitest",
       "risk": "medium",
-      "specs": ["src/components/__tests__/ForYouPane.test.tsx", "src/lib/__tests__/paneLayout.test.ts"],
+      "specs": [
+        "src/components/__tests__/ForYouPane.test.tsx",
+        "src/lib/__tests__/paneLayout.test.ts",
+        "src/lib/__tests__/forYouColumn.test.ts",
+        "src/components/__tests__/DockGroups.test.tsx"
+      ],
       "components": [
         "web/src/components/ForYouPane.tsx",
         "web/src/components/TerminalView.tsx",

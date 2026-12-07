@@ -2331,7 +2331,11 @@ export function getForYou(id: string, signal?: AbortSignal): Promise<{ items: Fo
 }
 
 /** Close one For you item as done or answered. Null on success, else the error. */
-export async function closeForYou(id: string, postedAt: string, how: "done" | "answered"): Promise<string | null> {
+export async function closeForYou(
+  id: string,
+  postedAt: string,
+  how: "seen" | "done" | "answered",
+): Promise<string | null> {
   try {
     const reply = await send(
       `/api/sessions/${encodeURIComponent(id)}/for-you/close`,

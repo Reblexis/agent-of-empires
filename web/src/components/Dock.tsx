@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from "react";
-import { PanelBottom, PanelRight, Plus, X, type LucideIcon } from "lucide-react";
+import { ChevronRight, PanelBottom, PanelRight, Plus, X, type LucideIcon } from "lucide-react";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, horizontalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -31,6 +31,8 @@ interface Props {
   onActivate: (id: string) => void;
   onClose: (id: string) => void;
   onMove: (id: string, dock: DockLocation) => void;
+  /** Fold this right-dock column to a strip; absent where columns do not fold. */
+  onCollapse?: () => void;
   /** Omitted on read-only servers, where the terminal ensure route is
    *  rejected, so the new-terminal control is hidden rather than dead-ended. */
   onNewTerminal?: () => void;
@@ -119,14 +121,8 @@ function SplitDropZone({
     id: `pane-split:${location}:${groupIndex}:${side}`,
     data: { type: "pane-split", dock: location, group: groupIndex, side } satisfies SplitDropData,
   });
-  const half =
-    location === "right"
-      ? side === "before"
-        ? "top-0 left-0 w-full h-1/2"
-        : "bottom-0 left-0 w-full h-1/2"
-      : side === "before"
-        ? "top-0 left-0 h-full w-1/2"
-        : "top-0 right-0 h-full w-1/2";
+  // Both docks split into side-by-side groups: the left half drops before, the right half after.
+  const half = side === "before" ? "top-0 left-0 h-full w-1/2" : "top-0 right-0 h-full w-1/2";
   return (
     <div
       ref={setNodeRef}
@@ -148,6 +144,7 @@ export function Dock({
   onClose,
   onMove,
   onNewTerminal,
+  onCollapse,
 }: Props) {
   const { activeTab, source, dropTarget } = usePaneDnd();
   const { setNodeRef: setGroupRef } = useDroppable({
@@ -211,6 +208,16 @@ export function Dock({
           >
             <MoveIcon className="size-3.5" aria-hidden />
           </button>
+          {onCollapse && (
+            <button
+              onClick={onCollapse}
+              className={btn}
+              title={`Collapse ${activeName}`}
+              aria-label={`Collapse ${activeName}`}
+            >
+              <ChevronRight className="size-3.5" aria-hidden />
+            </button>
+          )}
           {onNewTerminal && (
             <button onClick={onNewTerminal} className={btn} title="New terminal" aria-label="New terminal">
               <Plus className="size-3.5" aria-hidden />

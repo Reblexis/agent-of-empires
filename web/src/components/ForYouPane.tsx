@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { closeForYou, getForYou, sendSessionMessage, type ForYouItem } from "../lib/api";
+import { answerMessage } from "../lib/forYou";
 import { ReplyMarkdown } from "./ReadingPane";
 
 const POLL_MS = 3000;
@@ -19,12 +20,12 @@ function Item({
   item,
   readOnly,
   onAnswer,
-  onDone,
+  onClose,
 }: {
   item: ForYouItem;
   readOnly?: boolean;
   onAnswer: (text: string) => Promise<string | null>;
-  onDone: () => void;
+  onClose: (how: "seen" | "done") => void;
 }) {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -53,10 +54,10 @@ function Item({
         {!readOnly && !needs && (
           <button
             type="button"
-            onClick={onDone}
+            onClick={() => onClose("seen")}
             className="ml-auto cursor-pointer rounded px-2 py-1 text-xs text-text-secondary hover:bg-surface-800 hover:text-text-primary"
           >
-            Done
+            Seen
           </button>
         )}
       </div>
@@ -104,7 +105,7 @@ function Item({
           </form>
           <button
             type="button"
-            onClick={onDone}
+            onClick={() => onClose("done")}
             className="self-end cursor-pointer rounded px-2 py-1 text-xs text-text-secondary hover:bg-surface-800 hover:text-text-primary"
           >
             Done
@@ -154,15 +155,15 @@ export function ForYouPane({ sessionId, readOnly }: { sessionId: string | null; 
             item={item}
             readOnly={readOnly}
             onAnswer={async (text) => {
-              const err = await sendSessionMessage(sessionId, text);
+              const err = await sendSessionMessage(sessionId, answerMessage(item.line, text));
               if (err) return err;
               await closeForYou(sessionId, item.posted_at, "answered");
               drop(item.posted_at);
               return null;
             }}
-            onDone={() => {
+            onClose={(how) => {
               drop(item.posted_at);
-              void closeForYou(sessionId, item.posted_at, "done");
+              void closeForYou(sessionId, item.posted_at, how);
             }}
           />
         ))}

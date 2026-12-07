@@ -20,7 +20,7 @@ it("inbox is in every session's dock without stealing focus, and a close is reme
   );
   const first = renderHook(() => usePaneLayout("a"));
   expect(dockTabs(first.result.current.layout, "right")).toContain("inbox");
-  expect(first.result.current.layout.right[0]!.active).toBe("diff");
+  expect(first.result.current.layout.right.find((g) => g.tabs.includes("diff"))!.active).toBe("diff");
   act(() => first.result.current.closeTab("inbox"));
   first.unmount();
   const second = renderHook(() => usePaneLayout("a"));

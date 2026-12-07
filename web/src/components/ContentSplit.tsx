@@ -18,6 +18,9 @@ interface Props {
    *  in the scrollback. With the room reserved the terminal has one width whether the dock is open or closed, and
    *  the dock never has to cover terminal text to achieve that. */
   reserve?: boolean;
+  /** The room the dock's columns need side by side; the dock is never narrower, nor so wide the main pane gets under
+   *  its minimum. */
+  minWidth?: number;
 }
 
 function loadSavedWidth(): number {
@@ -29,8 +32,10 @@ function loadSavedWidth(): number {
   return DEFAULT_DIFF_WIDTH;
 }
 
-export function ContentSplit({ left, right, collapsed, onToggleCollapse, reserve = false }: Props) {
-  const [diffWidth, setDiffWidth] = useState(loadSavedWidth);
+export function ContentSplit({ left, right, collapsed, onToggleCollapse, reserve = false, minWidth = 0 }: Props) {
+  const [savedWidth, setDiffWidth] = useState(loadSavedWidth);
+  const diffWidth = Math.max(savedWidth, minWidth);
+  const roomStyle = { width: diffWidth, maxWidth: `calc(100% - ${MIN_TERMINAL_WIDTH}px)` };
   // Publish the live width so the TopBar's right zone can size itself to match the panel column and extend the
   // divider up through the header, mirroring the sidebar.
   useEffect(() => {
@@ -98,7 +103,7 @@ export function ContentSplit({ left, right, collapsed, onToggleCollapse, reserve
         <div
           aria-hidden
           data-testid="content-split-reserve"
-          style={{ width: diffWidth + HANDLE_WIDTH }}
+          style={{ ...roomStyle, width: diffWidth + HANDLE_WIDTH }}
           className="hidden md:block shrink-0"
         />
       )}
@@ -114,7 +119,7 @@ export function ContentSplit({ left, right, collapsed, onToggleCollapse, reserve
           />
 
           {/* Right pane */}
-          <div style={{ width: diffWidth }} className="flex shrink-0 flex-col min-h-0 overflow-hidden">
+          <div style={roomStyle} className="flex shrink-0 flex-col min-h-0 overflow-hidden">
             {right}
           </div>
         </>

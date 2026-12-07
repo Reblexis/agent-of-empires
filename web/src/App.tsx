@@ -147,6 +147,7 @@ const StructuredView = lazy(() =>
 );
 import { type PaneDisplay } from "./components/Dock";
 import { DockGroups, type DockGroupView } from "./components/DockGroups";
+import { columnsWidth } from "./lib/dockColumns";
 import { BottomDock } from "./components/BottomDock";
 import { PaneDndController } from "./components/PaneDndController";
 import { visibleToFullIndex, type DropTarget } from "./components/paneDnd";
@@ -639,6 +640,8 @@ function AppContent({
     togglePlugin,
     syncPlugins,
     setDockCollapsed,
+    setGroupWidth,
+    setGroupCollapsed,
   } = usePaneLayout(activeSessionId, activeOutsideRepository);
   const pluginPanes = usePluginPanes(activeSessionId);
   const pluginPaneById = useMemo(() => {
@@ -721,7 +724,7 @@ function AppContent({
         .map((g, group) => {
           const tabs = g.tabs.filter(tabAvailable);
           const active = g.active && tabs.includes(g.active) ? g.active : (tabs[0] ?? null);
-          return { group, tabs, active };
+          return { group, tabs, active, width: g.width, collapsed: g.collapsed };
         })
         .filter((g) => g.tabs.length > 0),
     [paneLayout, tabAvailable],
@@ -2073,6 +2076,7 @@ function AppContent({
             collapsed={rightDockCollapsed}
             onToggleCollapse={toggleRightDock}
             reserve={!!activeSession && activeSession.view !== "structured" && !selectedFilePath}
+            minWidth={columnsWidth(availableRightGroups)}
             left={
               <div className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
                 {activeSessionId && (
@@ -2150,6 +2154,8 @@ function AppContent({
                   onMove={movePaneAny}
                   onClose={closePaneAny}
                   onNewTerminal={serverAbout?.read_only ? undefined : () => addTerminal("right")}
+                  onResize={setGroupWidth}
+                  onCollapse={setGroupCollapsed}
                 />
               </div>
             }

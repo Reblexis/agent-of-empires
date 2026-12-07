@@ -23,6 +23,17 @@ terminal's width and the agent never redraws for a panel; the closed dock
 leaves an empty strip. Beside a structured-view session, or a file opened from
 the diff or files tab, a closed dock gives its room to the main pane.
 
+The right dock holds one or more columns side by side, each with its own tabs.
+**For you** is a column of its own, first, beside the main pane; the other
+tabs share the column next to it. Drag a tab onto a column's left or right
+edge to open it as a new column there. The bar between two columns drags
+their widths. A column collapses to a narrow strip from its header and opens
+again from that strip; a column whose last tab closes goes away. Columns,
+widths and collapse are kept with the rest of the layout.
+
+Viktor, 2026-12-07, on For you and Timeline: "cant we support them being like
+side to side horziontally to each other?"
+
 The last tab you choose follows you between sessions and survives reload in the
 same browser. A destination keeps its own tab placement, collapse state and
 terminals; an absent or explicitly closed tab falls back to that session's active
