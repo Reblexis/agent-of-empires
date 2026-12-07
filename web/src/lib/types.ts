@@ -62,6 +62,8 @@ export interface SessionResponse {
   forecast?: ForecastSummary | null;
   /** Messages `aoe send` holds until the input box is empty.
    *  See docs/guides/send-queue.md. */
+  /** Open items of the session's For you queue (docs/guides/session-for-you.md). */
+  for_you?: number;
   queued_messages?: number;
   /** The session's entry in an outside agent's session tree; null when no
    *  owner marks it. See docs/guides/session-owners.md. */

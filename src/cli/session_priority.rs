@@ -19,7 +19,8 @@ pub struct PriorityArgs {
     /// What the session is to the user now: `answer` (it needs one), `info`
     /// (nothing needed, worth reading) or `done` (task complete, closable).
     /// The dashboard colors the row by it; a stopped session without one
-    /// shows yellow.
+    /// shows yellow. With a line it also adds an item to the session's For you
+    /// queue (docs/guides/session-for-you.md).
     #[arg(long, value_enum)]
     pub state: Option<priority::SessionState>,
     /// What kind of ask it is.
@@ -148,6 +149,10 @@ fn set_priority(
 ) -> Result<(String, Option<u8>)> {
     use crate::session::{ask_page, inbox_log};
     let value = priority::parse_priority_arg(value)?;
+    let line = ask
+        .text
+        .map(|t| t.split_whitespace().collect::<Vec<_>>().join(" "));
+    let options = ask.options.to_vec();
     let ask = priority::parse_ask(priority::AskInput {
         page: page.is_some(),
         ..ask
@@ -187,7 +192,36 @@ fn set_priority(
     if let Some(posted_at) = posted_at {
         log_event(&id, posted_at, inbox_log::Event::Posted);
     }
+    if let (Some(state), Some(score), Some(line)) = (state, value, line.filter(|l| !l.is_empty())) {
+        add_for_you(&id, state, score, line, options);
+    }
     Ok((title, value))
+}
+
+/// The session's queue for the user (docs/guides/session-for-you.md); a failed
+/// write never fails the score that was already set.
+fn add_for_you(
+    id: &str,
+    state: priority::SessionState,
+    score: u8,
+    line: String,
+    options: Vec<String>,
+) {
+    use crate::session::for_you;
+    let item = for_you::Item {
+        posted_at: chrono::Utc::now(),
+        state,
+        score,
+        line,
+        options,
+        body: None,
+        closed: None,
+    };
+    let added = for_you::root()
+        .and_then(|root| for_you::update_in(&root, id, |items| for_you::add(items, item)));
+    if let Err(e) = added {
+        tracing::warn!(target: "session.for_you", "For you item not written: {e:#}");
+    }
 }
 
 /// The log is for measuring; a failed append never fails the command.

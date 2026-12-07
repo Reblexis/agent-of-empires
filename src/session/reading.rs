@@ -254,6 +254,75 @@ fn codex_message(entry: &Value) -> Option<Message> {
     }
 }
 
+/// How much of a transcript's end For you reads to find a turn's reply.
+const FOR_YOU_TAIL_BYTES: u64 = 3 * 1024 * 1024;
+
+/// The last `FOR_YOU_TAIL_BYTES` of a transcript, starting at a whole line; empty when
+/// it cannot be read.
+pub fn tail_text(path: &Path) -> String {
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return String::new();
+    };
+    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let start = len.saturating_sub(FOR_YOU_TAIL_BYTES);
+    let mut bytes = Vec::new();
+    if file.seek(SeekFrom::Start(start)).is_err() || file.read_to_end(&mut bytes).is_err() {
+        return String::new();
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    // A tail that starts mid-file starts mid-line: drop the partial first line.
+    if start > 0 {
+        text.split_once('\n')
+            .map_or("", |(_, rest)| rest)
+            .to_string()
+    } else {
+        text.into_owned()
+    }
+}
+
+/// The reply that ends the turn in which something was posted at `after`: the
+/// agent's text written after it, up to the next prompt. `None` until the turn
+/// is over (a prompt follows, or `turn_over`) or when it wrote no text.
+/// Spec: docs/guides/session-for-you.md, "An item".
+pub fn reply_after(
+    tool: &str,
+    jsonl: &str,
+    after: chrono::DateTime<chrono::Utc>,
+    turn_over: bool,
+) -> Option<String> {
+    let mut parts: Vec<String> = Vec::new();
+    for entry in jsonl
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+    {
+        let Some(at) = entry
+            .get("timestamp")
+            .and_then(Value::as_str)
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+        else {
+            continue;
+        };
+        if at.with_timezone(&chrono::Utc) <= after {
+            continue;
+        }
+        let found = match tool {
+            "claude" => claude_message(&entry),
+            "codex" => codex_message(&entry),
+            _ => None,
+        };
+        match found {
+            Some(Message {
+                role: Role::User, ..
+            }) => {
+                return (!parts.is_empty()).then(|| parts.join("\n\n"));
+            }
+            Some(Message { text, .. }) => parts.push(text),
+            None => {}
+        }
+    }
+    (turn_over && !parts.is_empty()).then(|| parts.join("\n\n"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -442,5 +511,33 @@ mod tests {
         assert!(!all.more);
         // Exactly all of them: nothing earlier.
         assert!(!read_tail("claude", &path, 90).more);
+    }
+
+    #[test]
+    fn the_reply_after_a_post_is_the_agents_text_up_to_the_next_prompt() {
+        let at = |s: &str| format!("2026-12-06T23:{s}Z");
+        let said = |role: &str, when: &str, text: &str| json!({"type": role, "timestamp": at(when), "message": {"content": [{"type": "text", "text": text}]}});
+        let posted = chrono::DateTime::parse_from_rfc3339(&at("10:00"))
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        let jsonl = lines(&[
+            said("assistant", "09:00", "before the call"),
+            json!({"type": "user", "timestamp": at("10:30"), "message": {"content": [{"type": "tool_result", "content": "ok"}]}}),
+            said("assistant", "11:00", "The design is up."),
+            said("assistant", "12:00", "> **● FOR YOU**\n> Sent."),
+        ]);
+        // the turn has not ended: no prompt follows and the session still runs
+        assert_eq!(reply_after("claude", &jsonl, posted, false), None);
+        let whole = Some("The design is up.\n\n> **● FOR YOU**\n> Sent.".to_string());
+        assert_eq!(reply_after("claude", &jsonl, posted, true), whole);
+        let answered = jsonl.clone()
+            + "\n"
+            + &lines(&[
+                said("user", "20:00", "build it"),
+                said("assistant", "21:00", "next turn"),
+            ]);
+        assert_eq!(reply_after("claude", &answered, posted, false), whole);
+        let old = lines(&[said("assistant", "09:00", "old")]);
+        assert_eq!(reply_after("claude", &old, posted, true), None);
     }
 }

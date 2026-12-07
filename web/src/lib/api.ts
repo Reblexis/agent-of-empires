@@ -2311,6 +2311,33 @@ export function getSessionReading(
   return fetchJson(`/api/sessions/${encodeURIComponent(id)}/reading${query}`, { signal, cache: "no-store" });
 }
 
+export interface ForYouItem {
+  posted_at: string;
+  state: "answer" | "info" | "done";
+  score: number;
+  line: string;
+  options?: string[];
+  body: string | null;
+}
+
+/** The session's open For you items (docs/guides/session-for-you.md); null when the request fails. */
+export function getForYou(id: string, signal?: AbortSignal): Promise<{ items: ForYouItem[] } | null> {
+  return fetchJson(`/api/sessions/${encodeURIComponent(id)}/for-you`, { signal, cache: "no-store" });
+}
+
+/** Close one For you item as done or answered. Null on success, else the error. */
+export async function closeForYou(id: string, postedAt: string, how: "done" | "answered"): Promise<string | null> {
+  try {
+    const reply = await send(
+      `/api/sessions/${encodeURIComponent(id)}/for-you/close`,
+      jsonInit("POST", { posted_at: postedAt, how }),
+    );
+    return reply.ok ? null : (stringField(reply.payload, "error") ?? `HTTP ${reply.status}`);
+  } catch {
+    return "network_error";
+  }
+}
+
 /** Type one message into a terminal session. Null on success, else the error. */
 export async function sendSessionMessage(id: string, message: string, deliveryId?: string): Promise<string | null> {
   try {

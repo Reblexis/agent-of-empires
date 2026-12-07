@@ -240,6 +240,10 @@ pub struct SessionResponse {
     /// Overlaid in `list_sessions`. See docs/guides/send-queue.md.
     #[serde(default)]
     pub queued_messages: usize,
+    /// Open items of the session's For you queue. Overlaid in `list_sessions`.
+    /// See docs/guides/session-for-you.md.
+    #[serde(default)]
+    pub for_you: usize,
     #[serde(default)]
     pub has_terminal: bool,
     #[serde(default)]

@@ -179,6 +179,10 @@ pub(crate) async fn list_sessions_envelope(
         for session in &mut sessions {
             session.queued_messages = queued.remove(&session.id).unwrap_or(0);
         }
+        let mut for_you = crate::session::for_you::counts();
+        for session in &mut sessions {
+            session.for_you = for_you.remove(&session.id).unwrap_or(0);
+        }
     }
 
     // Owner tree entries: the owners file is reread only when it changes.
@@ -687,6 +691,7 @@ mod workspace_ordering_tests {
             forecast: None,
             owner: None,
             queued_messages: 0,
+            for_you: 0,
             has_terminal: false,
             profile: "default".to_string(),
             cleanup_defaults: CleanupDefaults {

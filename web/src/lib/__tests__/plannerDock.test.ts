@@ -8,7 +8,7 @@ afterEach(() => {
 });
 it("timeline stays discoverable across sessions and reload without stealing focus", () => {
   const legacy = {
-    right: [{ tabs: ["diff", "context"], active: "diff" }],
+    right: [{ tabs: ["diff", "context", "foryou"], active: "diff" }],
     bottom: [],
     nextTerminalIndex: 1,
     closedPlugins: [],

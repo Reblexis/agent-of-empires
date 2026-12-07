@@ -319,6 +319,20 @@ impl Instance {
             &prepared.launch_env.container,
             Some(&self.id),
         )?;
+        // Claude asks to confirm a development channel at every launch; aoe
+        // answers for its own (docs/guides/send-queue.md).
+        if self.tool == "claude"
+            && prepared
+                .command
+                .as_deref()
+                .is_some_and(|c| c.contains(crate::session::send_queue::CHANNEL_FLAG))
+        {
+            if let Err(e) =
+                crate::cli::send::spawn_helper(profile, &["__confirm-channel", &self.id])
+            {
+                tracing::warn!(target: "session.start", "channel confirm helper not started: {e:#}");
+            }
+        }
         if let Some((_, transactions)) = prepared.sandbox_context_reset.as_ref() {
             crate::migrations::v033_isolate_sandbox_content::acknowledge_context_reset(
                 profile,

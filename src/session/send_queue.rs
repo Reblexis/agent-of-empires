@@ -190,6 +190,71 @@ fn strip_escapes(line: &str, keep_dim: bool) -> String {
     out
 }
 
+const CHANNEL_LOCK: &str = ".channel.lock";
+
+/// Held for the channel's whole life: while held, the session takes messages
+/// through its channel, outside the input box. Spec: docs/guides/send-queue.md.
+pub(crate) fn try_lock_channel(
+    root: &Path,
+    id: &str,
+) -> Result<Option<super::storage::StorageFlock>> {
+    let dir = session_dir(root, id)?;
+    std::fs::create_dir_all(&dir)?;
+    super::storage::try_acquire_storage_flock(&dir, CHANNEL_LOCK)
+}
+
+/// The flag that makes Claude Code load aoe's channel.
+pub const CHANNEL_FLAG: &str = "--dangerously-load-development-channels";
+
+/// Claude Code's launch warning for a development channel, with its default
+/// "I am using this for local development" still selected: the one screen
+/// aoe confirms on the session's behalf.
+pub fn is_channel_warning(capture: &str) -> bool {
+    capture.contains("Loading development channels")
+        && capture.lines().any(|l| {
+            let l = l.trim();
+            l.starts_with('❯') && l.contains("1. I am using this for local development")
+        })
+}
+
+/// Whether a channel is running for the session now.
+pub fn channel_alive(root: &Path, id: &str) -> bool {
+    matches!(try_lock_channel(root, id), Ok(None))
+}
+
+/// The channel's answer to one line from Claude Code: replies to requests,
+/// nothing for notifications or anything it cannot read.
+pub fn channel_reply(line: &str) -> Option<serde_json::Value> {
+    let msg: serde_json::Value = serde_json::from_str(line).ok()?;
+    let id = msg.get("id")?.clone();
+    let method = msg.get("method")?.as_str()?;
+    let result = match method {
+        "initialize" => serde_json::json!({
+            "protocolVersion": msg.pointer("/params/protocolVersion").cloned()
+                .unwrap_or_else(|| serde_json::json!("2025-06-18")),
+            "capabilities": { "experimental": { "claude/channel": {} } },
+            "serverInfo": { "name": "aoe", "version": env!("CARGO_PKG_VERSION") },
+            "instructions": "Messages from other aoe sessions and from the user's dashboard arrive as <channel source=\"aoe\">. Each is a message to you from its sender: act on it as you would on a prompt.",
+        }),
+        "tools/list" => serde_json::json!({ "tools": [] }),
+        _ => serde_json::json!({}),
+    };
+    Some(serde_json::json!({ "jsonrpc": "2.0", "id": id, "result": result }))
+}
+
+/// One queued message as the channel event Claude Code shows the agent.
+pub fn channel_event(item: &Queued) -> serde_json::Value {
+    let mut meta = serde_json::Map::new();
+    if let Some(sender) = &item.sender {
+        meta.insert("sender".into(), serde_json::json!(sender));
+    }
+    serde_json::json!({
+        "jsonrpc": "2.0",
+        "method": "notifications/claude/channel",
+        "params": { "content": item.message, "meta": meta },
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -291,5 +356,56 @@ mod tests {
             2,
             "the lock file is not a message"
         );
+    }
+
+    #[test]
+    fn the_channel_answers_claude_and_hands_over_each_message_outside_the_input_box() {
+        let init = channel_reply(
+            r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#,
+        )
+        .unwrap();
+        assert_eq!(init["id"], 0);
+        assert_eq!(init["result"]["protocolVersion"], "2025-11-25");
+        assert!(init["result"]["capabilities"]["experimental"]["claude/channel"].is_object());
+        let tools = channel_reply(r#"{"jsonrpc":"2.0","id":"t","method":"tools/list"}"#).unwrap();
+        assert_eq!(tools["result"]["tools"], serde_json::json!([]));
+        // notifications and junk get no reply
+        assert!(
+            channel_reply(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none()
+        );
+        assert!(channel_reply("not json").is_none());
+
+        let event = channel_event(&Queued {
+            message: "Build it".into(),
+            sender: Some("d22a7a6ac3ae4cdb".into()),
+        });
+        assert_eq!(event["method"], "notifications/claude/channel");
+        assert_eq!(event["params"]["content"], "Build it");
+        assert_eq!(event["params"]["meta"]["sender"], "d22a7a6ac3ae4cdb");
+
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!channel_alive(dir.path(), "abc123"));
+        let held = try_lock_channel(dir.path(), "abc123").unwrap();
+        assert!(held.is_some());
+        assert!(channel_alive(dir.path(), "abc123"));
+        drop(held);
+        assert!(!channel_alive(dir.path(), "abc123"));
+    }
+
+    #[test]
+    fn only_the_channel_warning_with_its_default_selected_is_confirmed() {
+        let warning = "  WARNING: Loading development channels\n  Channels: server:aoe\n  ❯ 1. I am using this for local development\n    2. Exit\n";
+        let moved = warning
+            .replace("❯ 1.", "  1.")
+            .replace("    2. Exit", "  ❯ 2. Exit");
+        let cases = [
+            (warning, true),
+            (moved.as_str(), false),
+            ("❯ 1. I am using this for local development", false),
+            ("❯ my draft", false),
+        ];
+        for (capture, expected) in cases {
+            assert_eq!(is_channel_warning(capture), expected, "{capture:?}");
+        }
     }
 }

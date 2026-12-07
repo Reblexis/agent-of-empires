@@ -1,8 +1,41 @@
 # Send never touches your draft
 
-`aoe send` to a Claude Code terminal session types the message into the agent's
-input box only while that box is empty. Text you have typed there and not sent
-is never merged with a message, never submitted by one, and never cleared.
+`aoe send` to a Claude Code terminal session never touches the agent's input
+box while you have text there: your draft is never merged with a message, never
+submitted by one, and never cleared, and Enter is never pressed for you.
+
+Viktor, 2026-12-06: "it should just not past over what im typing and enter for
+me but it should still be able ot communicate with it".
+
+## Through the session's channel
+
+A Claude session launched with aoe's channel gets every message at once,
+whatever is in its input box: `aoe send` puts it in the session's send queue
+and the channel hands it to the agent as a message from its sender, outside
+the input box. An idle session starts a turn on it; a working session takes it
+when its current turn ends. `aoe send` prints `Sent message to '<title>'
+through its channel`.
+
+The channel is `aoe __channel`, an MCP server Claude Code starts with the
+session. It holds `<app_dir>/send-queue/<session id>/.channel.lock` while it
+runs, which is how `aoe send` knows it is there, and delivers each queued
+message as a `notifications/claude/channel` event carrying the text, with the
+sending session's id as `sender`; the agent sees `<channel source="aoe"
+sender="...">`. Each delivered message is recorded in the [send log](send-log.md).
+Claude Code asks at every launch to confirm a development channel, and does
+not start the channel until it is answered; for a session whose launch carries
+the channel flag, aoe watches the pane for a minute after launch and confirms
+that one warning with its default, "I am using this for local development".
+The channel is enabled by Claude's launch arguments, set once in the config:
+
+```toml
+[session.agent_extra_args]
+claude = "--mcp-config '{\"mcpServers\":{\"aoe\":{\"command\":\"aoe\",\"args\":[\"__channel\"]}}}' --dangerously-load-development-channels server:aoe"
+```
+
+## Without a channel
+
+A session started before its channel existed keeps the earlier rule:
 
 - **Box empty:** the message is typed and submitted at once, as before. When the
   agent is busy, Claude Code queues it behind the running turn.
@@ -13,7 +46,8 @@ is never merged with a message, never submitted by one, and never cleared.
   `aoe send`, one per session) checks the box every second and types the oldest
   waiting message once the box has been empty for 3 seconds, so a message lands
   after you submit or clear your draft, never in the middle of it. It exits when
-  the queue is empty or the session's pane is gone; the next `aoe send` to that
+  the queue is empty, the session's pane is gone, or the session's channel has
+  started (which then delivers what is left); the next `aoe send` to that
   session starts it again.
 - **Seeing it:** while messages wait, the dashboard shows `N message(s) waiting
   for your input to be empty` above the session's terminal, on the desktop and

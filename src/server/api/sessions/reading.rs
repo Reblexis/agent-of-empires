@@ -6,7 +6,7 @@ use super::*;
 
 /// Where the session's conversation transcript is, when aoe can read it: the
 /// path its hook published, else the agent's own store by conversation id.
-fn transcript_of(inst: &Instance) -> Option<PathBuf> {
+pub(super) fn transcript_of(inst: &Instance) -> Option<PathBuf> {
     if inst.is_sandboxed() {
         return None;
     }

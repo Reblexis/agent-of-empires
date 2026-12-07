@@ -138,6 +138,8 @@ card in its state's color.
   names the view you are in and switches to the other; the choice is kept per
   browser. While the Read view is shown the terminal is not
   connected, so opening a session on the phone does not resize its pane.
+- Beside Read and Terminal, **For you N** opens the session's queue
+  ([session-for-you.md](../session-for-you.md)).
 - A session whose transcript aoe cannot read (a sandboxed session, an agent
   other than Claude or Codex, a conversation not started yet) opens in the
   terminal, as before.

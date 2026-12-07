@@ -4934,6 +4934,19 @@
       "description": "The sidebar's Central switch shows whether the central agent is paused or running and flips it in one click, keeping the state and showing the hook's failure when the switch fails (docs/guides/central-pause.md).",
       "specs": ["src/components/__tests__/CentralSwitch.test.tsx"],
       "components": ["web/src/components/CentralSwitch.tsx", "web/src/components/WorkspaceSidebar.tsx"]
+    },
+    {
+      "id": "sessions.for-you-queue",
+      "kind": "vitest",
+      "risk": "medium",
+      "specs": ["src/components/__tests__/ForYouPane.test.tsx", "src/lib/__tests__/paneLayout.test.ts"],
+      "components": [
+        "web/src/components/ForYouPane.tsx",
+        "web/src/components/TerminalView.tsx",
+        "web/src/components/ReadingPane.tsx",
+        "web/src/components/sidebar/SessionRow.tsx"
+      ],
+      "notes": "Each session's queue of what it tells you beside its terminal: items in order, answer and Done close them, read-only hides both; one tap from Read and Terminal on the phone."
     }
   ]
 }

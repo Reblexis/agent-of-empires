@@ -55,6 +55,8 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   const { model, setNotify, setColor } = useSessionRowModel(workspace, props.optimistic, isActive);
   const { label, sessionId, isDeleting, navigationSession } = model;
   const signal = props.signalSessions ? sessionsSignal(props.signalSessions) : workspaceSignal(workspace);
+  // Open For you items of the row's sessions (docs/guides/session-for-you.md).
+  const forYou = (props.signalSessions ?? workspace.sessions).reduce((n, s) => n + (s.for_you ?? 0), 0);
 
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState(label);
@@ -296,6 +298,16 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
               >
                 {props.inCard ? titleInCard(label, props.inCard.task) : label}
               </span>
+              {forYou > 0 && (
+                <span
+                  data-testid="sidebar-session-for-you"
+                  title={`For you: ${forYou}`}
+                  aria-label={`For you: ${forYou}`}
+                  className="ml-auto shrink-0 rounded-full bg-brand-600/20 px-1.5 font-mono text-[10px] text-brand-400"
+                >
+                  {forYou}
+                </span>
+              )}
               {!compact && !props.inCard && <RowTrailingBadges workspace={workspace} model={model} />}
             </span>
             {!compact && <RowSubRows first={model.firstSession} />}
