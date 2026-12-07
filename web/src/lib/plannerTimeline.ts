@@ -23,6 +23,8 @@ export interface PlannerTask {
   startedAt?: string | null;
   /** The number of the task this one is part of. */
   parent?: number | null;
+  /** Whether he works on it himself (`controller`) or sessions do (`worker`). */
+  type?: "controller" | "worker" | null;
 }
 
 export interface PlannerSnapshot {
