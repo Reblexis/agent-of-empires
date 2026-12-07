@@ -2273,9 +2273,11 @@ export function getPlannerTimeline(signal?: AbortSignal): Promise<import("./plan
 export function getActivityReplay(
   from: number,
   to: number,
+  totalsOnly = false,
   signal?: AbortSignal,
 ): Promise<import("./replay").ReplayDay | null> {
-  return fetchJson(`/api/activity/replay?from=${from}&to=${to}`, { signal, cache: "no-store" });
+  const totals = totalsOnly ? "&totals=1" : "";
+  return fetchJson(`/api/activity/replay?from=${from}&to=${to}${totals}`, { signal, cache: "no-store" });
 }
 
 /** The HTML of a session's current ask page, or null without one. */

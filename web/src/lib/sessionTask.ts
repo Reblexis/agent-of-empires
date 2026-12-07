@@ -105,3 +105,9 @@ export function windowMinutes(start?: string | null, due?: string | null): numbe
   const ms = Date.parse(`${due.slice(0, 16)}:00Z`) - Date.parse(`${start.slice(0, 16)}:00Z`);
   return Number.isFinite(ms) && ms > 0 ? Math.round(ms / 60_000) : null;
 }
+
+/** The first sentence of a task's done criteria: what a row shows before `more` or hover. */
+export function doneSentence(doneWhen: string): string {
+  const end = /[.!?](?=\s|$)/.exec(doneWhen);
+  return (end ? doneWhen.slice(0, end.index + 1) : doneWhen).trim();
+}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getPlannerTimeline } from "../lib/api";
 import { validPlannerSnapshot, wallNow, type PlannerSnapshot } from "../lib/plannerTimeline";
 import { requestOpenSession } from "../lib/sessionRoute";
-import { descriptionRest, windowLabel } from "../lib/sessionTask";
+import { descriptionRest, doneSentence, windowLabel } from "../lib/sessionTask";
 import { buildTaskTree, formatMinutes, holdsListed, rowFacts, timelineSections, type TaskNode } from "../lib/taskTree";
 import type { SessionResponse } from "../lib/types";
 import { ReplaySection } from "./ReplaySection";
@@ -165,7 +165,12 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
               onClick={() => ctx.toggleFull(task.number)}
             >
               <span className={`block whitespace-pre-line break-words ${showsAll ? "" : "line-clamp-2"}`}>
-                {(showsAll ? [criteria, ...details] : [criteria || details[0]]).filter(Boolean).join("\n")}
+                {(showsAll
+                  ? [criteria, ...details]
+                  : [task.doneWhen ? `Done when: ${doneSentence(task.doneWhen)}` : details[0]]
+                )
+                  .filter(Boolean)
+                  .join("\n")}
               </span>
             </button>
           )}

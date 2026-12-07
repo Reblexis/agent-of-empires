@@ -65,7 +65,7 @@ export function ReplaySection({ timeZone, taskTitles }: { timeZone: string; task
   const bounds = useMemo(() => dayBounds(day, timeZone), [day, timeZone]);
   useEffect(() => {
     const controller = new AbortController();
-    getActivityReplay(bounds.from, bounds.to, controller.signal).then((d) => {
+    getActivityReplay(bounds.from, bounds.to, false, controller.signal).then((d) => {
       if (controller.signal.aborted) return;
       setLoaded({ from: bounds.from, end: Math.min(bounds.to, Date.now()), data: d });
     });

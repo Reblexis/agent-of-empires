@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { sidebarGroupShouldRender, type SidebarGroup, type SidebarWorkspaceView } from "../../lib/sidebarGroups";
 import { standingColor, standingSummary } from "../../lib/sessionSignal";
 import { workspaceIsSunk } from "../../lib/sidebarSort";
-import { descriptionRest, taskTimeLine, windowLabel } from "../../lib/sessionTask";
+import { descriptionRest, doneSentence, taskTimeLine, windowLabel } from "../../lib/sessionTask";
 import type { SessionResponse } from "../../lib/types";
 import type { ListContext } from "./GroupLists";
 import { SessionRow } from "./SessionRow";
@@ -184,7 +184,7 @@ export function TaskCardList({
           }
           className={`w-full cursor-pointer text-left ${showsAll ? "block" : "line-clamp-2"}`}
         >
-          {criteria || "Details"}
+          {showsAll ? criteria || "Details" : task.doneWhen ? `Done when: ${doneSentence(task.doneWhen)}` : "Details"}
         </button>
         {showsAll && (
           <div data-testid="task-card-details" className="mt-1 whitespace-pre-line break-words text-text-dim">

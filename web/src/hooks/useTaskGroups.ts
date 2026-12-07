@@ -12,6 +12,8 @@ import { useCollapsedKeys } from "./useCollapsedKeys";
 
 const TITLES_REFRESH_MS = 60_000;
 const REPLAY_REFRESH_MS = 300_000;
+/** The replay costs the server seconds; reading it while the page loads slowed the session list. */
+const REPLAY_AFTER_LOAD_MS = 30_000;
 
 // One replay read shared by every reader (sidebar, Timeline): it costs the server seconds.
 let replayCache: { key: string; at: number; value: Promise<ReadonlyMap<string, number> | null> } | null = null;
@@ -20,7 +22,7 @@ function ownSecondsOf(day: string, timeZone: string): Promise<ReadonlyMap<string
   if (replayCache && replayCache.key === key && Date.now() - replayCache.at < REPLAY_REFRESH_MS - 5_000)
     return replayCache.value;
   const { from, to } = dayBounds(day, timeZone);
-  const value = getActivityReplay(from, to)
+  const value = getActivityReplay(from, to, true)
     .then((r) => (r?.totals ? new Map(r.totals.map((t) => [t.session, t.seconds] as const)) : null))
     .catch(() => null);
   replayCache = { key, at: Date.now(), value };
@@ -92,10 +94,14 @@ export function useOwnSeconds(timeZone: string | null, day: string | null): Read
       const totals = await ownSecondsOf(day, timeZone);
       if (live && totals) setOwn(totals);
     };
-    void load();
-    const timer = setInterval(() => void load(), REPLAY_REFRESH_MS);
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const first = setTimeout(() => {
+      void load();
+      timer = setInterval(() => void load(), REPLAY_REFRESH_MS);
+    }, REPLAY_AFTER_LOAD_MS);
     return () => {
       live = false;
+      clearTimeout(first);
       clearInterval(timer);
     };
   }, [timeZone, day]);

@@ -7,7 +7,7 @@ import { TaskCardList } from "../sidebar/TaskCardList";
 import type { ListContext } from "../sidebar/GroupLists";
 import { buildTaskGroups } from "../../lib/sidebarGroups";
 import { standingSummary } from "../../lib/sessionSignal";
-import { taskTimeLine, windowMinutes } from "../../lib/sessionTask";
+import { doneSentence, taskTimeLine, windowMinutes } from "../../lib/sessionTask";
 import type { SessionResponse, Workspace } from "../../lib/types";
 
 vi.mock("../sidebar/SessionRow", () => ({
@@ -338,5 +338,24 @@ describe("Viktor 6 Dec live: a 1h 30m window read 2h 12m of 2h 12m", () => {
       [null, "2026-12-06T16:15", null],
     ];
     for (const [start, due, want] of cases) expect(windowMinutes(start, due), `${start} ${due}`).toBe(want);
+  });
+});
+
+describe("Viktor 6 Dec live: the descriptions are way too long", () => {
+  it("a row shows only the first sentence of its done criteria; his quotes wait for more or hover", () => {
+    const cases: [string, string][] = [
+      [
+        "in the Timeline a task expands to its parts; designed with Fable 5.2 and decided by you. Viktor, 6 Dec 2026: 'btw this subtasking'",
+        "in the Timeline a task expands to its parts; designed with Fable 5.2 and decided by you.",
+      ],
+      [
+        "you spent the hour and wrote down what came out. Sunday me time.",
+        "you spent the hour and wrote down what came out.",
+      ],
+      // A dot inside a name or number does not end the sentence.
+      ["vcihal.com/aoe shows 2.5 hours. Then more", "vcihal.com/aoe shows 2.5 hours."],
+      ["no full stop at all", "no full stop at all"],
+    ];
+    for (const [text, want] of cases) expect(doneSentence(text), text).toBe(want);
   });
 });
