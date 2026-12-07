@@ -19,7 +19,7 @@ The tab writes the formula as the planner holds it:
 
 A term is its weight times the metric at its date, or, for an inverse term,
 its weight times 1000 minus the metric. The workspace prefix appears for a
-market on telarchy.com (`feedglade-3:`, `telarchy:`); My Utility's terms have
+market on telarchy.com (`feedglade-3:`, `telarchy:`); My Utility's terms, on the fleet instance, have
 none. Each term carries its own date; there is no
 shared date. A term without a weight shows `w`, and the totals are not computed
 until every weight is set.

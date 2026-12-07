@@ -74,14 +74,14 @@ fn text<'a>(term: &'a Value, field: &str) -> Option<&'a str> {
     term.get(field)?.as_str().filter(|s| !s.is_empty())
 }
 
-/// `metric[date]`, prefixed `workspace:` for a market outside My Utility (any instance but the fleet).
+/// `metric[date]`, prefixed `workspace:` for a market on telarchy.com; My Utility's terms (the fleet) have none.
 fn market(term: &Value) -> String {
     let metric = text(term, "metric").unwrap_or_default();
     let date = text(term, "date").unwrap_or_default();
-    match (text(term, "instance"), text(term, "workspace")) {
-        (Some(instance), Some(workspace)) if instance != "fleet" => {
-            format!("{workspace}:{metric}[{date}]")
-        }
+    let on_telarchy_com = text(term, "instance")
+        .is_some_and(|i| i.trim_start_matches("https://").trim_end_matches('/') == "telarchy.com");
+    match text(term, "workspace") {
+        Some(workspace) if on_telarchy_com => format!("{workspace}:{metric}[{date}]"),
         _ => format!("{metric}[{date}]"),
     }
 }
@@ -200,8 +200,8 @@ mod tests {
     fn utility() -> Value {
         json!({
             "terms": [
-                {"instance": "fleet", "workspace": "ef0b39e6", "metric": "Fears", "date": "2027-01-01", "weight": 90, "inverse": true},
-                {"instance": "telarchy.com", "workspace": "feedglade-3", "metric": "Activated accounts, last 30 days", "date": "2027-01-01", "weight": null, "inverse": false}
+                {"instance": "https://telarchy.fleet.vcihal.com", "workspace": "ef0b39e6-dedb-4636-942c-cd7ea8de75df", "metric": "Fears", "date": "2027-01-01", "weight": 90, "inverse": true},
+                {"instance": "https://telarchy.com", "workspace": "feedglade-3", "metric": "Activated accounts, last 30 days", "date": "2027-01-01", "weight": null, "inverse": false}
             ],
             "divisor": 800,
             "pricedBy": {"instance": "fleet", "workspace": "ef0b39e6", "number": 638}
@@ -237,15 +237,17 @@ mod tests {
     fn an_estimate_answers_the_latest_request_only_with_one_value_per_term() {
         let mut store = Store::new();
         let keys = term_keys(&utility()).unwrap();
-        assert!(record(
-            &mut store,
-            2330,
-            vec![1.0, 2.0],
-            vec![1.0, 2.0],
-            None,
-            at(0)
-        )
-        .is_err());
+        assert!(
+            record(
+                &mut store,
+                2330,
+                vec![1.0, 2.0],
+                vec![1.0, 2.0],
+                None,
+                at(0)
+            )
+            .is_err()
+        );
         ask(&mut store, 2330, "abcd1234", keys.clone(), at(0));
         let cases: [(Vec<f64>, Vec<f64>, bool); 3] = [
             (vec![600.0], vec![592.0], false),

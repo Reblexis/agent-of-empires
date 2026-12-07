@@ -11,9 +11,28 @@ import {
 // Task #2330 as the design showed it (6 Dec 2026), from the live My Utility books.
 const u: TaskUtility = {
   terms: [
-    { instance: "fleet", workspace: "ef0b39e6", metric: "Fears", date: "2027-01-01", weight: 90, inverse: true },
-    { instance: "fleet", workspace: "ef0b39e6", metric: "Social influence", date: "2027-03-01", weight: 30 },
-    { instance: "fleet", workspace: "ef0b39e6", metric: "Reputation", date: "2027-02-01", weight: 22.5 },
+    {
+      instance: "https://telarchy.fleet.vcihal.com",
+      workspace: "ef0b39e6-dedb-4636-942c-cd7ea8de75df",
+      metric: "Fears",
+      date: "2027-01-01",
+      weight: 90,
+      inverse: true,
+    },
+    {
+      instance: "https://telarchy.fleet.vcihal.com",
+      workspace: "ef0b39e6-dedb-4636-942c-cd7ea8de75df",
+      metric: "Social influence",
+      date: "2027-03-01",
+      weight: 30,
+    },
+    {
+      instance: "https://telarchy.fleet.vcihal.com",
+      workspace: "ef0b39e6-dedb-4636-942c-cd7ea8de75df",
+      metric: "Reputation",
+      date: "2027-02-01",
+      weight: 22.5,
+    },
   ],
   divisor: 800,
 };
@@ -25,7 +44,7 @@ describe("task utility", () => {
       [u.terms[0]!, "Fears[2027-01-01]"],
       [
         {
-          instance: "telarchy.com",
+          instance: "https://telarchy.com",
           workspace: "feedglade-3",
           metric: "Activated accounts, last 30 days",
           date: "2027-01-01",
