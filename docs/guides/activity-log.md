@@ -63,7 +63,9 @@ A transcript is read from its end back to the day's start, never whole, and
 only once: the daemon keeps each transcript's messages of the last eight days
 with the byte offset read so far, so a later call reads only what was appended.
 Only lines that can hold a message are parsed (a tool result never is). A
-transcript's location is looked up once per conversation. The replay is built
+transcript's location is looked up once per conversation, and a live session's
+own config root (when its conversation is not in the default store) at most
+every ten minutes. The replay is built
 on its own thread, one build at a time, never on the request pool; the daemon
 warms the cache for the last 26 hours once a minute, so opening today's replay
 reads almost nothing.

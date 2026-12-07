@@ -412,6 +412,7 @@ struct Entry {
 pub(crate) struct Cache {
     entries: HashMap<PathBuf, Entry>,
     located: HashMap<(String, String, String), (Option<PathBuf>, i64)>,
+    live: HashMap<String, (Vec<PathBuf>, i64)>,
 }
 
 fn parse(tool: &str, text: &str, from: i64, now: i64) -> Vec<(i64, reading::Message)> {
@@ -480,6 +481,20 @@ impl Cache {
         out
     }
 
+    /// A live session's transcripts in whatever config root it runs on, for a
+    /// session whose conversations are not in the default store. Resolving them
+    /// opens many directories, so the answer is kept for [`RELOOK_MS`].
+    fn live(&mut self, inst: &crate::session::Instance, now: i64) -> Vec<PathBuf> {
+        if let Some((paths, at)) = self.live.get(&inst.id) {
+            if now - at < RELOOK_MS {
+                return paths.clone();
+            }
+        }
+        let paths = crate::session::conversation_carry::claude_transcript_paths(inst);
+        self.live.insert(inst.id.clone(), (paths.clone(), now));
+        paths
+    }
+
     /// Where a conversation's transcript is, looked up once (a miss again after [`RELOOK_MS`]).
     fn locate(
         &mut self,
@@ -507,7 +522,7 @@ static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Default::default);
 
 /// The replay of `[from, to)`. Runs on the caller's thread and holds the cache
 /// for the whole build, so builds never overlap.
-pub(crate) fn build(from: i64, to: i64, live: &HashMap<String, Vec<PathBuf>>) -> Option<Value> {
+pub(crate) fn build(from: i64, to: i64, instances: &[crate::session::Instance]) -> Option<Value> {
     let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let dir = crate::session::get_app_dir().ok()?;
     let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
@@ -518,9 +533,14 @@ pub(crate) fn build(from: i64, to: i64, live: &HashMap<String, Vec<PathBuf>>) ->
     let since = std::time::UNIX_EPOCH + std::time::Duration::from_millis(from.max(0) as u64);
     let mut events = Vec::new();
     for (id, seen) in log.candidates() {
-        let mut paths: Vec<PathBuf> = live.get(id).cloned().unwrap_or_default();
+        let mut paths: Vec<PathBuf> = Vec::new();
         for c in &seen.conversations {
             paths.extend(cache.locate(&seen.tool, c, &seen.project, &home, now));
+        }
+        if paths.is_empty() {
+            if let Some(inst) = instances.iter().find(|i| &i.id == id) {
+                paths = cache.live(inst, now);
+            }
         }
         paths.sort();
         paths.dedup();
@@ -552,19 +572,6 @@ pub(crate) async fn off_pool<T: Send + 'static>(
     rx.await.ok()
 }
 
-/// Each live Claude session's transcripts, in whatever config root it runs on.
-pub(crate) fn live_paths(instances: &[crate::session::Instance]) -> HashMap<String, Vec<PathBuf>> {
-    instances
-        .iter()
-        .map(|i| {
-            (
-                i.id.clone(),
-                crate::session::conversation_carry::claude_transcript_paths(i),
-            )
-        })
-        .collect()
-}
-
 /// Keeps the last [`WARM_MS`] read, so today's replay costs almost nothing.
 /// Skipped while a build is running.
 pub(crate) fn warm(instances: Vec<crate::session::Instance>) {
@@ -575,7 +582,7 @@ pub(crate) fn warm(instances: Vec<crate::session::Instance>) {
     let _ = std::thread::Builder::new()
         .name("aoe-replay-warm".into())
         .spawn(move || {
-            build(now - WARM_MS, now + 1, &live_paths(&instances));
+            build(now - WARM_MS, now + 1, &instances);
         });
 }
 

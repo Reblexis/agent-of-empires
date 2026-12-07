@@ -46,8 +46,7 @@ pub async fn get_activity_replay(
         };
     }
     let instances = state.instances.read().await.clone();
-    let built =
-        replay::off_pool(move || replay::build(from, to, &replay::live_paths(&instances))).await;
+    let built = replay::off_pool(move || replay::build(from, to, &instances)).await;
     match built {
         Some(Some(body)) => Json(body).into_response(),
         _ => StatusCode::SERVICE_UNAVAILABLE.into_response(),
