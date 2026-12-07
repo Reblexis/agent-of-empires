@@ -41,14 +41,27 @@ session with the same folder, agent and profile as the row's session and that
 session as its parent, and opens it. A session never becomes a subsession of
 itself or of one of its own descendants.
 
+### Subsessions and subtasks correspond
+
+A subsession works on its parent session's task or on a part of it, and the
+session of a part works as a subsession of its parent task's main session:
+
+- **A subsession is on its parent's task or a part of it.** Start a
+  subsession only for work on the parent session's task or on one of its
+  parts; work on any other task gets a session of its own, at the top.
+- **A part's session is a subsession of its parent task's main session.** The
+  session of a task that is part of another is started with the main session
+  of that other task as its parent, or of the nearest task above it that has
+  one.
+
 Wherever sessions are drawn nested (the dashboard, the TUI and `aoe list`),
-the parent a session is drawn under follows the task tree, not who started it:
+the parent a session is drawn under follows these two rules from the task
+tree, whatever parent it was started with:
 
 - a session whose own task (rules 1 and 2 above) is part of another task, at
   any depth, is drawn under the main session of the nearest such task that has
   one, and at the top when none has;
-- a session whose own task is part of no other task is drawn at the top,
-  whatever parent it was started with;
+- a session whose own task is part of no other task is drawn at the top;
 - a session without a task of its own is drawn under the parent it was started
   with.
 
