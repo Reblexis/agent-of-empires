@@ -46,11 +46,12 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
       .filter(Boolean)
       .join(" · "),
     node.main ? `Main session: ${node.main.title}` : "",
-    descriptionRest(task.description),
   ].filter(Boolean);
-  const hover = [criteria, ...details].join("\n") || undefined;
+  // The description is long; it is read on hover only.
+  const description = descriptionRest(task.description);
+  const hover = [criteria, ...details, description].filter(Boolean).join("\n") || undefined;
   const hasParts = node.parts.length > 0;
-  const expandable = hasParts || !!criteria || !!descriptionRest(task.description);
+  const expandable = hasParts || !!criteria;
   const mode = expandable ? rowMode(node, facts.on, ctx) : "closed";
   const open = mode !== "closed";
   const parts = mode === "path" ? node.parts.filter((p) => holdsListed(p, ctx.listed)) : node.parts;
@@ -156,7 +157,7 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
               />
             </div>
           )}
-          {open && (criteria || details.length > 0) && (
+          {open && criteria && (
             <button
               type="button"
               data-testid={`timeline-task-details-${task.number}`}
@@ -164,8 +165,8 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
               className="mt-1.5 block w-full cursor-pointer text-left text-xs leading-[17px] text-text-secondary"
               onClick={() => ctx.toggleFull(task.number)}
             >
-              <span className={`block whitespace-pre-line break-words ${showsAll ? "" : "line-clamp-2"}`}>
-                {(showsAll ? [criteria, ...details] : [criteria || details[0]]).filter(Boolean).join("\n")}
+              <span className={`break-words ${showsAll ? "block whitespace-pre-line" : "line-clamp-2"}`}>
+                {showsAll ? [criteria, ...details].join("\n") : criteria}
               </span>
             </button>
           )}
