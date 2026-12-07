@@ -168,8 +168,7 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
             >
               <span className={`break-words ${showsAll ? "block whitespace-pre-line" : "line-clamp-2"}`}>
                 {showsAll
-                  ? [criteria, ...details].join("
-")
+                  ? [criteria, ...details].join("\n")
                   : task.doneWhen
                     ? `Done when: ${doneSentence(task.doneWhen)}`
                     : details[0]}
