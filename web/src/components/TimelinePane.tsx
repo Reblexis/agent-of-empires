@@ -4,7 +4,7 @@ import { validPlannerSnapshot, wallNow, type PlannerSnapshot } from "../lib/plan
 import { safeGetItem, safeSetItem } from "../lib/safeStorage";
 import { requestOpenSession } from "../lib/sessionRoute";
 import { descriptionRest, doneSentence, windowLabel } from "../lib/sessionTask";
-import { buildTaskTree, formatMinutes, holdsListed, rowFacts, timelineSections, type TaskNode } from "../lib/taskTree";
+import { buildTaskTree, formatMinutes, orderParts, rowFacts, timelineSections, type TaskNode } from "../lib/taskTree";
 import type { SessionResponse } from "../lib/types";
 import { ReplaySection } from "./ReplaySection";
 
@@ -19,8 +19,11 @@ const VIEW_KEY = "aoe.timeline.view";
 interface RowContext {
   now: string;
   timeZone: string;
-  listed: ReadonlySet<number>;
-  path: ReadonlySet<number>;
+  /** The task on now and every task above it: open at first. */
+  open: ReadonlySet<number>;
+  /** The folded rows he opened, `<task>:workers` or `<task>:done`. */
+  unfolded: ReadonlySet<string>;
+  toggleFold: (key: string) => void;
   /** The toggles he has set: open shows the details and every part. */
   shown: ReadonlyMap<number, boolean>;
   toggle: (task: number, show: boolean) => void;
@@ -29,12 +32,9 @@ interface RowContext {
   toggleFull: (task: number) => void;
 }
 
-/** A row's state before he touches it: the task on now open, the tasks above a listed one open down to it. */
-function rowMode(node: TaskNode, on: boolean, ctx: RowContext): "all" | "path" | "closed" {
-  const set = ctx.shown.get(node.task.number);
-  if (set != null) return set ? "all" : "closed";
-  if (on) return "all";
-  return ctx.path.has(node.task.number) ? "path" : "closed";
+/** A row's state before he touches it: the task on now and every task above it open, every other closed. */
+function rowOpen(node: TaskNode, ctx: RowContext): boolean {
+  return ctx.shown.get(node.task.number) ?? ctx.open.has(node.task.number);
 }
 
 /** One task of the tree; every depth draws this row (docs/guides/web-dashboard.md, "Planner timeline"). */
@@ -57,11 +57,8 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
   const description = descriptionRest(task.description);
   const hasParts = node.parts.length > 0;
   const expandable = hasParts || !!criteria;
-  const mode = expandable ? rowMode(node, facts.on, ctx) : "closed";
-  const open = mode !== "closed";
-  const parts = mode === "path" ? node.parts.filter((p) => holdsListed(p, ctx.listed)) : node.parts;
-  const hidden = node.parts.filter((p) => !parts.includes(p));
-  const hiddenDone = hidden.filter((p) => p.done).length;
+  const open = expandable && rowOpen(node, ctx);
+  const parts = orderParts(node, ctx.now);
   const showsAll = ctx.full.has(task.number);
   const titleTone = node.done ? "text-text-dim" : "text-text-primary";
   const title = `text-[13px] leading-[18px] break-words flex-1 min-w-0 text-left ${titleTone} ${depth === 0 ? "font-semibold" : ""}`;
@@ -104,7 +101,7 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
             aria-expanded={open}
             aria-label={`${open ? "Hide" : "Show"} #${task.number}${hasParts ? " and its subtasks" : ""}`}
             className="flex h-[18px] w-3.5 shrink-0 cursor-pointer items-center justify-center text-text-dim hover:text-text-primary"
-            onClick={() => ctx.toggle(task.number, mode !== "all")}
+            onClick={() => ctx.toggle(task.number, !open)}
           >
             <svg
               aria-hidden
@@ -180,23 +177,82 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
           )}
           {hasParts && (
             <ol>
-              {parts.map((part) => (
+              {parts.lead.map((part) => (
                 <TaskRow key={part.task.number} node={part} depth={depth + 1} ctx={ctx} />
               ))}
-              {hidden.length > 0 && (
-                <li>
-                  <button
-                    type="button"
-                    className="min-h-11 pl-6 text-left text-xs text-text-dim cursor-pointer hover:underline md:min-h-8"
-                    onClick={() => ctx.toggle(task.number, true)}
-                  >
-                    {hidden.length} more subtasks{hiddenDone > 0 ? `, ${hiddenDone} done` : ""}
-                  </button>
-                </li>
-              )}
+              <FoldedRow
+                id={`${task.number}:workers`}
+                label={`${parts.workers.length} background task${parts.workers.length === 1 ? "" : "s"}`}
+                extra={(() => {
+                  const working = parts.workers.reduce((n, p) => n + p.working, 0);
+                  return working > 0 ? `${working} working` : null;
+                })()}
+                nodes={parts.workers}
+                depth={depth}
+                ctx={ctx}
+              />
+              <FoldedRow
+                id={`${task.number}:done`}
+                label={`${parts.done.length} done`}
+                extra={null}
+                nodes={parts.done}
+                depth={depth}
+                ctx={ctx}
+              />
             </ol>
           )}
         </div>
+      )}
+    </li>
+  );
+}
+
+/** Worker or done parts as one row that opens on a tap (docs/guides/web-dashboard.md, "Planner timeline"). */
+function FoldedRow({
+  id,
+  label,
+  extra,
+  nodes,
+  depth,
+  ctx,
+}: {
+  id: string;
+  label: string;
+  extra: string | null;
+  nodes: TaskNode[];
+  depth: number;
+  ctx: RowContext;
+}) {
+  if (nodes.length === 0) return null;
+  const open = ctx.unfolded.has(id);
+  return (
+    <li data-testid={`timeline-fold-${id}`}>
+      <button
+        type="button"
+        aria-expanded={open}
+        className="flex min-h-11 w-full cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-left text-xs text-text-secondary hover:bg-surface-800 md:min-h-8"
+        onClick={() => ctx.toggleFold(id)}
+      >
+        <svg
+          aria-hidden
+          width="10"
+          height="10"
+          viewBox="0 0 10 10"
+          className={`ml-0.5 shrink-0 text-text-dim transition-transform duration-200 ease-out ${open ? "rotate-90" : ""}`}
+        >
+          <path d="M3.5 2l3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+        <span>
+          {label}
+          {extra && <span className="text-status-running"> · {extra}</span>}
+        </span>
+      </button>
+      {open && (
+        <ol className="ml-2 border-l border-surface-800 pl-0.5">
+          {nodes.map((n) => (
+            <TaskRow key={n.task.number} node={n} depth={depth + 1} ctx={ctx} />
+          ))}
+        </ol>
       )}
     </li>
   );
@@ -229,6 +285,7 @@ export function TimelinePane({
   const [now, setNow] = useState(() => new Date());
   const [shown, setShown] = useState<ReadonlyMap<number, boolean>>(() => new Map());
   const [full, setFull] = useState<ReadonlySet<number>>(() => new Set());
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => {
     let disposed = false;
     let inflight = false;
@@ -292,8 +349,14 @@ export function TimelinePane({
       ? {
           now: wall,
           timeZone: snapshot.timeZone,
-          listed: trees!.listed,
-          path: trees!.path,
+          open: trees!.open,
+          unfolded,
+          toggleFold: (key) =>
+            setUnfolded((was) => {
+              const next = new Set(was);
+              if (!next.delete(key)) next.add(key);
+              return next;
+            }),
           shown,
           toggle: (task, show) => setShown((was) => new Map(was).set(task, show)),
           full,

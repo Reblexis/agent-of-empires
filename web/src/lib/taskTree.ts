@@ -154,77 +154,116 @@ export function formatMinutes(total: number): string {
   return hours === 0 ? `${whole}m` : `${hours}h ${String(whole % 60).padStart(2, "0")}m`;
 }
 
-export type TimelineSectionKey = "now" | "upcoming" | "flexible" | "overdue";
+export type TimelineSectionKey = "next" | "other";
 
 export interface TimelineSection {
   key: TimelineSectionKey;
   label: string;
-  /** The topmost tasks above the section's tasks, each once in the pane. */
+  /** The topmost tasks of the section, each once in the pane. */
   nodes: TaskNode[];
 }
 
 export interface TimelineTrees {
   sections: TimelineSection[];
-  /** The tasks open now or coming up: the ones the pane opens the way down to. */
-  listed: ReadonlySet<number>;
-  /** The tasks above a listed one: open at first, showing only the way down to it. */
-  path: ReadonlySet<number>;
+  /** The tasks open at first: the task on now and every task above it. */
+  open: ReadonlySet<number>;
 }
 
-const SECTION_LABELS: [TimelineSectionKey, string][] = [
-  ["now", "Open now"],
-  ["upcoming", "Upcoming"],
-  ["flexible", "Other windows"],
-  ["overdue", "Overdue"],
-];
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Whether he works on the task himself (docs/guides/session-tasks.md, "Type"). */
+export function isController(task: TreeTask): boolean {
+  if (task.type === "controller") return true;
+  if (task.type === "worker") return false;
+  // Untyped: a block or a slot, a timed window of at most a day, is his.
+  if (!task.startDate?.includes("T") && !task.dueDate?.includes("T")) return false;
+  const due = bound(task.dueDate, true);
+  if (!due) return false;
+  const start = bound(task.startDate, false);
+  return !start || Date.parse(`${due}Z`) - Date.parse(`${start}Z`) <= DAY_MS;
+}
+
+/** The task on now: an open controller task whose timed window holds the time. */
+export function isOnNow(task: TreeTask, now: string): boolean {
+  if (task.status !== "open" || !isController(task)) return false;
+  if (!task.startDate?.includes("T") && !task.dueDate?.includes("T")) return false;
+  const start = bound(task.startDate, false);
+  const due = bound(task.dueDate, true);
+  return (!start || start <= now) && (!due || now <= due);
+}
+
+const holdsOnNow = (node: TaskNode, now: string): boolean =>
+  isOnNow(node.task, now) || node.parts.some((p) => holdsOnNow(p, now));
+
+const startOf = (task: TreeTask): string => bound(task.startDate, false) ?? bound(task.dueDate, true) ?? "9999";
+
+/** A task's parts in his order of attention (docs/guides/web-dashboard.md, "Planner timeline"). */
+export interface OrderedParts {
+  /** The part holding the task on now, then controller parts by start, those still to come first. */
+  lead: TaskNode[];
+  /** Worker parts, drawn as one folded row. */
+  workers: TaskNode[];
+  /** Done parts, drawn as one folded row. */
+  done: TaskNode[];
+}
+
+export function orderParts(node: TaskNode, now: string): OrderedParts {
+  const open = node.parts.filter((p) => !p.done);
+  const on = open.filter((p) => holdsOnNow(p, now));
+  const rank = (p: TaskNode) => (startOf(p.task) > now ? 0 : 1);
+  const controllers = open
+    .filter((p) => !on.includes(p) && isController(p.task))
+    .sort((a, b) => rank(a) - rank(b) || startOf(a.task).localeCompare(startOf(b.task)));
+  return {
+    lead: [...on, ...controllers],
+    workers: open.filter((p) => !on.includes(p) && !controllers.includes(p)),
+    done: node.parts.filter((p) => p.done),
+  };
+}
 
 /**
- * The Timeline's sections as trees (docs/guides/web-dashboard.md, "Planner timeline"): each listed task is drawn
- * inside every task above it, from the topmost down; empty sections are left out.
+ * The Timeline's two sections (docs/guides/web-dashboard.md, "Planner timeline"): Now and next holds the topmost
+ * task above the task on now, then those above his next controller tasks by start; Other work every other topmost
+ * task above an open task. Empty sections are left out.
  */
 export function timelineSections(tree: TaskTree, tasks: PlannerTask[], now: string): TimelineTrees {
   const groups = plannerGroups(tasks, now);
-  const listed = new Set<number>();
-  const path = new Set<number>();
-  const drawn = new Set<number>();
-  const above = (number: number): number[] => {
-    const chain: number[] = [];
-    const seen = new Set<number>([number]);
+  const open = new Set<number>();
+  const chainOf = (number: number): number[] => {
+    const chain = [number];
     for (let up = tree.byNumber.get(number)?.task.parent ?? null; up != null && tree.byNumber.has(up);) {
-      if (seen.has(up)) break;
-      seen.add(up);
+      if (chain.includes(up)) break;
       chain.push(up);
       up = tree.byNumber.get(up)!.task.parent ?? null;
     }
     return chain;
   };
-  const sections = SECTION_LABELS.flatMap(([key, label]) => {
-    const nodes: TaskNode[] = [];
-    for (const t of groups[key]) {
-      if (!tree.byNumber.has(t.number)) continue;
-      const chain = above(t.number);
-      if (key === "now" || key === "upcoming") {
-        listed.add(t.number);
-        for (const n of chain) path.add(n);
-      }
-      const top = chain.length > 0 ? chain[chain.length - 1]! : t.number;
-      if (drawn.has(top)) continue;
+  const known = [...groups.now, ...groups.upcoming, ...groups.flexible, ...groups.overdue].filter((t) =>
+    tree.byNumber.has(t.number),
+  );
+  const onNow = known.filter((t) => isOnNow(t, now)).sort((a, b) => startOf(a).localeCompare(startOf(b)));
+  for (const t of onNow) for (const n of chainOf(t.number)) open.add(n);
+  const next = groups.upcoming
+    .filter((t) => tree.byNumber.has(t.number) && isController(t))
+    .sort((a, b) => startOf(a).localeCompare(startOf(b)));
+  const drawn = new Set<number>();
+  const tops = (list: PlannerTask[]): TaskNode[] =>
+    list.flatMap((t) => {
+      const top = chainOf(t.number).at(-1)!;
+      if (drawn.has(top)) return [];
       drawn.add(top);
-      nodes.push(tree.byNumber.get(top)!);
-    }
-    return nodes.length > 0 ? [{ key, label, nodes }] : [];
-  });
-  return { sections, listed, path };
-}
-
-/** Whether a node or a task inside it is one the pane lists. */
-export function holdsListed(node: TaskNode, listed: ReadonlySet<number>): boolean {
-  return listed.has(node.task.number) || node.parts.some((p) => holdsListed(p, listed));
+      return [tree.byNumber.get(top)!];
+    });
+  const sections: TimelineSection[] = [
+    { key: "next", label: "Now and next", nodes: tops([...onNow, ...next]) },
+    { key: "other", label: "Other work", nodes: tops(known) },
+  ];
+  return { sections: sections.filter((sec) => sec.nodes.length > 0), open };
 }
 
 /** What a Timeline row says under its title. */
 export interface RowFacts {
-  /** The task on now: its window holds the time and a session is on it or inside it. */
+  /** The task on now: an open controller task whose timed window holds the time. */
   on: boolean;
   timeIn: string | null;
   timeLeft: string | null;
@@ -263,7 +302,7 @@ export function rowFacts(node: TaskNode, now: string, timeZone: string, root: bo
   const begun = !start || start <= now;
   const left = open && begun && clock.minutesLeft != null && clock.minutesLeft > 0 ? clock.minutesLeft : null;
   const soon = open && start && start > now ? `in ${formatMinutes(wallMinutes(now, start))}` : null;
-  const on = open && !!start && begun && left != null && hasSession(node);
+  const on = isOnNow(task, now) && left != null;
   const window = shortWindow(task, now);
 
   const meta: string[] = [];

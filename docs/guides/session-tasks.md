@@ -166,6 +166,11 @@ the day is a task like any other, and every level of the tree is drawn alike.
   Until then his touched time today, from the
   [activity replay](activity-log.md), in the task's sessions and in the tasks
   inside it.
+- **Type.** A controller task is one he works on himself, directly or in its
+  parts, in a session he talks to; a worker task is worked on by sessions that
+  report up, not by him. The planner's `type` says which. A task without one
+  is a controller when it has a timed window of at most a day (a block, a
+  slot), else a worker.
 - **Time in and time left.** For an open task with a timed window: time in
   runs from `startedAt`, else from the window's start, to now, once that has
   come; time left runs from now to the window's end. A part without a timed

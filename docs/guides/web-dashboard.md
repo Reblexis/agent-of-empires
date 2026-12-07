@@ -164,9 +164,8 @@ while dock placement stays per session; closing Timeline is remembered and its a
 button reopens it. Mobile uses the existing pane picker.
 
 Timeline is a read-only projection of the configured planner, never a second
-planner. It shows a live now marker in the planner's IANA timezone, timed windows
-open now, upcoming timed work in chronological order, overdue work, and broader
-or undated windows separately. A window describes availability, not evidence of
+planner. It shows a live now marker in the planner's IANA timezone and the open tasks
+as a tree ordered by his attention. A window describes availability, not evidence of
 what the person is doing. Start means the beginning of its precision interval;
 due means the end. Date-only, month-only and year-only values retain their stated
 precision, never invented appointment times. Missing bounds stay unbounded.
@@ -175,15 +174,19 @@ AoE never expands templates. Done tasks and templates are omitted.
 
 The list is the [task tree](session-tasks.md#the-task-tree), drawn with the
 same nesting as the sidebar's: every task is one row, indented one step per
-level with a rail beside its parts, to any depth. A section draws each of its
-tasks inside every task above it, from the topmost down, so a block's task
-shows the task it is part of above it and its own parts under it; a topmost
-task is drawn once, in the first section that reaches it.
+level with a rail beside its parts, to any depth. It is ordered by his
+attention. Under Now and next come the topmost task holding the task on now,
+then the topmost tasks holding his next controller tasks, by their start;
+every other topmost task holding a dated or undated open task follows under
+Other work. Inside every task its parts go in the same order: the part holding
+the task on now, then controller parts by their start, those still to come
+first, then worker parts, folded into one row (`11 background tasks · 6
+working`), then done parts, folded into one row (`3 done`). A folded row opens
+on a tap.
 
-A task with parts or done criteria has a toggle. At first the
-task on now is open, a task above a task that is open now or coming up is open
-only down to it, with a row for the rest of its parts (`9 more subtasks, 1
-done`) that opens them all, and every other task is closed. An open task shows
+A task with parts or done criteria has a toggle. At first the task on now and
+every task above it are open; every other task is closed, the next block too.
+An open task shows
 its done criteria in two lines; tapping them shows them whole with its window,
 its percent and time and its main session. Hovering over a task's title shows
 all of that and its description, open or not.
@@ -203,8 +206,8 @@ planner's state when it is missed, changed or unmarked.
 
 Time is shown for timed windows only. A task whose window began today shows its
 time in, one whose window has not ended its time left, and one that has not
-begun its window and how long until it starts. The task on now, a task whose
-window holds the time and which has a session on it or inside it, is tinted,
+begun its window and how long until it starts. The task on now, an open
+controller task whose timed window holds the time, is tinted,
 with a brand mark at its left edge, and shows under its title a bar of its
 window and its time left; this holds at any
 depth, so a part given its own time inside its parent's window shows its own.
