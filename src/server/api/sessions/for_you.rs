@@ -82,7 +82,7 @@ pub async fn post_for_you_close(
     if let Some(resp) = cityhall_block_non_structured(&state, &id).await {
         return resp;
     }
-    if req.how == How::Replaced {
+    if req.how == How::Dropped {
         return api_error(
             StatusCode::BAD_REQUEST,
             "bad_how",

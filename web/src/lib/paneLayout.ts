@@ -17,9 +17,16 @@ export type TabId = string;
 export interface PaneGroup {
   tabs: TabId[];
   active: TabId | null;
+  /** A right-dock column's width in px; unset shares the room left over. */
+  width?: number;
+  /** A right-dock column folded to a strip (docs/guides/web/dashboard.md). */
+  collapsed?: boolean;
 }
 
-/** One session's tab layout. Only one group per dock renders today; the array leaves room for split groups without a storage migration. */
+/** The narrowest a right-dock column gets. */
+export const MIN_COLUMN_WIDTH = 260;
+
+/** One session's tab layout. The right dock's groups are columns side by side; the bottom dock's sit side by side too. */
 export interface DockLayout {
   right: PaneGroup[];
   bottom: PaneGroup[];
@@ -85,8 +92,8 @@ export function isDockCollapsed(layout: DockLayout, dock: DockLocation): boolean
 
 function clone(layout: DockLayout): DockLayout {
   return {
-    right: layout.right.map((g) => ({ tabs: [...g.tabs], active: g.active })),
-    bottom: layout.bottom.map((g) => ({ tabs: [...g.tabs], active: g.active })),
+    right: layout.right.map((g) => ({ ...g, tabs: [...g.tabs] })),
+    bottom: layout.bottom.map((g) => ({ ...g, tabs: [...g.tabs] })),
     nextTerminalIndex: layout.nextTerminalIndex,
     closedPlugins: [...layout.closedPlugins],
     collapsed: { ...layout.collapsed },
@@ -100,9 +107,14 @@ export function setDockCollapsed(layout: DockLayout, dock: DockLocation, collaps
   return next;
 }
 
+/** The group a new tab joins: the first that is not For you's own column, or a new one after it. */
 function ensureGroup(layout: DockLayout, dock: DockLocation): PaneGroup {
-  if (!layout[dock][0]) layout[dock] = [{ tabs: [], active: null }];
-  return layout[dock][0]!;
+  const own = (g: PaneGroup) => g.tabs.length === 1 && g.tabs[0] === "foryou";
+  const found = layout[dock].find((g) => !own(g));
+  if (found) return found;
+  const group: PaneGroup = { tabs: [], active: null };
+  layout[dock].push(group);
+  return group;
 }
 
 /** Prunes on real tab count, so a group holding only an unloaded plugin tab survives. */
@@ -157,13 +169,46 @@ function ensureInboxTab(layout: DockLayout): DockLayout {
   return addTab(layout, "right", "inbox", false);
 }
 
-/** For you opens selected, once: the session's queue beside its terminal (docs/guides/session-for-you.md). */
+/** For you is a right-dock column of its own, first, beside the terminal (docs/guides/session-for-you.md). A For you
+ *  the user moved to the bottom dock stays there. */
 function ensureForYouTab(layout: DockLayout): DockLayout {
-  if (layout.closedPlugins.includes("foryou") || findTab(layout, "foryou")) return layout;
-  // First in the right column, as drawn (docs/guides/session-for-you.md).
-  const next = addTab(layout, "right", "foryou", true);
-  const group = next.right.find((g) => g.tabs.includes("foryou"));
-  if (group) group.tabs = ["foryou", ...group.tabs.filter((t) => t !== "foryou")];
+  if (layout.closedPlugins.includes("foryou")) return layout;
+  const at = findTab(layout, "foryou");
+  if (at?.dock === "bottom") return layout;
+  if (at && at.group === 0 && layout.right[0]!.tabs.length === 1) return layout;
+  const next = clone(layout);
+  const kept = at ? next.right[at.group]! : null;
+  if (at) {
+    const group = next.right[at.group]!;
+    group.tabs = group.tabs.filter((t) => t !== "foryou");
+    if (group.active === "foryou") group.active = group.tabs[0] ?? null;
+    if (group.tabs.length === 0) next.right.splice(at.group, 1);
+  }
+  const column: PaneGroup = { tabs: ["foryou"], active: "foryou" };
+  if (kept && kept.tabs.length === 0) {
+    if (kept.width !== undefined) column.width = kept.width;
+    if (kept.collapsed) column.collapsed = true;
+  }
+  next.right.unshift(column);
+  return next;
+}
+
+/** Set a right-dock column's width, never under [`MIN_COLUMN_WIDTH`]. */
+export function setGroupWidth(layout: DockLayout, group: number, width: number): DockLayout {
+  const g = layout.right[group];
+  if (!g) return layout;
+  const next = clone(layout);
+  next.right[group]!.width = Math.max(MIN_COLUMN_WIDTH, Math.round(width));
+  return next;
+}
+
+/** Fold a right-dock column to a strip, or open it again. */
+export function setGroupCollapsed(layout: DockLayout, group: number, collapsed: boolean): DockLayout {
+  const g = layout.right[group];
+  if (!g || !!g.collapsed === collapsed) return layout;
+  const next = clone(layout);
+  if (collapsed) next.right[group]!.collapsed = true;
+  else delete next.right[group]!.collapsed;
   return next;
 }
 
@@ -352,7 +397,10 @@ function normalizeGroups(v: unknown): PaneGroup[] {
     const tabs = Array.isArray(o.tabs) ? o.tabs.filter((t): t is string => typeof t === "string") : [];
     if (tabs.length === 0) continue;
     const active = typeof o.active === "string" && tabs.includes(o.active) ? o.active : tabs[0]!;
-    groups.push({ tabs, active });
+    const group: PaneGroup = { tabs, active };
+    if (typeof o.width === "number" && o.width >= MIN_COLUMN_WIDTH) group.width = Math.round(o.width);
+    if (o.collapsed === true) group.collapsed = true;
+    groups.push(group);
   }
   return groups;
 }
@@ -367,7 +415,7 @@ function dropDuplicates(group: PaneGroup[], seen: Set<TabId>): PaneGroup[] {
         return true;
       });
       const active = g.active && tabs.includes(g.active) ? g.active : (tabs[0] ?? null);
-      return { tabs, active };
+      return { ...g, tabs, active };
     })
     .filter((g) => g.tabs.length > 0);
 }
@@ -443,6 +491,10 @@ export interface PaneLayoutApi {
   togglePlugin: (id: TabId, defaultDock: DockLocation) => void;
   syncPlugins: (available: { id: TabId; defaultDock: DockLocation }[]) => void;
   setDockCollapsed: (dock: DockLocation, collapsed: boolean) => void;
+  /** A right-dock column's width, by its group index. */
+  setGroupWidth: (group: number, width: number) => void;
+  /** Fold or open a right-dock column, by its group index. */
+  setGroupCollapsed: (group: number, collapsed: boolean) => void;
 }
 
 function revealDock(layout: DockLayout, dock: DockLocation): DockLayout {
@@ -621,6 +673,14 @@ export function usePaneLayout(sessionId: string | null, outsideRepository: boole
     (dock: DockLocation, collapsed: boolean) => mutate((l) => setDockCollapsed(l, dock, collapsed)),
     [mutate],
   );
+  const setGroupWidthCb = useCallback(
+    (group: number, width: number) => mutate((l) => setGroupWidth(l, group, width)),
+    [mutate],
+  );
+  const setGroupCollapsedCb = useCallback(
+    (group: number, collapsed: boolean) => mutate((l) => setGroupCollapsed(l, group, collapsed)),
+    [mutate],
+  );
 
   return {
     layout,
@@ -634,5 +694,7 @@ export function usePaneLayout(sessionId: string | null, outsideRepository: boole
     togglePlugin,
     syncPlugins,
     setDockCollapsed: setDockCollapsedCb,
+    setGroupWidth: setGroupWidthCb,
+    setGroupCollapsed: setGroupCollapsedCb,
   };
 }

@@ -100,7 +100,8 @@ running session's effective priority is still 0.
 - **Inbox** (web): the unread sessions above 0, highest first, as asks; see
   [session-inbox.md](session-inbox.md).
 - **For you** (web): a call with a state and a line also adds an item, with
-  the turn's whole reply, to the session's own queue; see
+  the turn's whole reply, to the session's own queue, and prints the queue's
+  open items for the session to keep current; see
   [session-for-you.md](session-for-you.md).
 
 ## The session state and its color

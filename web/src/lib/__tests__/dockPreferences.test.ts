@@ -143,7 +143,7 @@ it("remembering a tab preserves per-session placement, collapse, close intent an
 it("auto-added plugins and invalid tab selections cannot replace the tab the user chose", () => {
   const { result, rerender } = renderHook(({ id }) => usePaneLayout(id), { initialProps: { id: "a" } });
   act(() => result.current.openTab("timeline", "right"));
-  act(() => result.current.placeTab("context", { dock: "right", group: 0, index: 0 }));
+  act(() => result.current.placeTab("context", { dock: "right", group: 1, index: 0 }));
   expect(isActiveTab(result.current.layout, "timeline")).toBe(true);
   act(() => result.current.syncPlugins([{ id: "plugin:p:test", defaultDock: "right" }]));
   act(() => result.current.activateTab("right", "missing"));

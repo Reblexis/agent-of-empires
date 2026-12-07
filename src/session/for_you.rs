@@ -17,9 +17,13 @@ pub const MAX_ITEMS: usize = 50;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum How {
+    Seen,
     Done,
     Answered,
-    Replaced,
+    /// The session took it out; items closed by the earlier automatic rule
+    /// were stored as `replaced`.
+    #[serde(alias = "replaced")]
+    Dropped,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -54,43 +58,19 @@ pub fn worth_adding(state: SessionState, score: u8) -> bool {
     !(state == SessionState::Info && score == 0)
 }
 
-/// A state call is the session's whole current message, so it closes the
-/// session's older open For you and Done items; `done` also closes older Needs
-/// you items. Without a line an `answer` call keeps the open question.
-pub fn supersede(items: &mut [Item], state: SessionState, at: DateTime<Utc>) {
-    supersede_except(items, state == SessionState::Done, at, None);
-}
-
-fn supersede_except(
-    items: &mut [Item],
-    closes_questions: bool,
-    at: DateTime<Utc>,
-    keep: Option<usize>,
-) {
-    for (n, old) in items.iter_mut().enumerate() {
-        let spared = Some(n) == keep || (old.state == SessionState::Answer && !closes_questions);
-        if old.is_open() && !spared {
-            old.closed = Some(Closed {
-                at,
-                how: How::Replaced,
-            });
-        }
-    }
-}
-
-/// Add a new item: it supersedes the older ones (a new Needs you item closes
-/// the older questions too), except that the same state
-/// and line still open stays and the new one adds nothing; only the newest
-/// `MAX_ITEMS` are kept. Returns whether anything was added.
+/// Add a new item; the same state and line still open adds nothing and takes
+/// the new score. A later item never closes an earlier one: an item stays until
+/// it is seen, answered or dropped. Only the newest `MAX_ITEMS` are kept.
+/// Returns whether anything was added. Spec: docs/guides/session-for-you.md.
 pub fn add(items: &mut Vec<Item>, new: Item) -> bool {
-    let worth = worth_adding(new.state, new.score);
-    let same = items
-        .iter()
-        .position(|i| i.is_open() && i.state == new.state && i.line == new.line)
-        .filter(|_| worth);
-    let closes_questions = new.state != SessionState::Info;
-    supersede_except(items, closes_questions, new.posted_at, same);
-    if !worth || same.is_some() {
+    if !worth_adding(new.state, new.score) {
+        return false;
+    }
+    if let Some(same) = items
+        .iter_mut()
+        .find(|i| i.is_open() && i.state == new.state && i.line == new.line)
+    {
+        same.score = new.score;
         return false;
     }
     items.push(new);
@@ -98,6 +78,62 @@ pub fn add(items: &mut Vec<Item>, new: Item) -> bool {
         items.drain(..items.len() - MAX_ITEMS);
     }
     true
+}
+
+/// The open item shown as number `n` (from 1) in [`open_in_order`].
+fn numbered(items: &mut [Item], n: usize) -> Result<&mut Item> {
+    let posted_at = open_in_order(items)
+        .get(n.wrapping_sub(1))
+        .map(|i| i.posted_at)
+        .with_context(|| format!("no open For you item {n}"))?;
+    Ok(items
+        .iter_mut()
+        .find(|i| i.is_open() && i.posted_at == posted_at)
+        .expect("an open item found by its own time"))
+}
+
+/// The session drops items by their numbers; all or none, so a wrong number
+/// changes nothing. Returns the dropped lines.
+pub fn drop_numbered(
+    items: &mut [Item],
+    numbers: &[usize],
+    now: DateTime<Utc>,
+) -> Result<Vec<String>> {
+    let order: Vec<DateTime<Utc>> = open_in_order(items).iter().map(|i| i.posted_at).collect();
+    let mut chosen = Vec::new();
+    for &n in numbers {
+        chosen.push(
+            *order
+                .get(n.wrapping_sub(1))
+                .with_context(|| format!("no open For you item {n}"))?,
+        );
+    }
+    let mut lines = Vec::new();
+    for item in items
+        .iter_mut()
+        .filter(|i| i.is_open() && chosen.contains(&i.posted_at))
+    {
+        item.closed = Some(Closed {
+            at: now,
+            how: How::Dropped,
+        });
+        lines.push(item.line.clone());
+    }
+    Ok(lines)
+}
+
+/// The session re-scores item `n`, which moves it in the order.
+pub fn rescore(items: &mut [Item], n: usize, score: u8) -> Result<String> {
+    let item = numbered(items, n)?;
+    item.score = score;
+    Ok(item.line.clone())
+}
+
+/// Close every open item, as Skip on the dashboard does.
+pub fn close_all(items: &mut [Item], how: How, now: DateTime<Utc>) {
+    for item in items.iter_mut().filter(|i| i.is_open()) {
+        item.closed = Some(Closed { at: now, how });
+    }
 }
 
 /// Close the item posted at `posted_at`; false when there is no open one.
@@ -114,34 +150,58 @@ pub fn close(items: &mut [Item], posted_at: DateTime<Utc>, how: How, now: DateTi
     }
 }
 
-/// Open items in display order: Needs you first, highest score first, then
-/// the rest newest first.
+/// Open items in display order: Needs you first, then the rest; within each,
+/// highest score first, then newest first.
 pub fn open_in_order(items: &[Item]) -> Vec<&Item> {
     let mut open: Vec<&Item> = items.iter().filter(|i| i.is_open()).collect();
     open.sort_by(|a, b| {
         let needs = |i: &Item| i.state == SessionState::Answer;
         needs(b)
             .cmp(&needs(a))
-            .then_with(|| {
-                if needs(a) && needs(b) {
-                    b.score.cmp(&a.score)
-                } else {
-                    std::cmp::Ordering::Equal
-                }
-            })
+            .then_with(|| b.score.cmp(&a.score))
             .then_with(|| b.posted_at.cmp(&a.posted_at))
     });
     open
 }
 
-/// `supersede` on the session's stored items, as of now; a failed write never
-/// fails the score that was already set.
-pub fn supersede_now(id: &str, state: SessionState) {
+/// Skip on the dashboard: close the session's open items, as of now; a failed
+/// write never fails the score that was already set.
+pub fn skip_now(id: &str) {
     let now = Utc::now();
-    let done = root().and_then(|root| update_in(&root, id, |items| supersede(items, state, now)));
+    let done =
+        root().and_then(|root| update_in(&root, id, |items| close_all(items, How::Done, now)));
     if let Err(e) = done {
-        tracing::warn!(target: "session.for_you", "For you items not replaced: {e:#}");
+        tracing::warn!(target: "session.for_you", "For you items not closed: {e:#}");
     }
+}
+
+/// The open items as the session sees them after its priority call: one
+/// numbered line each, and how to keep the queue current.
+pub fn listing(items: &[Item]) -> String {
+    let open = open_in_order(items);
+    if open.is_empty() {
+        return "For you: no open items".into();
+    }
+    let mut out = format!(
+        "For you: {} open item(s). Drop what no longer needs him and he need not see \
+         (`aoe session for-you drop <n>...`), re-score what changed (`aoe session for-you score <n> <0-10>`):",
+        open.len()
+    );
+    for (n, item) in open.iter().enumerate() {
+        let kind = match item.state {
+            SessionState::Answer => "Needs you",
+            SessionState::Info => "For you",
+            SessionState::Done => "Done",
+        };
+        out.push_str(&format!(
+            "\n  {}. [{kind} {}] {} ({})",
+            n + 1,
+            item.score,
+            item.line,
+            item.posted_at.with_timezone(&chrono::Local).format("%H:%M")
+        ));
+    }
+    out
 }
 
 pub fn root() -> Result<PathBuf> {
@@ -226,33 +286,44 @@ mod tests {
         }
     }
 
+    fn open_lines(items: &[Item]) -> Vec<String> {
+        open_in_order(items)
+            .iter()
+            .map(|i| i.line.clone())
+            .collect()
+    }
+
     #[test]
-    fn a_turn_with_a_state_and_a_line_adds_one_item_by_the_rules() {
+    fn an_item_stays_until_he_has_seen_or_answered_it_or_the_session_drops_it() {
         use SessionState::*;
         let mut items = Vec::new();
-        assert!(add(&mut items, item(1, Info, 3, "Tree built")));
-        // the same state and line while still open
-        assert!(!add(&mut items, item(2, Info, 3, "Tree built")));
-        // info scored 0: nothing worth the user's time
-        assert!(!add(&mut items, item(3, Info, 0, "Nothing to do")));
-        assert!(add(&mut items, item(4, Done, 0, "Finished")));
-        assert!(add(&mut items, item(5, Answer, 6, "Build or drop?")));
-        // a newer Needs you item replaces the older open one, and every older item
-        assert!(add(
-            &mut items,
-            item(6, Answer, 7, "Build, change or drop?")
-        ));
-        let replaced = &items
-            .iter()
-            .find(|i| i.line == "Build or drop?")
-            .unwrap()
-            .closed;
-        assert_eq!(replaced.as_ref().map(|c| c.how), Some(How::Replaced));
-        let lines: Vec<&str> = open_in_order(&items)
-            .iter()
-            .map(|i| i.line.as_str())
-            .collect();
-        assert_eq!(lines, ["Build, change or drop?"]);
+        assert!(add(&mut items, item(1, Info, 3, "Build started")));
+        assert!(add(&mut items, item(2, Answer, 7, "Approve the budget?")));
+        assert!(add(&mut items, item(3, Info, 4, "Build deployed")));
+        // info scored 0: nothing worth his time, and it closes nothing
+        assert!(!add(&mut items, item(4, Info, 0, "Nothing new")));
+        assert!(add(&mut items, item(5, Answer, 6, "Which name?")));
+        // a later turn never closes an earlier item by itself
+        assert_eq!(
+            open_lines(&items),
+            [
+                "Approve the budget?",
+                "Which name?",
+                "Build deployed",
+                "Build started"
+            ]
+        );
+        // the same line again adds nothing and takes the new score
+        assert!(!add(&mut items, item(6, Info, 9, "Build started")));
+        assert_eq!(
+            open_lines(&items),
+            [
+                "Approve the budget?",
+                "Which name?",
+                "Build started",
+                "Build deployed"
+            ]
+        );
         for n in 0..MAX_ITEMS as i64 {
             add(&mut items, item(10 + n, Info, 2, &format!("note {n}")));
         }
@@ -260,40 +331,48 @@ mod tests {
     }
 
     #[test]
-    fn stale_for_you_items_leave_once_the_session_reports_again() {
+    fn the_session_drops_and_rescores_its_items_by_their_numbers() {
         use SessionState::*;
-        let open_lines = |items: &[Item]| -> Vec<String> {
-            open_in_order(items)
-                .iter()
-                .map(|i| i.line.clone())
-                .collect()
-        };
         let mut items = Vec::new();
         add(&mut items, item(1, Info, 3, "Build started"));
         add(&mut items, item(2, Answer, 7, "Approve the budget?"));
-        // a later info report replaces the older info, never an open question
         add(&mut items, item(3, Info, 4, "Build deployed"));
+        // 1 Approve, 2 Build deployed, 3 Build started
+        assert_eq!(
+            drop_numbered(&mut items, &[3], t(9)).unwrap(),
+            ["Build started"]
+        );
+        // a wrong number drops nothing at all
+        assert!(drop_numbered(&mut items, &[1, 7], t(9)).is_err());
+        assert!(drop_numbered(&mut items, &[0], t(9)).is_err());
         assert_eq!(
             open_lines(&items),
             ["Approve the budget?", "Build deployed"]
         );
-        // info scored 0 adds nothing but still drops the stale news
-        add(&mut items, item(4, Info, 0, "Nothing new"));
-        assert_eq!(open_lines(&items), ["Approve the budget?"]);
-        // the same line again after a drop is news again
-        add(&mut items, item(5, Info, 3, "Build deployed"));
-        // a state call without a line replaces too, but answer keeps the question
-        supersede(&mut items, Answer, t(6));
-        assert_eq!(open_lines(&items), ["Approve the budget?"]);
-        // done closes everything older, Needs you included
-        add(&mut items, item(7, Info, 3, "Report"));
-        add(&mut items, item(8, Done, 0, "Finished"));
-        assert_eq!(open_lines(&items), ["Finished"]);
-        supersede(&mut items, Done, t(9));
+        let dropped = items.iter().find(|i| i.line == "Build started").unwrap();
+        assert_eq!(dropped.closed.as_ref().map(|c| c.how), Some(How::Dropped));
+        // re-scoring reorders within its kind; Needs you stays first
+        add(&mut items, item(4, Info, 5, "Tests green"));
+        assert_eq!(rescore(&mut items, 3, 8).unwrap(), "Build deployed");
+        assert_eq!(
+            open_lines(&items),
+            ["Approve the budget?", "Build deployed", "Tests green"]
+        );
+        assert!(rescore(&mut items, 4, 1).is_err());
+        let shown = listing(&items);
+        assert!(shown.contains("3 open item(s)"), "{shown}");
+        assert!(
+            shown.contains("1. [Needs you 7] Approve the budget?"),
+            "{shown}"
+        );
+        // Skip closes every open item
+        close_all(&mut items, How::Done, t(10));
         assert!(open_lines(&items).is_empty());
-        assert!(items
-            .iter()
-            .all(|i| i.closed.as_ref().map(|c| c.how) == Some(How::Replaced)));
+        assert_eq!(listing(&items), "For you: no open items");
+        // items closed by the earlier automatic rule still load, as dropped
+        let old: Closed =
+            serde_json::from_str(r#"{"at":"2026-12-07T12:00:00Z","how":"replaced"}"#).unwrap();
+        assert_eq!(old.how, How::Dropped);
     }
 
     #[test]
@@ -310,7 +389,7 @@ mod tests {
         })
         .unwrap();
         assert!(closed);
-        let again = update_in(root, "abc123", |items| close(items, t(1), How::Done, t(9))).unwrap();
+        let again = update_in(root, "abc123", |items| close(items, t(1), How::Seen, t(9))).unwrap();
         assert!(!again, "an item closes once");
         let items = load_in(root, "abc123").unwrap();
         let open: Vec<&str> = open_in_order(&items)

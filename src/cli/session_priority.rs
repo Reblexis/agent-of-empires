@@ -192,11 +192,10 @@ fn set_priority(
     if let Some(posted_at) = posted_at {
         log_event(&id, posted_at, inbox_log::Event::Posted);
     }
-    match (state, value, line.filter(|l| !l.is_empty())) {
-        (Some(state), Some(score), Some(line)) => add_for_you(&id, state, score, line, options),
-        (Some(state), Some(_), None) => crate::session::for_you::supersede_now(&id, state),
-        _ => {}
+    if let (Some(state), Some(score), Some(line)) = (state, value, line.filter(|l| !l.is_empty())) {
+        add_for_you(&id, state, score, line, options);
     }
+
     Ok((title, value))
 }
 
@@ -353,6 +352,15 @@ pub async fn run(profile: &str, args: PriorityArgs) -> Result<()> {
     match value {
         Some(v) => println!("✓ Set priority for '{title}': {v}"),
         None => println!("✓ Cleared priority for '{title}'"),
+    }
+    // The session sees its queue at the end of every turn, to keep it current.
+    if args.state.is_some() {
+        let listing = resolve_home(profile, args.session.as_deref(), env_id.as_deref()).and_then(
+            |(_, id)| crate::session::for_you::load_in(&crate::session::for_you::root()?, &id),
+        );
+        if let Ok(items) = listing {
+            println!("{}", crate::session::for_you::listing(&items));
+        }
     }
     Ok(())
 }
@@ -1176,4 +1184,58 @@ mod tests {
             "{err}"
         );
     }
+}
+
+#[derive(clap::Subcommand)]
+pub enum ForYouCommands {
+    /// Take open items out of the queue by their numbers
+    Drop {
+        /// Item numbers, as `aoe session for-you` lists them
+        #[arg(required = true)]
+        numbers: Vec<usize>,
+    },
+    /// Give an open item a new score, 0 to 10
+    Score {
+        /// Item number, as `aoe session for-you` lists it
+        number: usize,
+        /// The new score
+        #[arg(value_parser = clap::value_parser!(u8).range(0..=10))]
+        score: u8,
+    },
+}
+
+#[derive(clap::Args)]
+pub struct ForYouArgs {
+    /// Session ID or title. Defaults to `$AOE_INSTANCE_ID`.
+    #[arg(long)]
+    session: Option<String>,
+    #[command(subcommand)]
+    command: Option<ForYouCommands>,
+}
+
+/// `aoe session for-you`: list, drop or re-score the session's open For you
+/// items. Spec: docs/guides/session-for-you.md, "The session keeps its queue current".
+pub fn run_for_you(profile: &str, args: ForYouArgs) -> Result<()> {
+    use crate::session::for_you;
+    let env_id = std::env::var(crate::tmux::env::AOE_INSTANCE_ID_KEY).ok();
+    let (_, id) = resolve_home(profile, args.session.as_deref(), env_id.as_deref())?;
+    let root = for_you::root()?;
+    let now = chrono::Utc::now();
+    match args.command {
+        None => {}
+        Some(ForYouCommands::Drop { numbers }) => {
+            for line in for_you::update_in(&root, &id, |items| {
+                for_you::drop_numbered(items, &numbers, now)
+            })?? {
+                println!("Dropped: {line}");
+            }
+        }
+        Some(ForYouCommands::Score { number, score }) => {
+            let line =
+                for_you::update_in(&root, &id, |items| for_you::rescore(items, number, score))??;
+            println!("Scored {score}: {line}");
+        }
+    }
+    println!("{}", for_you::listing(&for_you::load_in(&root, &id)?));
+    Ok(())
 }

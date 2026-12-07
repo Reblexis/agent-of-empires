@@ -166,10 +166,9 @@ describe("usePaneLayout migration + persistence", () => {
     expect([dockTabs(l, "right"), l.bottom]).toEqual([["foryou", "context", "timeline", "inbox", "utility"], []]);
   });
 
-  it("opens For you as the active right tab on every session, once (docs/guides/session-for-you.md)", () => {
+  it("gives For you a right-dock column of its own, first (docs/guides/session-for-you.md)", () => {
     const { layout: l } = hook().current;
-    const group = l.right.find((g) => g.tabs.includes("context"));
-    expect(group?.active).toBe("foryou");
+    expect(l.right[0]).toEqual({ tabs: ["foryou"], active: "foryou" });
   });
 
   it("adds context to a stored layout that predates the pane", () => {
@@ -244,7 +243,8 @@ describe("usePaneLayout migration + persistence", () => {
       { tabs: ["terminal:0"], active: "terminal:0" },
     ]);
     expect(groups(hook().current.layout)).toEqual([
-      [["foryou", "diff", "context", "timeline", "inbox", "utility"], "foryou"],
+      [["foryou"], "foryou"],
+      [["diff", "context", "timeline", "inbox", "utility"], "context"],
       [["terminal:0"], "terminal:0"],
     ]);
   });
