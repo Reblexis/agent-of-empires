@@ -84,7 +84,7 @@ A task row is one line, the title wrapping to as many lines as it needs and
 never cut. It shows:
 
 - its toggle, which hides or shows what is under it; a task with nothing under
-  it has none;
+  it has one only when it has details to show, and starts closed;
 - its **ring**: a small circle filled to its percent done, a check when done,
   green while a session on it or inside it is running, with a red mark while
   one of them needs his answer;
