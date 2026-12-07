@@ -11,7 +11,7 @@ The dashboard is the home screen of the web app: a workspace sidebar on the left
 - **Top bar** carries the command palette, the right-panel picker, and the overflow menu.
 - **Home screen** (no session selected) shows a count of running, waiting, and error sessions. It shows no Inbox: in aoe mode the list's colors say what needs you, and the Inbox stays a dock tab.
 
-The dock starts with Context, Timeline and Inbox. Diff and the starter Terminal tab are
+The dock starts with Context, Timeline, Inbox and Utility. Diff and the starter Terminal tab are
 opt-in through the panel picker; existing layouts drop those two starter tabs
 once and disable their auto-open preferences, preserving additional terminals and their running shells. Manually reopened
 tabs stay open. Auto-open preferences still apply to new sessions.
@@ -40,6 +40,14 @@ hidden and the tab shows Tasks. **Replay** plays back a day minute by minute, an
 task, what he sent and what came back ([activity log](../activity-log.md#replay)).
 It stays available across sessions and reloads. See the [planner contract](../web-dashboard.md#planner-timeline)
 for date precision, refresh, timezone and operator setup.
+
+### Utility pane
+
+The **Utility** tab shows the selected session's task utility: its formula of
+metric futures, the owning agent's estimate if work stops now and if the task
+is finished, when it was last refreshed and when the next refresh is due, and
+a **Refresh** button that asks the task's main session at once. See
+[task utility](../task-utility.md).
 
 ### Inbox pane
 
@@ -147,6 +155,6 @@ The profile picker, shown beside the title of tabs that hold profile-overridable
 
 ## On mobile
 
-Below the `md` breakpoint the dashboard shows one full-viewport pane. The right-panel button swaps the main pane between **Agent terminal**, **Paired terminal**, and whichever panes the session allows: **Sub agents** in structured-view sessions, **Context** in terminal sessions, **Timeline**, **Diff** and **Files** (hidden in CityHall mode), and plugin panes. A back chip returns to the agent terminal. Both terminals stay alive in the background, preserving scrollback and focus.
+Below the `md` breakpoint the dashboard shows one full-viewport pane. The right-panel button swaps the main pane between **Agent terminal**, **Paired terminal**, and whichever panes the session allows: **Sub agents** in structured-view sessions, **Context** in terminal sessions, **Timeline**, **Utility**, **Diff** and **Files** (hidden in CityHall mode), and plugin panes. A back chip returns to the agent terminal. Both terminals stay alive in the background, preserving scrollback and focus.
 
 In a structured-view conversation, a tab at the top right and another just above the composer fold away the top bar and the composer independently, giving the transcript their height back; both tabs stay on screen while collapsed. Leaving the conversation shows the top bar again, since it is the only navigation the other views have.

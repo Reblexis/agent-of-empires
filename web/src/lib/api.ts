@@ -2368,3 +2368,16 @@ export async function postAskEvent(
 ): Promise<void> {
   await fetchOk(`/api/sessions/${encodeURIComponent(id)}/ask/events`, jsonInit("POST", event));
 }
+
+/** The selected task's utility, estimate and refresh times (docs/guides/task-utility.md); null when unavailable. */
+export function getTaskUtility(
+  task: number,
+  signal?: AbortSignal,
+): Promise<import("./taskUtility").UtilitySnapshot | null> {
+  return fetchJson(`/api/task-utility/${task}`, { signal, cache: "no-store" });
+}
+
+/** Ask the task's main session to refresh its estimate now. */
+export function refreshTaskUtility(task: number): Promise<boolean> {
+  return fetchOk(`/api/task-utility/${task}/refresh`, { method: "POST" });
+}

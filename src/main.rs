@@ -449,6 +449,7 @@ async fn run(
         Some(Commands::Telemetry { command }) => return exit_zero(cli::telemetry::run(command)),
         Some(Commands::Serve(args)) => cli::serve::run(&profile, args, serve_lock).await,
         Some(Commands::Url(args)) => cli::url::run(args),
+        Some(Commands::Utility(command)) => cli::utility::run(command),
         Some(Commands::Sandbox { command }) => cli::sandbox::run(command),
         // Runs after migrations, which run for every command: `approve` writes
         // state.toml, and on a pre-v021 install v021 strips [app_state] from

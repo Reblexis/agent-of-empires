@@ -344,6 +344,11 @@ pub(super) fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/about", get(api::get_about))
         .route("/api/planner/timeline", get(api::get_planner_timeline))
         .route("/api/activity/replay", get(api::get_activity_replay))
+        .route("/api/task-utility/{task}", get(api::get_task_utility))
+        .route(
+            "/api/task-utility/{task}/refresh",
+            post(api::post_task_utility_refresh),
+        )
         // Update status (latest release, available flag)
         .route("/api/system/update-status", get(api::get_update_status))
         .route(

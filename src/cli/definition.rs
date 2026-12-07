@@ -126,6 +126,11 @@ pub enum Commands {
     #[command(name = "__deliver-queued", hide = true)]
     DeliverQueued(crate::cli::send::DeliverQueuedArgs),
 
+    /// Record a task's utility estimate when its refresh asks for one
+    /// (docs/guides/task-utility.md)
+    #[command(subcommand)]
+    Utility(crate::cli::utility::UtilityCommands),
+
     /// Show session status summary
     ///
     /// JSON takes precedence over quiet, which takes precedence over verbose.
@@ -369,6 +374,7 @@ pub fn command_name(command: &Commands) -> Option<&'static str> {
         Commands::Hooks { .. } => "hooks",
         Commands::Serve(_) => "serve",
         Commands::Url(_) => "url",
+        Commands::Utility(_) => "utility",
         Commands::Acp { .. } => "acp",
         Commands::AcpRunner(_)
         | Commands::PrimeRunner(_)

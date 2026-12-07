@@ -152,6 +152,7 @@ import { PaneDndController } from "./components/PaneDndController";
 import { visibleToFullIndex, type DropTarget } from "./components/paneDnd";
 import { BackgroundAgentsPanel } from "./components/acp/BackgroundAgentsPanel";
 import { TimelinePane } from "./components/TimelinePane";
+import { UtilityPane } from "./components/UtilityPane";
 import { InboxPane } from "./components/InboxPane";
 import { ForYouPane } from "./components/ForYouPane";
 import { nextAskId } from "./lib/inbox";
@@ -707,7 +708,7 @@ function AppContent({
   const [serverAbout, setServerAbout] = useState<ServerAbout | null>(null);
   const tabAvailable = useCallback(
     (id: string) =>
-      ((id !== "timeline" && id !== "inbox" && id !== "foryou") || !serverAbout?.cityhall_mode) &&
+      ((id !== "timeline" && id !== "inbox" && id !== "foryou" && id !== "utility") || !serverAbout?.cityhall_mode) &&
       (!id.startsWith("plugin:") || pluginPaneById.has(id)),
     [pluginPaneById, serverAbout?.cityhall_mode],
   );
@@ -757,7 +758,11 @@ function AppContent({
       const defaultDock: DockLocation =
         pluginPaneById.get(kind)?.defaultDock ?? BUILTIN_PANES.find((p) => p.id === kind)?.defaultDock ?? "right";
       if (isPluginPaneId(kind)) togglePlugin(kind, defaultDock);
-      else toggleKind(kind as "diff" | "terminal" | "agents" | "files" | "context" | "timeline" | "inbox", defaultDock);
+      else
+        toggleKind(
+          kind as "diff" | "terminal" | "agents" | "files" | "context" | "timeline" | "inbox" | "utility",
+          defaultDock,
+        );
     },
     [toggleKind, togglePlugin, pluginPaneById],
   );
@@ -817,7 +822,7 @@ function AppContent({
   const [rightPanelView, setRightPanelView] = useState<RightPanelView>(() => {
     const saved = safeGetItem("aoe-mobile-panel");
     return saved &&
-      (["agent", "diff", "files", "paired", "agents", "timeline", "inbox", "context"].includes(saved) ||
+      (["agent", "diff", "files", "paired", "agents", "timeline", "inbox", "utility", "context"].includes(saved) ||
         isPluginPaneId(saved))
       ? (saved as RightPanelView)
       : "agent";
@@ -892,7 +897,7 @@ function AppContent({
     return task == null ? null : taskLabel(task, taskTitles);
   }, [activeSession, sessions, taskTitles]);
   const allPaneIds: string[] = [
-    ...(caps.cityhall ? [] : ["timeline", "inbox"]),
+    ...(caps.cityhall ? [] : ["timeline", "inbox", "utility"]),
     // CityHall client mode hides the code-inspection panes (diff, files) and
     // the terminal (plus plugin panes below) so only the composer + structured
     // view remain. See #7.
@@ -1009,6 +1014,7 @@ function AppContent({
     rightPanelView === "agents" ||
     rightPanelView === "timeline" ||
     rightPanelView === "inbox" ||
+    rightPanelView === "utility" ||
     rightPanelView === "context";
   if (
     sessionsLoaded &&
@@ -2004,6 +2010,15 @@ function AppContent({
       if (id === "foryou")
         return (
           <ForYouPane key={activeSessionId ?? "none"} sessionId={activeSessionId} readOnly={!!serverAbout?.read_only} />
+        );
+      if (id === "utility")
+        return (
+          <UtilityPane
+            key={activeSessionId ?? "none"}
+            session={activeSession ?? null}
+            sessions={sessions}
+            readOnly={!!serverAbout?.read_only}
+          />
         );
       if (id === "inbox")
         return (

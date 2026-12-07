@@ -157,11 +157,7 @@ async fn snapshot(
     token: String,
     wanted: Vec<u64>,
 ) -> Result<serde_json::Value, ()> {
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|_| ())?;
+    let client = client()?;
     let (help, open, missed) = tokio::try_join!(
         read_json::<Help>(&client, &url, &token, &[("usage", "1")]),
         read_json::<TaskPage>(
@@ -283,6 +279,86 @@ fn malformed(t: &Task) -> bool {
         .any(|m| *m < 0.0)
 }
 
+/// The planner's URL and read token, checked: https (or http to loopback), no credentials, query or fragment in the
+/// URL, one line of token.
+async fn connection(endpoint: &str, token_file: &str) -> Result<(reqwest::Url, String), ()> {
+    let url = reqwest::Url::parse(endpoint).map_err(|_| ())?;
+    let loopback = url.host_str().is_some_and(|host| {
+        host == "localhost"
+            || host
+                .trim_matches(['[', ']'])
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback())
+    });
+    if !(url.scheme() == "https" || (url.scheme() == "http" && loopback))
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err(());
+    }
+    let token = tokio::fs::read_to_string(token_file)
+        .await
+        .map_err(|_| ())?;
+    let token = token.trim();
+    if token.is_empty() || token.contains(['\n', '\r']) {
+        return Err(());
+    }
+    Ok((url, token.to_owned()))
+}
+
+fn configured() -> Option<(String, String)> {
+    let endpoint = std::env::var("AOE_PLANNER_URL").ok()?;
+    let token_file = std::env::var("AOE_PLANNER_READ_TOKEN_FILE").ok()?;
+    (!endpoint.is_empty() && !token_file.is_empty()).then_some((endpoint, token_file))
+}
+
+fn client() -> Result<reqwest::Client, ()> {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| ())
+}
+
+/// One task's `utility` field (docs/guides/task-utility.md); `Ok(None)` when it has none.
+pub(crate) async fn task_utility(number: u64) -> Result<Option<serde_json::Value>, ()> {
+    let (endpoint, token_file) = configured().ok_or(())?;
+    let (url, token) = connection(&endpoint, &token_file).await?;
+    let id = number.to_string();
+    let task: serde_json::Value =
+        read_json(&client()?, &url, &token, &[("id", id.as_str())]).await?;
+    if task.get("number").and_then(|n| n.as_u64()) != Some(number) {
+        return Err(());
+    }
+    Ok(task.get("utility").filter(|u| u.is_object()).cloned())
+}
+
+/// Every open task that has a `utility` field, by number.
+pub(crate) async fn open_utilities() -> Result<Vec<(u64, serde_json::Value)>, ()> {
+    let (endpoint, token_file) = configured().ok_or(())?;
+    let (url, token) = connection(&endpoint, &token_file).await?;
+    let page: serde_json::Value = read_json(
+        &client()?,
+        &url,
+        &token,
+        &[("limit", "500"), ("status", "open")],
+    )
+    .await?;
+    Ok(page
+        .get("tasks")
+        .and_then(|t| t.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|t| {
+            let number = t.get("number")?.as_u64()?;
+            let utility = t.get("utility").filter(|u| u.is_object())?.clone();
+            Some((number, utility))
+        })
+        .collect())
+}
+
 fn reply(status: StatusCode, body: serde_json::Value) -> Response {
     (status, [(CACHE_CONTROL, "no-store")], Json(body)).into_response()
 }
@@ -315,30 +391,8 @@ pub async fn get_planner_timeline(State(state): State<Arc<AppState>>) -> Respons
         .filter_map(|i| i.own_task().map(u64::from))
         .collect();
     let result = async {
-        let url = reqwest::Url::parse(&endpoint).map_err(|_| ())?;
-        let loopback = url.host_str().is_some_and(|host| {
-            host == "localhost"
-                || host
-                    .trim_matches(['[', ']'])
-                    .parse::<std::net::IpAddr>()
-                    .is_ok_and(|ip| ip.is_loopback())
-        });
-        if !(url.scheme() == "https" || (url.scheme() == "http" && loopback))
-            || !url.username().is_empty()
-            || url.password().is_some()
-            || url.query().is_some()
-            || url.fragment().is_some()
-        {
-            return Err(());
-        }
-        let token = tokio::fs::read_to_string(token_file)
-            .await
-            .map_err(|_| ())?;
-        let token = token.trim();
-        if token.is_empty() || token.contains(['\n', '\r']) {
-            return Err(());
-        }
-        snapshot(url, token.to_owned(), wanted).await
+        let (url, token) = connection(&endpoint, &token_file).await?;
+        snapshot(url, token, wanted).await
     }
     .await;
     match result {

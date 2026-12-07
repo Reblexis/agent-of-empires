@@ -17,6 +17,8 @@ pub(crate) mod plugin_settings;
 pub mod plugins;
 pub use activity::get_activity_replay;
 pub use planner::get_planner_timeline;
+pub(crate) mod task_utility;
+pub use task_utility::{get_task_utility, post_task_utility_refresh};
 mod projects;
 mod queue;
 pub(crate) mod sessions;

@@ -7,6 +7,7 @@ import { BudgetFrame } from "./OwnerBudget";
 import { PairedShellPane } from "./PairedTerminal";
 import { BackgroundAgentsPanel } from "./acp/BackgroundAgentsPanel";
 import { TimelinePane } from "./TimelinePane";
+import { UtilityPane } from "./UtilityPane";
 import { InboxPane } from "./InboxPane";
 import { ContextPane } from "./ContextPane";
 import { FilesPane } from "./FilesPane";
@@ -115,9 +116,11 @@ export function MobileMainPane({
               ? "Timeline"
               : view === "inbox"
                 ? "Inbox"
-                : view === "context"
-                  ? "Context"
-                  : (activePluginPane?.title ?? "Plugin");
+                : view === "utility"
+                  ? "Utility"
+                  : view === "context"
+                    ? "Context"
+                    : (activePluginPane?.title ?? "Plugin");
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
@@ -257,6 +260,19 @@ export function MobileMainPane({
             style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
           >
             <TimelinePane sessions={sessions} openSessionId={activeSessionId} />
+          </div>
+        )}
+        {view === "utility" && (
+          <div
+            className="absolute inset-0 z-10 flex flex-col min-h-0 overflow-hidden bg-surface-900"
+            style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+          >
+            <UtilityPane
+              key={activeSessionId ?? "none"}
+              session={activeSession ?? null}
+              sessions={sessions}
+              readOnly={!!readOnly}
+            />
           </div>
         )}
         {view === "inbox" && (
