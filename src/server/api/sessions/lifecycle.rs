@@ -481,6 +481,9 @@ pub async fn update_session_priority(
     {
         return persist_failed_response();
     }
+    if let (Some(set_state), Some(_)) = (set_state, value) {
+        crate::session::for_you::supersede_now(&id, set_state);
+    }
     if value.is_none() {
         // `clear` drops the ask, so its page and context go with it, as on the CLI.
         let _ = crate::session::ask_page::clear_page(&id);

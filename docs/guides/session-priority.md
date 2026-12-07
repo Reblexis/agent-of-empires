@@ -142,7 +142,8 @@ session to the trash at once, with no dialog. It is hidden in read-only mode.
 
 **Skip.** The menu of a row that is red, green or yellow has **Skip** ("you
 don't need me for this"), which scores the session 0 with state `done`: the
-ask drops, the row turns grey and the session leaves the Inbox. Through the
+ask drops, the row turns grey, the session leaves the Inbox and its
+[For you](session-for-you.md#when-an-item-leaves-the-queue) items close. Through the
 API: `POST /api/sessions/{id}/priority` with
 `{"value": <0-10 or null>, "state": <"answer" | "info" | "done", optional>}`,
 `null` clearing like `clear`; `400` for anything else, refused in read-only

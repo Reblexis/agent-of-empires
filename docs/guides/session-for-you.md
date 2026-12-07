@@ -28,7 +28,7 @@ aoe session priority 0 --state done "Block 1 finished; the session can be closed
 
 - **Kind**: `answer` shows as **Needs you**, `info` as **For you**, `done` as
   **Done**. An `info` call scored 0 adds nothing: 0 says nothing is worth your
-  time.
+  time. It still replaces older items, as below.
 - **Line**: the call's text, the item's heading.
 - **Options**: the call's `--option` choices, if any; tapping one answers
   with it.
@@ -49,10 +49,17 @@ session.
 - **Done**: you pressed Done on it.
 - **Answered**: you answered it from the queue. The answer goes to the session
   as a message from you, like the dashboard's other message boxes.
-- **Replaced**: the session added a newer **Needs you** item, which closes its
-  older open Needs you items, because each one states everything still needed.
-  An answer you typed in the terminal is covered the same way: the session's
-  next item says what is still open.
+- **Replaced**: the session ended a later turn with a state, with or without
+  a line. Each such call is the session's whole current message to you, so
+  it closes the session's older open **For you** and **Done** items. A
+  `done` call, or an `answer` call with a line (a new question), also closes
+  its older open **Needs you** items; otherwise they stay, since a question
+  stays asked until answered or asked anew. So once a session's news is out of date, its next
+  turn takes it out: the session carries over what is still useful into the
+  new line and reply, and drops the rest with `info` scored 0 or `done`. An
+  answer you typed in the terminal is covered the same way: the session's
+  next item says what is still open. Skip on the dashboard (state `done`)
+  closes every open item.
 
 ## Where it shows
 

@@ -237,17 +237,15 @@ mod tests {
     fn an_estimate_answers_the_latest_request_only_with_one_value_per_term() {
         let mut store = Store::new();
         let keys = term_keys(&utility()).unwrap();
-        assert!(
-            record(
-                &mut store,
-                2330,
-                vec![1.0, 2.0],
-                vec![1.0, 2.0],
-                None,
-                at(0)
-            )
-            .is_err()
-        );
+        assert!(record(
+            &mut store,
+            2330,
+            vec![1.0, 2.0],
+            vec![1.0, 2.0],
+            None,
+            at(0)
+        )
+        .is_err());
         ask(&mut store, 2330, "abcd1234", keys.clone(), at(0));
         let cases: [(Vec<f64>, Vec<f64>, bool); 3] = [
             (vec![600.0], vec![592.0], false),
