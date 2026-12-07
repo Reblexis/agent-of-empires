@@ -65,7 +65,8 @@ A view that is not active (focus lost to another window) ends nothing: it is
 neither `open` nor away. A session's transcripts are found by every
 `conversation` the log recorded for it.
 
-The Timeline panel's second section, **Replay**, draws it:
+The Timeline panel's **Replay** view (its top switches between Tasks and
+Replay) draws it, read only while that view is shown:
 
 - A strip of the day: a block per session, solid for his own time (`touched`),
   faint for its time in front (clock time), empty where nothing is known. Ticks

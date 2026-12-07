@@ -248,7 +248,7 @@ export function ReplaySection({ timeZone, taskTitles }: { timeZone: string; task
   };
 
   return (
-    <section aria-label="Replay" data-testid="timeline-replay" className="mt-6 -mx-3 border-t border-surface-800">
+    <section aria-label="Replay" data-testid="timeline-replay" className="-mx-1">
       <div className="flex items-center gap-2.5 px-3 pt-2.5 pb-2">
         <button
           type="button"
@@ -261,7 +261,7 @@ export function ReplaySection({ timeZone, taskTitles }: { timeZone: string; task
             {playing ? <path d="M1.5 1h2.6v8H1.5zM5.9 1h2.6v8H5.9z" /> : <path d="M2 .8v8.4L9 5z" />}
           </svg>
         </button>
-        <h2 className="flex-1 text-[13px] font-semibold text-text-primary">Replay</h2>
+        <span className="flex-1" />
         <div className="flex items-center gap-0.5 font-mono text-[11.5px] text-text-primary">
           <button
             type="button"
