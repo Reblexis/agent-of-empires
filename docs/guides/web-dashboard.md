@@ -188,18 +188,25 @@ its done criteria in two lines; tapping them shows them whole with its window,
 its percent and time and its main session. Hovering over a task's title shows
 all of that and its description, open or not.
 
-A row shows the task's title and, on the right, its percent, on every task at
-every depth, done ones included (100%). Under the title it shows, where they apply: its number; `working` when a
-Running session is on it, with the count when it has parts; `here` when the
-open session is on it; its timed window; how many of its parts are done; his
-own time (`you 34m`); `no session` on an open part without one; and the
+A row is drawn like the sidebar's [task row](session-tasks.md#the-list-by-task):
+its toggle, its ring (filled to its percent, a check when done, green while a
+Running session is on it or inside it, a red mark while one needs his answer),
+its number on a topmost task only, its title wrapped in full and never cut,
+and, on the right, its percent, on every task at every depth, done ones
+included (100%). Each level is indented one small step. The row of the task
+the open session is on is highlighted. Under the title it shows only its timed
+window (`17:25 to 17:40`) or, before the window, how long until it starts.
+Opened, it shows first one small line of facts, where they apply: how many of
+its parts are done; `working`, with the count when it has parts; his own time
+(`you 34m`); its time in; `no session` on an open part without one; and the
 planner's state when it is missed, changed or unmarked.
 
 Time is shown for timed windows only. A task whose window began today shows its
 time in, one whose window has not ended its time left, and one that has not
 begun its window and how long until it starts. The task on now, a task whose
-window holds the time and which has a session on it or inside it, is tinted and
-shows time in and time left large above a bar of its window; this holds at any
+window holds the time and which has a session on it or inside it, is tinted,
+with a brand mark at its left edge, and shows under its title a bar of its
+window and its time left; this holds at any
 depth, so a part given its own time inside its parent's window shows its own.
 
 Clicking a task's name opens its main session; a task without one opens

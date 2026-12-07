@@ -80,25 +80,35 @@ task's name opens its main session, the one responsible for it, and its menu
 is that session's menu, **New subsession** included. The main session is the
 task's oldest session that has no parent on the same task.
 
-A task row shows:
+A task row is one line, the title wrapping to as many lines as it needs and
+never cut. It shows:
 
 - its toggle, which hides or shows what is under it; a task with nothing under
   it has none;
-- the main session's dot and priority, the task's number and its title in
-  full, wrapped, when the planner timeline knows it, otherwise the main
+- its **ring**: a small circle filled to its percent done, a check when done,
+  green while a session on it or inside it is running, with a red mark while
+  one of them needs his answer;
+- its number, on a top task row only (a part shows it on hover);
+- its title, when the planner timeline knows it, otherwise the main
   session's title;
 - its percent done, at the right, when it has one;
-- while the row is expanded, and on hover over its name (on the phone, only
-  expanded): its done criteria (the planner's `doneWhen`) first, then its
-  window, percent, own and clock time, main session, and the rest of its
-  description;
-- one small line under the title: one word on where it stands (`1 needs you`,
-  `2 working`, `1 to read`, `1 unreported`, `done`: the most pressing of its
-  sessions, by the [state colors](session-priority.md#the-session-state-and-its-color)),
-  its slot (`now`, `at 15:30`, `overdue`), his own time and, for a task with a
-  timed window, the clock time against the window (`you 11m · 15m of 1h 30m`).
+- on the task on now only (its slot is `now`): under the title, a bar of how
+  much of its window is gone and the time left (`16m left`); the row is
+  tinted, with a brand mark at its left edge.
 
-Under it come the task's other sessions, the most pressing first, each with
+Opened, a task row shows first one small line of facts (how many of its parts
+are done, one word on where it stands: `1 needs you`, `2 working`, `1 to
+read`, `1 unreported`, `done`, the most pressing of its sessions by the
+[state colors](session-priority.md#the-session-state-and-its-color); its
+slot; his own time; the clock time against a timed window, `you 11m · 15m of
+1h 30m`), then its done criteria (the planner's `doneWhen`) in two lines;
+tapping them shows them whole with its window, main session and the rest of
+its description. Hovering over a task's name shows a card with its number,
+title, ring and percent, done criteria in two lines, window, own and clock
+time and main session, open or not (on the phone, only opened).
+
+Each level is indented one small step on a rail, so a part deep in the tree
+keeps most of the width for its title. Under the facts come the task's other sessions, the most pressing first, each with
 its dot, priority and close icon, then its parts. A session title wraps to two
 lines and drops the task number it starts with. A session with subsessions
 has them under it on the same rail, to any depth; its toggle hides them, and

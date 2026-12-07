@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
@@ -54,6 +55,16 @@ function renderCards(sessions: SessionResponse[], collapsed: string[] = [], pare
   const ctx = { hasFilter: false, rowProps: (v: unknown) => v } as unknown as ListContext;
   render(<TaskCardList ctx={ctx} groups={groups} onToggleGroup={onToggle} />);
   return { onToggle };
+}
+/** Rests the pointer on a task row until its hover card shows. */
+function hoverCard(top: HTMLElement): HTMLElement {
+  vi.useFakeTimers();
+  fireEvent.mouseEnter(top);
+  act(() => {
+    vi.advanceTimersByTime(300);
+  });
+  vi.useRealTimers();
+  return within(top).getByTestId("task-hover-card");
 }
 const card = (task: string) => screen.getAllByTestId("task-card").find((c) => c.getAttribute("data-task") === task)!;
 
@@ -120,7 +131,7 @@ describe("the task cards", () => {
     // The card's top is a session row carrying the task's summary, not a holder.
     const main = nine.getAllByTestId("row").find((r) => r.getAttribute("data-main") === "yes")!;
     expect(within(main).getByTestId("row-title").textContent).toBe("main");
-    expect(within(main).getByTestId("task-card-standing").textContent).toBe("1 needs you");
+    expect(nine.getByTestId("task-card-standing").textContent).toBe("1 needs you");
     expect(nine.queryByTestId("task-card-header")).toBeNull();
     // A session with subsessions is the same card one level in, with its own inside.
     const inner = nine.getAllByTestId("subsession-card");
@@ -160,7 +171,7 @@ describe("the task cards", () => {
       ["3000", "2"],
     ]);
     expect(within(inner[0]!).getAllByTestId("row-title")).toHaveLength(2);
-    fireEvent.click(goal.getAllByTestId("task-card-header")[0]!);
+    fireEvent.click(goal.getAllByTestId("task-card-toggle")[0]!);
     expect(onToggle).toHaveBeenCalledWith("task:2053");
   });
 
@@ -174,7 +185,9 @@ describe("the task cards", () => {
       ],
     );
     expect(screen.getAllByTestId("task-card").map((c) => c.getAttribute("data-task"))).toEqual(["2053"]);
-    expect(screen.getByTestId("task-card-standing").textContent).toBe("1 to read");
+    // Folded, where it stands is the ring alone: nothing inside needs an answer, so no red mark.
+    expect(screen.queryByTestId("task-card-standing")).toBeNull();
+    expect(screen.getByTestId("task-ring").getAttribute("data-needs-you")).toBeNull();
   });
 
   it("the card on now is marked, and a card coming up says when and that its ask waits", () => {
@@ -211,8 +224,8 @@ describe("the task cards", () => {
     );
     const nine = within(card("9"));
     expect(nine.getAllByTestId("row")).toHaveLength(1);
-    const toggle = nine.getByTestId("toggle");
-    expect(toggle.getAttribute("data-hidden")).toBe("true");
+    const toggle = nine.getByTestId("task-card-toggle");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(toggle);
     expect(onToggle).toHaveBeenCalledWith("task:9");
   });
@@ -221,7 +234,7 @@ describe("the task cards", () => {
     const { onToggle } = renderCards([s("free", { signal: "done" })]);
     const none = within(card("none"));
     expect(none.getByTestId("row").getAttribute("data-main")).toBeNull();
-    fireEvent.click(none.getByTestId("task-card-header"));
+    fireEvent.click(none.getByTestId("task-card-toggle"));
     expect(onToggle).toHaveBeenCalledWith("__no_task__");
   });
 });
@@ -252,7 +265,7 @@ describe("Viktor 6 Dec: the hierarchy is not communicated, time takes too much s
     expect(document.querySelector('[style*="zoom"]')).toBeNull();
   });
 
-  it("own time and clock time sit on the task's small line; percent stays on the right", () => {
+  it("own time and clock time sit on the opened task's line of facts; percent stays on the right", () => {
     const groups = buildTaskGroups([s("block", { task: 2295, signal: "answer", priority: 7 })].map(ws), {
       idleDecayWindowMs: 0,
       sortMode: "attention",
@@ -322,8 +335,8 @@ describe("Viktor 6 Dec: criteria and other task information visible upon expansi
     draw(["task:2295"]);
     const row = within(card("2295"));
     expect(row.queryByTestId("task-card-done-when")).toBeNull();
-    const hover = row.getByTestId("task-card-top").getAttribute("title")!;
-    expect(hover.split("\n")[0]).toBe("Done when: every asked change is built and checked.");
+    const hover = hoverCard(row.getByTestId("task-card-top")).textContent!;
+    expect(hover).toContain("Done when every asked change is built and checked.");
     expect(hover).toContain("14:45 to 16:15");
   });
 });
@@ -357,5 +370,58 @@ describe("Viktor 6 Dec live: the descriptions are way too long", () => {
       ["no full stop at all", "no full stop at all"],
     ];
     for (const [text, want] of cases) expect(doneSentence(text), text).toBe(want);
+  });
+});
+
+describe("Viktor 6 Dec on the redesign: the subtask text gets so squished", () => {
+  it("a part keeps the width: no number, title in full, one small step in per level", () => {
+    renderCards(
+      [
+        s("block", { task: 2295, signal: "answer", priority: 7 }),
+        s("part", { task: 2275, status: "Running", signal: null }),
+      ],
+      [],
+      [
+        [2295, null],
+        [2275, 2295],
+      ],
+    );
+    const top = within(card("2295")).getAllByTestId("task-card-top")[0]!;
+    const part = within(card("2275")).getByTestId("task-card-top");
+    // The number is on the top row only; a part shows it in its hover card.
+    expect(top.textContent!.startsWith("2295")).toBe(true);
+    expect(part.textContent!.startsWith("Task 2275")).toBe(true);
+    expect(hoverCard(part).textContent!.startsWith("2275")).toBe(true);
+    // Wrapped in full, never cut.
+    expect(within(part).getByTestId("task-card-title").parentElement!.className).not.toContain("line-clamp");
+    // The ring says the part runs and the block above needs him.
+    expect(within(part).getAllByTestId("task-ring")[0]!.getAttribute("data-running")).toBe("true");
+    expect(within(top).getAllByTestId("task-ring")[0]!.getAttribute("data-needs-you")).toBe("true");
+  });
+
+  it("the task on now shows how much of its window is gone and the time left under its title", () => {
+    const groups = buildTaskGroups([s("on", { task: 1, signal: "info" })].map(ws), {
+      idleDecayWindowMs: 0,
+      sortMode: "attention",
+      now: "2026-12-06T17:09:00",
+      tasks: new Map([
+        [
+          1,
+          {
+            title: "Block 3",
+            progress: null,
+            startDate: "2026-12-06T16:45",
+            dueDate: "2026-12-06T18:15",
+            timeIn: 24,
+            windowMinutes: 90,
+          },
+        ],
+      ]),
+      isCollapsed: () => false,
+      areSubsessionsHidden: () => false,
+    });
+    const ctx = { hasFilter: false, rowProps: (v: unknown) => v } as unknown as ListContext;
+    render(<TaskCardList ctx={ctx} groups={groups} onToggleGroup={() => {}} />);
+    expect(within(card("1")).getByTestId("task-window-bar").textContent).toBe("1h 06m left");
   });
 });
