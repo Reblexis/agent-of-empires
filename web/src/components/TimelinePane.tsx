@@ -21,8 +21,6 @@ interface RowContext {
   timeZone: string;
   listed: ReadonlySet<number>;
   path: ReadonlySet<number>;
-  /** The tasks a task drawn on top is part of, topmost first. */
-  parents: ReadonlyMap<number, string[]>;
   /** The toggles he has set: open shows the details and every part. */
   shown: ReadonlyMap<number, boolean>;
   toggle: (task: number, show: boolean) => void;
@@ -126,14 +124,6 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
           <span className="shrink-0 font-mono text-[11px] leading-[18px] text-text-dim">{task.number}</span>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
-          {depth === 0 && ctx.parents.has(task.number) && (
-            <span
-              data-testid={`timeline-task-parents-${task.number}`}
-              className="truncate text-[11px] leading-[14px] text-text-dim"
-            >
-              in {ctx.parents.get(task.number)!.join(" › ")}
-            </span>
-          )}
           {node.main ? (
             <button
               type="button"
@@ -304,7 +294,6 @@ export function TimelinePane({
           timeZone: snapshot.timeZone,
           listed: trees!.listed,
           path: trees!.path,
-          parents: trees!.parents,
           shown,
           toggle: (task, show) => setShown((was) => new Map(was).set(task, show)),
           full,
