@@ -75,6 +75,7 @@ impl SessionResponse {
             task: inst.own_task(),
             parent_session_id: inst.parent_session_id.clone(),
             pinned_at: timestamp(row.pinned_at),
+            hidden_at: timestamp(row.hidden_at),
             archived_at: timestamp(row.archived_at),
             snoozed_until: timestamp(row.active_snoozed_until),
             trashed_at: timestamp(row.trashed_at),

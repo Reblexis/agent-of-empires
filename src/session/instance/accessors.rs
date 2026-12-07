@@ -20,6 +20,7 @@ impl Instance {
             group_path: String::new(),
             parent_session_id: None,
             task: None,
+            hidden_at: None,
             command: String::new(),
             extra_args: String::new(),
             tool: "claude".to_string(),

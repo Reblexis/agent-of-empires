@@ -289,6 +289,7 @@ fn session_json(
         archived_at: wire_instant(session.archived_at.as_deref())?,
         snoozed_until: wire_instant(session.active_snoozed_until.as_deref())?,
         pinned_at: wire_instant(session.pinned_at.as_deref())?,
+        hidden: session.hidden_at.is_some(),
         workspace_repos: session
             .workspace_repos
             .iter()
@@ -964,6 +965,7 @@ mod tests {
             trashed_at: None,
             active_snoozed_until: None,
             pinned_at: None,
+            hidden_at: None,
             agent_session_id: None,
             parent_session_id: None,
             has_worktree_info: false,

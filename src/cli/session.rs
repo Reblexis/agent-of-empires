@@ -81,6 +81,14 @@ pub enum SessionCommands {
     /// Wake a snoozed session immediately
     Unsnooze(SessionIdArgs),
 
+    /// Hide a session from the dashboard's session list. It keeps running and
+    /// keeps its status and priority; only `unhide` brings it back. See
+    /// docs/guides/session-focus.md
+    Hide(FocusArgs),
+
+    /// Bring a hidden session back into focus, onto the session list
+    Unhide(FocusArgs),
+
     /// Mark a session as a favorite. With `session.favorites_first` on (the
     /// default), favorited rows pin to the top of their sibling scope in every
     /// sort order; with it off, they pin within their status tier in the
@@ -310,6 +318,13 @@ pub struct CaptureArgs {
 }
 
 #[derive(Args)]
+pub struct FocusArgs {
+    /// Session ID or title. Defaults to `$AOE_INSTANCE_ID`, the session this
+    /// runs in
+    pub identifier: Option<String>,
+}
+
+#[derive(Args)]
 pub struct TaskArgs {
     /// The task's number (a leading `#` is accepted), or `clear`.
     pub task: String,
@@ -330,6 +345,44 @@ pub fn parse_task_arg(raw: &str) -> Result<Option<u32>> {
     }
 }
 
+async fn focus_session(profile: &str, args: FocusArgs, hide: bool) -> Result<()> {
+    let env_id = std::env::var("AOE_INSTANCE_ID").ok();
+    let id = super::session_forecast::resolve_target(
+        profile,
+        args.identifier.as_deref(),
+        env_id.as_deref(),
+    )?;
+    let title =
+        Storage::new_unwatched(&home_profile(profile, &id)?)?.update(|instances, _groups| {
+            super::patch_instance(instances, &id, |inst| {
+                if hide {
+                    inst.hide()
+                } else {
+                    inst.unhide()
+                }
+                Ok(inst.title.clone())
+            })
+        })?;
+    if hide {
+        println!("✓ Hid '{title}'");
+    } else {
+        println!("✓ '{title}' is in focus");
+    }
+    Ok(())
+}
+
+/// The profile whose store holds session `id`, else `profile`.
+fn home_profile(profile: &str, id: &str) -> Result<String> {
+    Ok(crate::session::list_profiles()?
+        .into_iter()
+        .find(|p| {
+            Storage::open_unwatched(p)
+                .and_then(|s| s.load())
+                .is_ok_and(|instances| instances.iter().any(|i| i.id == id))
+        })
+        .unwrap_or_else(|| profile.to_string()))
+}
+
 async fn task_session(profile: &str, args: TaskArgs) -> Result<()> {
     let task = parse_task_arg(&args.task)?;
     let env_id = std::env::var("AOE_INSTANCE_ID").ok();
@@ -338,20 +391,13 @@ async fn task_session(profile: &str, args: TaskArgs) -> Result<()> {
         args.session.as_deref(),
         env_id.as_deref(),
     )?;
-    let home = crate::session::list_profiles()?
-        .into_iter()
-        .find(|p| {
-            Storage::open_unwatched(p)
-                .and_then(|s| s.load())
-                .is_ok_and(|instances| instances.iter().any(|i| i.id == id))
-        })
-        .unwrap_or_else(|| profile.to_string());
-    let title = Storage::new_unwatched(&home)?.update(|instances, _groups| {
-        super::patch_instance(instances, &id, |inst| {
-            inst.task = task;
-            Ok(inst.title.clone())
-        })
-    })?;
+    let title =
+        Storage::new_unwatched(&home_profile(profile, &id)?)?.update(|instances, _groups| {
+            super::patch_instance(instances, &id, |inst| {
+                inst.task = task;
+                Ok(inst.title.clone())
+            })
+        })?;
     match task {
         Some(n) => println!("✓ '{title}' is on task #{n}"),
         None => println!("✓ Cleared the task of '{title}'"),
@@ -536,6 +582,8 @@ pub async fn run(profile: &str, command: SessionCommands) -> Result<()> {
         SessionCommands::SetBase(args) => set_base(profile, args).await,
         SessionCommands::Snooze(args) => snooze_session(profile, args).await,
         SessionCommands::Unsnooze(args) => unsnooze_session(profile, args).await,
+        SessionCommands::Hide(args) => focus_session(profile, args, true).await,
+        SessionCommands::Unhide(args) => focus_session(profile, args, false).await,
         SessionCommands::Favorite(args) => {
             mark_session(profile, args, "Favorited", Instance::favorite).await
         }

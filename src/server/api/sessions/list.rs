@@ -740,6 +740,7 @@ mod workspace_ordering_tests {
             task: None,
             parent_session_id: None,
             pinned_at: None,
+            hidden_at: None,
             archived_at: None,
             snoozed_until: None,
             unread: false,

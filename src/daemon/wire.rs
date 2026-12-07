@@ -205,6 +205,10 @@ pub struct SessionResponse {
     pub parent_session_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pinned_at: Option<String>,
+    /// When the session was hidden, or omitted while it is in focus. See
+    /// docs/guides/session-focus.md.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub archived_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

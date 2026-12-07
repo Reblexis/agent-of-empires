@@ -113,7 +113,8 @@ its dot, priority and close icon, then its parts. A session title wraps to two
 lines and drops the task number it starts with. A session with subsessions
 has them under it on the same rail, to any depth; its toggle hides them, and
 hidden, its dot is the most pressing of its own and theirs. A subsession whose
-parent is not in the list (trashed, archived) is listed like a top session.
+parent is not in the list (trashed, archived, [hidden](session-focus.md)) is
+listed like a top session.
 
 Sessions without a task sit under a **No task** row, last; it has no main
 session. Top rows are ordered by their most pressing session: answer first,

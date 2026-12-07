@@ -328,6 +328,7 @@ impl Instance {
             &post.base_branch_override,
         );
         splice(&mut self.color, &pre.color, &post.color);
+        splice(&mut self.hidden_at, &pre.hidden_at, &post.hidden_at);
         splice(&mut self.sort_index, &pre.sort_index, &post.sort_index);
         // Worktree workdir edit (move dir / rename branch) mutates these two.
         splice(

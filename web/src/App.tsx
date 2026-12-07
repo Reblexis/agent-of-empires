@@ -1,4 +1,5 @@
 import { sidebarOpenAtStart } from "./lib/phoneLanding";
+import { focusCount, hiddenSessions, listedSessions } from "./lib/sessionFocus";
 import {
   lazy,
   Suspense,
@@ -99,6 +100,7 @@ import {
   trashSession,
   restoreSession,
   fetchPlugins,
+  setSessionHidden,
 } from "./lib/api";
 import type { DeleteSessionOptions, ServerAbout, SettingsResponse } from "./lib/api";
 import { getClientCapabilities } from "./lib/clientCapabilities";
@@ -174,7 +176,7 @@ import { ThemeIntro } from "./components/onboarding/ThemeIntro";
 import type { TourScope } from "./lib/tourSteps";
 import { SessionWizard } from "./components/session-wizard/SessionWizard";
 import type { WizardPrefill } from "./components/session-wizard/SessionWizard";
-import type { ProjectInfo, RepoGroup, SessionResponse } from "./lib/types";
+import type { ProjectInfo, RepoGroup, SessionResponse, Workspace } from "./lib/types";
 import { Dashboard } from "./components/Dashboard";
 import { LoginPage } from "./components/LoginPage";
 import { TokenEntryPage } from "./components/TokenEntryPage";
@@ -413,6 +415,12 @@ function AppContent({
     applySession,
   } = useSessions();
   const workspaces = useWorkspaces(sessions);
+  // Hidden sessions keep running but leave every list (docs/guides/session-focus.md).
+  const listed = useMemo(() => listedSessions(sessions), [sessions]);
+  const listedWorkspaces = useWorkspaces(listed);
+  const hidden = useMemo(() => hiddenSessions(sessions), [sessions]);
+  const hiddenWorkspaces = useWorkspaces(hidden);
+  const sessionFocus = useMemo(() => focusCount(sessions), [sessions]);
   // The sessions a terminal's `aoe:<id>` token may open (docs/guides/session-links.md).
   useEffect(() => {
     setSessionLinkTargets(sessions.filter((s) => !s.trashed_at).map((s) => ({ id: s.id, title: s.title })));
@@ -440,7 +448,7 @@ function AppContent({
   // them. See #2533.
   const trashedWorkspaces = useMemo(() => workspaces.filter(workspaceIsTrashed), [workspaces]);
 
-  const { unreadCount, waitingCount } = useAttentionCounts(sessions, activeSessionId);
+  const { unreadCount, waitingCount } = useAttentionCounts(listed, activeSessionId);
   useStatusSounds(sessions);
   const attentionBadgeColors = useMemo(() => getAttentionBadgeColors(resolvedTheme), [resolvedTheme]);
 
@@ -522,9 +530,9 @@ function AppContent({
     toggleRepoCollapsed,
     updateRepoAppearance,
     reorderRepoGroups,
-  } = useRepoGroups(workspaces, workspaceOrdering, sidebarSortMode, projects, pluginSort, pluginAttention);
+  } = useRepoGroups(listedWorkspaces, workspaceOrdering, sidebarSortMode, projects, pluginSort, pluginAttention);
   const { groups: sessionGroups, toggleGroupCollapsed } = useSessionGroups(
-    workspaces,
+    listedWorkspaces,
     sidebarSortMode,
     pluginSort,
     pluginAttention,
@@ -559,7 +567,7 @@ function AppContent({
     toggleGroupCollapsed: toggleTaskCollapsed,
     toggleSubsessions,
     taskTitles,
-  } = useTaskGroups(workspaces, sidebarSortMode, sidebarAxis === "task", pluginSort, pluginAttention);
+  } = useTaskGroups(listedWorkspaces, sidebarSortMode, sidebarAxis === "task", pluginSort, pluginAttention);
   const sidebarGroups = useMemo(
     () =>
       sidebarAxis === "task"
@@ -1069,10 +1077,10 @@ function AppContent({
     (answered: string[]) => {
       for (const id of answered)
         answeredAsks.current.set(id, sessions.find((s) => s.id === id)?.priority_ask?.posted_at ?? null);
-      const next = nextAskId(sessions, answeredAsks.current);
+      const next = nextAskId(listed, answeredAsks.current);
       navigate(next ? `/ask/${encodeURIComponent(next)}` : "/");
     },
-    [sessions, navigate],
+    [sessions, listed, navigate],
   );
   const handleOpenAsk = useCallback(
     (sessionId: string) => navigate(`/ask/${encodeURIComponent(sessionId)}`),
@@ -1384,6 +1392,17 @@ function AppContent({
   };
 
   // Restore a trashed workspace from the sidebar Trash section (#2489).
+  // Hiding leaves the session running; only the list drops it (docs/guides/session-focus.md).
+  const handleHiddenToggle = useCallback(
+    async (ws: Workspace, hide: boolean) => {
+      for (const s of ws.sessions) {
+        const result = await setSessionHidden(s.id, hide);
+        if (result) applySession(result);
+        else toastBus.handler?.error(hide ? "Could not hide the session" : "Could not unhide the session");
+      }
+    },
+    [applySession],
+  );
   // Restores every session in the workspace (a workspace only lands in Trash
   // when all of its sessions are trashed), not just the first.
   const handleRestoreSession = useCallback(
@@ -2261,7 +2280,7 @@ function AppContent({
     if (!activeWorkspace || !activeSession) {
       return (
         <Dashboard
-          sessions={sessions}
+          sessions={listed}
           onSelectSession={handleSelectSession}
           onNewSession={handleNewSession}
           onCloneFromUrl={handleCloneFromUrl}
@@ -2565,7 +2584,10 @@ function AppContent({
         <div className="flex flex-1 min-h-0">
           {!fullPageView && (
             <WorkspaceSidebar
-              workspaces={workspaces}
+              workspaces={listedWorkspaces}
+              hiddenWorkspaces={hiddenWorkspaces}
+              focus={sessionFocus}
+              onHiddenToggle={handleHiddenToggle}
               groups={sidebarGroups}
               nestedGroups={nestedGroups}
               orgGroups={orgGroups}

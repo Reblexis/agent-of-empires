@@ -46,6 +46,8 @@ export interface SessionActionHandlers {
   onArchiveToggle: (ws: Workspace, archived: boolean) => void;
   onSnooze: (ws: Workspace, minutes: number | null) => void;
   onUnreadToggle: (ws: Workspace, markUnread: boolean) => void;
+  /** Hides the row's sessions from the list, or brings them back. See docs/guides/session-focus.md. */
+  onHiddenToggle?: (ws: Workspace, hidden: boolean) => void;
 }
 
 export type SessionMenuState = { x: number; y: number; scope: RowContextScope };
@@ -247,6 +249,8 @@ function buildRowActions(
       props.onSnooze(workspace, null);
     }),
     unread: () => props.onUnreadToggle(workspace, !model.effectiveUnread),
+    hidden: workspaceHidden(workspace),
+    hide: props.onHiddenToggle ? after(() => props.onHiddenToggle!(workspace, !workspaceHidden(workspace))) : undefined,
     notNeeded: workspace.sessions.some(needsSkip)
       ? after(async () => {
           const results = await Promise.all(
@@ -326,3 +330,5 @@ function RowModals({
   }
   return null;
 }
+
+const workspaceHidden = (ws: Workspace) => ws.sessions.length > 0 && ws.sessions.every((s) => s.hidden_at != null);

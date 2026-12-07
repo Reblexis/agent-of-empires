@@ -171,6 +171,23 @@ describe("SessionRow signal", () => {
     expect(testId("sidebar-context-menu-not-needed")).toBeNull();
   });
 
+  // docs/guides/session-focus.md
+  it("Hide hides a row in focus, Unhide brings a hidden one back, and neither shows without the handler", () => {
+    const onHiddenToggle = vi.fn();
+    const inFocus = ws();
+    openRowMenu(inFocus, { onHiddenToggle });
+    click("sidebar-context-menu-hide");
+    expect(onHiddenToggle).toHaveBeenCalledWith(inFocus, true);
+    cleanup();
+    const hidden = ws({ hidden_at: PAST });
+    openRowMenu(hidden, { onHiddenToggle });
+    click("sidebar-context-menu-unhide");
+    expect(onHiddenToggle).toHaveBeenCalledWith(hidden, false);
+    cleanup();
+    openRowMenu(ws());
+    expect(testId("sidebar-context-menu-hide")).toBeNull();
+  });
+
   it("a done row has a close icon that closes it at once", () => {
     const onClose = vi.fn();
     renderRow(ws({ id: "sess-done", status: "Idle", signal: "done" }), { onClose });

@@ -2000,6 +2000,11 @@ export function setSessionPriority(
   return sessionUpdate(id, "priority", jsonInit("POST", { value, state }));
 }
 
+/** Hide the session from the list, or bring it back into focus. See docs/guides/session-focus.md. */
+export function setSessionHidden(id: string, hidden: boolean): Promise<SessionResponse | null> {
+  return sessionUpdate(id, "hidden", jsonInit("PATCH", { hidden }));
+}
+
 /** `false` clears both the auto and manual unread markers. */
 export function setSessionUnread(id: string, unread: boolean): Promise<SessionResponse | null> {
   return sessionUpdate(id, "unread", jsonInit("PATCH", { unread }));

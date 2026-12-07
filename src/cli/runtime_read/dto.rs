@@ -207,6 +207,8 @@ pub(crate) struct SessionRead {
     pub active_snoozed_until: Option<String>,
     #[serde(deserialize_with = "deserialize_required_nullable")]
     pub pinned_at: Option<String>,
+    #[serde(default)]
+    pub hidden_at: Option<String>,
     #[serde(deserialize_with = "deserialize_required_nullable")]
     pub agent_session_id: Option<String>,
     #[serde(deserialize_with = "deserialize_required_nullable")]
@@ -243,6 +245,7 @@ impl SessionRead {
             trashed_at: timestamp(row.trashed_at),
             active_snoozed_until: timestamp(row.active_snoozed_until),
             pinned_at: timestamp(row.pinned_at),
+            hidden_at: timestamp(row.hidden_at),
             agent_session_id: row.agent_session_id.map(str::to_string),
             parent_session_id: row.parent_session_id.map(str::to_string),
             has_worktree_info: row.worktree.is_some(),
@@ -947,6 +950,7 @@ fn validate_session(session: &SessionRead) -> Result<(), &'static str> {
         session.trashed_at.as_deref(),
         session.active_snoozed_until.as_deref(),
         session.pinned_at.as_deref(),
+        session.hidden_at.as_deref(),
     ] {
         if value.is_some_and(|value| !valid_timestamp(value)) {
             return Err("schema_invalid");
@@ -1270,6 +1274,7 @@ mod tests {
             trashed_at: None,
             active_snoozed_until: None,
             pinned_at: None,
+            hidden_at: None,
             agent_session_id: None,
             parent_session_id: Some("b".into()),
             has_worktree_info: false,
@@ -1348,6 +1353,7 @@ mod tests {
             trashed_at: None,
             active_snoozed_until: None,
             pinned_at: None,
+            hidden_at: None,
             agent_session_id: None,
             parent_session_id: None,
             has_worktree_info: false,
@@ -1675,6 +1681,7 @@ mod tests {
             trashed_at: None,
             active_snoozed_until: None,
             pinned_at: None,
+            hidden_at: None,
             agent_session_id: None,
             parent_session_id: None,
             has_worktree_info: false,

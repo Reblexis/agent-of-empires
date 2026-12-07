@@ -76,6 +76,13 @@ pub struct UpdateTaskBody {
 }
 
 #[derive(Deserialize)]
+pub struct UpdateHiddenBody {
+    /// `true` hides the session from the list, `false` brings it into focus.
+    /// See docs/guides/session-focus.md.
+    pub hidden: bool,
+}
+
+#[derive(Deserialize)]
 pub struct UpdateParentBody {
     /// The parent session's id makes this session its subsession; `null`
     /// makes it a top session again.
@@ -317,6 +324,33 @@ pub async fn update_session_task(
             .into_response();
     };
     apply_session_change(&state, id, "task update", move |inst| inst.task = task).await
+}
+
+/// Hide a session from the list or bring it back into focus. See
+/// docs/guides/session-focus.md.
+pub async fn update_session_hidden(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    body: Result<Json<UpdateHiddenBody>, axum::extract::rejection::JsonRejection>,
+) -> impl IntoResponse {
+    if state.read_only {
+        return crate::server::api::read_only_response();
+    }
+    let Ok(Json(body)) = body else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "hidden must be true or false"})),
+        )
+            .into_response();
+    };
+    apply_session_change(&state, id, "hidden update", move |inst| {
+        if body.hidden {
+            inst.hide()
+        } else {
+            inst.unhide()
+        }
+    })
+    .await
 }
 
 /// Make a session another's subsession, one level only. See
@@ -1897,6 +1931,22 @@ mod priority_body_tests {
     use super::{priority_body_value, subsession_refusal, task_body_value};
     use crate::session::Instance;
     use serde_json::json;
+
+    #[test]
+    fn hidden_is_true_or_false_and_nothing_else() {
+        let cases = [
+            (json!(true), Some(true)),
+            (json!(false), Some(false)),
+            (json!(null), None),
+            (json!(1), None),
+            (json!("true"), None),
+        ];
+        for (input, want) in cases {
+            let body: Result<super::UpdateHiddenBody, _> =
+                serde_json::from_value(json!({"hidden": input}));
+            assert_eq!(body.ok().map(|b| b.hidden), want, "{input}");
+        }
+    }
 
     #[test]
     fn a_task_is_a_number_above_zero_or_null() {
