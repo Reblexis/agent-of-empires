@@ -192,6 +192,32 @@ export function isOnNow(task: TreeTask, now: string): boolean {
   return (!start || start <= now) && (!due || now <= due);
 }
 
+/**
+ * The orphans (docs/guides/session-tasks.md, "Orphan"): open workers no session works on, with no controller task
+ * above them whose window ends now or later.
+ */
+export function orphans(tree: TaskTree, now: string): ReadonlySet<number> {
+  const found = new Set<number>();
+  for (const node of tree.byNumber.values()) {
+    const { task } = node;
+    if (task.type !== "worker" || !["open", "unmarked", "changed"].includes(task.status)) continue;
+    if (node.sessions.length > 0) continue;
+    const seen = new Set<number>([task.number]);
+    let live = false;
+    for (let up = tree.byNumber.get(task.parent ?? -1); up && !seen.has(up.task.number);) {
+      seen.add(up.task.number);
+      const due = bound(up.task.dueDate, true);
+      if (isController(up.task) && due && due >= now) {
+        live = true;
+        break;
+      }
+      up = up.task.parent != null ? tree.byNumber.get(up.task.parent) : undefined;
+    }
+    if (!live) found.add(task.number);
+  }
+  return found;
+}
+
 const holdsOnNow = (node: TaskNode, now: string): boolean =>
   isOnNow(node.task, now) || node.parts.some((p) => holdsOnNow(p, now));
 

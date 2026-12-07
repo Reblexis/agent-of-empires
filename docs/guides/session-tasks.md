@@ -171,6 +171,9 @@ the day is a task like any other, and every level of the tree is drawn alike.
   report up, not by him. The planner's `type` says which. A task without one
   is a controller when it has a timed window of at most a day (a block, a
   slot), else a worker.
+- **Orphan.** An open, unmarked or changed task the planner types `worker`
+  with no session on it and no controller task above it whose window ends now
+  or later: nobody works on it and no slot of his is coming for it.
 - **Time in and time left.** For an open task with a timed window: time in
   runs from `startedAt`, else from the window's start, to now, once that has
   come; time left runs from now to the window's end. A part without a timed

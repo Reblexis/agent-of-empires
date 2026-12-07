@@ -198,7 +198,10 @@ its number on a topmost task only, its title wrapped in full and never cut,
 and, on the right, its percent, on every task at every depth, done ones
 included (100%). Each level is indented one small step. The row of the task
 the open session is on is highlighted. Under the title it shows only its timed
-window (`17:25 to 17:40`) or, before the window, how long until it starts.
+window (`17:25 to 17:40`) or, before the window, how long until it starts. An
+[orphan](session-tasks.md#the-task-tree) says `orphan` there, in the error
+color, open or closed; a folded row of background tasks counts its orphans
+(`2 orphans`).
 Opened, it shows first one small line of facts, where they apply: how many of
 its parts are done; `working`, with the count when it has parts; his own time
 (`you 34m`); its time in; `no session` on an open part without one; and the

@@ -5,6 +5,7 @@ import {
   buildTaskTree,
   formatMinutes,
   orderParts,
+  orphans,
   rowFacts,
   taskClock,
   timelineSections,
@@ -279,6 +280,22 @@ describe("the Timeline's rows (docs/guides/web-dashboard.md)", () => {
     };
     expect(order(2403)).toEqual([[2295, 2399, 2402, 2404], [2342], []]);
     expect(order(2295)).toEqual([[2268], [2269, 2407], [2332]]);
+    // #2410, 7 Dec 2026: an open worker with no session and no controller above it whose slot is running or ahead.
+    const orphanTree = buildTaskTree(
+      snap([
+        ...day,
+        t(2700, { parent: 2404, type: "worker" }),
+        t(2701, { parent: 2399, type: "worker" }),
+        t(2702, { parent: 2403, type: "worker" }),
+        t(2703, { parent: 2403, type: "worker" }),
+        t(2704, { parent: 2403, type: "worker", status: "done" }),
+      ]),
+      [s("busy", { task: 2703 })],
+    );
+    // Under the passed #2404: orphan; under the coming #2399: not; under the week goal only: orphan, like the workday
+    // #1974 with nothing above it; with a session:
+    // not; done: not.
+    expect([...orphans(orphanTree, at)].sort()).toEqual([1974, 2700, 2702]);
     const on = (n: number) => rowFacts(dayTree.byNumber.get(n)!, at, zone, false).on;
     expect([2268, 2295, 2403, 1974].map(on)).toEqual([true, true, false, false]);
   });

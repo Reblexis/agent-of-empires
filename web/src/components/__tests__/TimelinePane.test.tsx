@@ -148,6 +148,7 @@ it("tasks nest under the tasks above them, open down to what runs now, with time
       { ...part, id: "c", number: 44, title: "A part of a part", parent: 43 },
       { ...base, id: "e", number: 46, title: "Later", startDate: "2026-10-26T16:00", dueDate: "2026-10-26T17:00" },
       { ...part, id: "f", number: 47, title: "Inside later", parent: 46 },
+      { ...part, id: "g", number: 48, title: "Nobody on it", type: "worker" as const },
     ],
     linked: [
       { ...part, id: "r", number: 40, title: "The block above", status: "done" },
@@ -210,6 +211,10 @@ it("tasks nest under the tasks above them, open down to what runs now, with time
   expect(deep.textContent).not.toContain("left");
   act(() => screen.getByRole("button", { name: "Hide #42 and its subtasks" }).click());
   expect(screen.queryByText("A part")).toBeNull();
+
+  // #2410, 7 Dec 2026: a worker nobody works on, with no slot of his coming, is flagged.
+  expect(row(48).textContent).toContain("orphan");
+  expect(row(46).textContent).not.toContain("orphan");
 
   // A name opens the task's main session; a task without one is no button.
   act(() => screen.getByRole("button", { name: "Synthetic review" }).click());

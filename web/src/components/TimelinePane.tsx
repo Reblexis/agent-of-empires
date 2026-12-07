@@ -4,7 +4,15 @@ import { validPlannerSnapshot, wallNow, type PlannerSnapshot } from "../lib/plan
 import { safeGetItem, safeSetItem } from "../lib/safeStorage";
 import { requestOpenSession } from "../lib/sessionRoute";
 import { descriptionRest, doneSentence, windowLabel } from "../lib/sessionTask";
-import { buildTaskTree, formatMinutes, orderParts, rowFacts, timelineSections, type TaskNode } from "../lib/taskTree";
+import {
+  buildTaskTree,
+  formatMinutes,
+  orderParts,
+  orphans,
+  rowFacts,
+  timelineSections,
+  type TaskNode,
+} from "../lib/taskTree";
 import type { SessionResponse } from "../lib/types";
 import { ReplaySection } from "./ReplaySection";
 
@@ -21,6 +29,8 @@ interface RowContext {
   timeZone: string;
   /** The task on now and every task above it: open at first. */
   open: ReadonlySet<number>;
+  /** Open workers nobody works on and no slot of his is coming for. */
+  orphans: ReadonlySet<number>;
   /** The folded rows he opened, `<task>:workers` or `<task>:done`. */
   unfolded: ReadonlySet<string>;
   toggleFold: (key: string) => void;
@@ -58,6 +68,7 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
   const hasParts = node.parts.length > 0;
   const expandable = hasParts || !!criteria;
   const open = expandable && rowOpen(node, ctx);
+  const orphan = ctx.orphans.has(task.number);
   const parts = orderParts(node, ctx.now);
   const showsAll = ctx.full.has(task.number);
   const titleTone = node.done ? "text-text-dim" : "text-text-primary";
@@ -135,9 +146,10 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
           {facts.on && facts.share != null && facts.timeLeft ? (
             <WindowBar share={facts.share} left={facts.timeLeft} />
           ) : (
-            (window || facts.soon) && (
+            (window || facts.soon || orphan) && (
               <span className="mt-0.5 font-mono text-[11px] leading-[14px] text-text-dim">
                 {[window, facts.soon].filter(Boolean).join(" · ")}
+                {orphan && <span className="text-status-error">{window || facts.soon ? " · " : ""}orphan</span>}
               </span>
             )
           )}
@@ -183,10 +195,8 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
               <FoldedRow
                 id={`${task.number}:workers`}
                 label={`${parts.workers.length} background task${parts.workers.length === 1 ? "" : "s"}`}
-                extra={(() => {
-                  const working = parts.workers.reduce((n, p) => n + p.working, 0);
-                  return working > 0 ? `${working} working` : null;
-                })()}
+                extra={parts.workers.reduce((n, p) => n + p.working, 0)}
+                orphaned={parts.workers.filter((p) => ctx.orphans.has(p.task.number)).length}
                 nodes={parts.workers}
                 depth={depth}
                 ctx={ctx}
@@ -194,7 +204,8 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
               <FoldedRow
                 id={`${task.number}:done`}
                 label={`${parts.done.length} done`}
-                extra={null}
+                extra={0}
+                orphaned={0}
                 nodes={parts.done}
                 depth={depth}
                 ctx={ctx}
@@ -212,13 +223,16 @@ function FoldedRow({
   id,
   label,
   extra,
+  orphaned,
   nodes,
   depth,
   ctx,
 }: {
   id: string;
   label: string;
-  extra: string | null;
+  /** Running sessions inside. */
+  extra: number;
+  orphaned: number;
   nodes: TaskNode[];
   depth: number;
   ctx: RowContext;
@@ -244,7 +258,13 @@ function FoldedRow({
         </svg>
         <span>
           {label}
-          {extra && <span className="text-status-running"> · {extra}</span>}
+          {extra > 0 && <span className="text-status-running"> · {extra} working</span>}
+          {orphaned > 0 && (
+            <span className="text-status-error">
+              {" "}
+              · {orphaned} orphan{orphaned === 1 ? "" : "s"}
+            </span>
+          )}
         </span>
       </button>
       {open && (
@@ -343,6 +363,7 @@ export function TimelinePane({
     [snapshot],
   );
   const trees = snapshot && tree && wall ? timelineSections(tree, snapshot.tasks, wall) : null;
+  const orphanSet = tree && wall ? orphans(tree, wall) : null;
   const sections = trees?.sections ?? null;
   const ctx: RowContext | null =
     snapshot && tree && wall
@@ -350,6 +371,7 @@ export function TimelinePane({
           now: wall,
           timeZone: snapshot.timeZone,
           open: trees!.open,
+          orphans: orphanSet!,
           unfolded,
           toggleFold: (key) =>
             setUnfolded((was) => {
