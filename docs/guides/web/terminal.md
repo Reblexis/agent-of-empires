@@ -83,7 +83,7 @@ The **Container** tab launches the container user's preferred shell, resolved in
 ## Multiple devices
 
 - Every connected dashboard receives the same terminal output. Typing, paste, and mouse input work on every device without a takeover prompt, including before the size-owner response arrives.
-- One connection controls the shared terminal dimensions. Other connections keep their own scroll position and render that same screen; opening, typing in, or reconnecting another device never steals the size lock or resizes the pane repeatedly.
+- One connection controls the shared terminal dimensions: the one you used last, so the pane fits the panel you are looking at. Typing or pasting into a terminal, pressing in it, or showing it in the desktop browser window you are using (opening it there, or bringing that window to the front) hands the size to that browser, once; a phone or a background tab you are not using never keeps a desktop's pane small. Other connections keep their own scroll position and render that same screen; reconnecting, or opening a session where you are not using it, never takes the size lock from a connection that holds it.
 - Input queued while connecting is sent once, in order, when that connection opens. Session changes discard unsent input for the previous session. The pending queue stays bounded.
 - Read-only servers still reject all terminal input from every device.
 

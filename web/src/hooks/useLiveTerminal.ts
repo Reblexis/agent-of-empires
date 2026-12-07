@@ -137,6 +137,11 @@ export function useLiveTerminal(
 
   const { state, setState } = useSnapshotStore(() => INITIAL_STATE);
 
+  // Whether this connection holds the size lock, and whether a take-over is already on its way
+  // (docs/guides/web/terminal.md, "Multiple devices": the browser you use last controls the size).
+  const ownerRef = useRef(false);
+  const claimPendingRef = useRef(false);
+
   const sendIfOpen = useCallback((data: string | ArrayBufferView<ArrayBuffer>) => {
     const ws = wsRef.current;
     if (ws?.readyState !== WebSocket.OPEN) return;
@@ -317,6 +322,8 @@ export function useLiveTerminal(
           gaveUp: false,
           paneDead: false,
         }));
+        ownerRef.current = false;
+        claimPendingRef.current = false;
         ws.send(encodeControl({ type: "claim_if_vacant" }));
         const desired = desiredRef.current;
         if (desired.resize) {
@@ -369,6 +376,8 @@ export function useLiveTerminal(
         }
         if (msg.type === "size_owner") {
           owner = msg.is_owner;
+          ownerRef.current = owner;
+          claimPendingRef.current = false;
           const isOwner = owner;
           setState((prev) => (prev.isOwner === isOwner ? prev : { ...prev, isOwner }));
           if (hold) {
@@ -538,9 +547,18 @@ export function useLiveTerminal(
   }, [sessionId, wsPath, setState, syncWindow]);
 
   /** Whether `message` was sent or queued while connecting. Size ownership only controls resizing. */
+  /** Take the size lock for this browser, once per hand-over: the one being used decides the pane's size. */
+  const claimSize = useCallback(() => {
+    const ws = wsRef.current;
+    if (ws?.readyState !== WebSocket.OPEN || ownerRef.current || claimPendingRef.current) return;
+    claimPendingRef.current = true;
+    ws.send(encodeControl({ type: "claim" }));
+  }, []);
+
   const sendInput = useCallback((message: Uint8Array<ArrayBuffer> | string): boolean => {
     const ws = wsRef.current;
     if (ws?.readyState === WebSocket.OPEN) {
+      claimSize();
       if (typeof message !== "string") inputSeqRef.current += 1;
       ws.send(message);
       return true;
@@ -552,7 +570,7 @@ export function useLiveTerminal(
     if (size(message) > MAX_PENDING_INPUT_BYTES - used) return false;
     pending.push(message);
     return true;
-  }, []);
+  }, [claimSize]);
 
   const sendData = useCallback((data: string) => sendInput(new TextEncoder().encode(data)), [sendInput]);
 
@@ -650,6 +668,7 @@ export function useLiveTerminal(
     forwardWheel,
     forwardButton,
     sendResize,
+    claimSize,
     setWindow,
     setCadence,
     enterReading,

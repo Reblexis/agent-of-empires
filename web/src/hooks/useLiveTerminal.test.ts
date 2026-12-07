@@ -238,7 +238,28 @@ describe("size owner", () => {
       act(() => expect(result.current.sendData(owner ? "y" : "x")).toBe(true));
     }
     expect(ws.bytes()).toEqual(["x", "y", "x"]);
-    expect(ws.json().filter((m) => m.type === "claim")).toEqual([]);
+  });
+
+  it("the terminal fits the panel you are looking at: using it takes the size from a phone that holds it", () => {
+    // 6 Dec 2026: a laptop panel of ~1000 px drew 24b45294 at 41 columns because his phone held the size lock.
+    const { result, ws } = mount();
+    ws.deliver({ type: "size_owner", is_owner: false });
+    act(() => result.current.sendResize(122, 44));
+    const claims = () => ws.json().filter((m) => m.type === "claim").length;
+    act(() => void result.current.sendData("x"));
+    expect(claims()).toBe(1);
+    // Once per hand-over: more keys before the verdict, or after it, claim nothing more.
+    act(() => void result.current.sendPaste("y", false));
+    ws.deliver({ type: "size_owner", is_owner: true });
+    act(() => {
+      result.current.sendData("z");
+      result.current.claimSize();
+    });
+    expect(claims()).toBe(1);
+    // The phone takes it back; the next use here claims again.
+    ws.deliver({ type: "size_owner", is_owner: false });
+    act(() => result.current.claimSize());
+    expect(claims()).toBe(2);
   });
 
   it("sends connected input without waiting for a size-owner verdict", () => {

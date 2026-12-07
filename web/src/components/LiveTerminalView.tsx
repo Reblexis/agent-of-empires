@@ -212,6 +212,17 @@ export function LiveTerminalView({ session, active = true, surface = "agent", te
     if (consumePendingTerminalFocus(focusTarget)) focusSelf();
   }, [ensureState, focusSelf, focusTarget]);
 
+  // The desktop window you are using takes the pane's size: when this terminal shows in it, and whenever the window
+  // comes to the front (docs/guides/web/terminal.md, "Multiple devices"). A phone takes it only by being used.
+  const claimSize = live.claimSize;
+  const sizeLinkUp = live.state.connected;
+  useEffect(() => {
+    if (coarse || !active || !sizeLinkUp) return;
+    if (document.hasFocus()) claimSize();
+    window.addEventListener("focus", claimSize);
+    return () => window.removeEventListener("focus", claimSize);
+  }, [coarse, active, sizeLinkUp, claimSize]);
+
   // Cmd+` shortcut focuses this terminal when it is the dispatched target.
   useEffect(() => {
     const onFocusEvent = (e: Event) => {
@@ -324,6 +335,7 @@ export function LiveTerminalView({ session, active = true, surface = "agent", te
       style={rootStyle}
       data-term={dataTerm}
       data-pane-focused={inputFocused || undefined}
+      onPointerDownCapture={claimSize}
     >
       {/* Frame the pane like the TUI does: a faint always-on border marks the box edges and brightens to the teal
          `terminal-active` color when this pane is selected (its input has focus), so on a multi-pane desktop it
