@@ -7,7 +7,8 @@ import { descriptionRest, doneSentence, windowLabel } from "../lib/sessionTask";
 import { buildTaskTree, formatMinutes, holdsListed, rowFacts, timelineSections, type TaskNode } from "../lib/taskTree";
 import type { SessionResponse } from "../lib/types";
 import { ReplaySection } from "./ReplaySection";
-import { TaskCardBody, TaskRing, WindowBar, useHoverCard } from "./TaskRowParts";
+import { TaskCardBody, TaskRing, WindowBar } from "./TaskRowParts";
+import { useHoverCard } from "../hooks/useHoverCard";
 import { useOwnSeconds } from "../hooks/useTaskGroups";
 
 const NO_SESSIONS: SessionResponse[] = [];
