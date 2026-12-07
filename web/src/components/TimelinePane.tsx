@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getPlannerTimeline } from "../lib/api";
 import { validPlannerSnapshot, wallNow, type PlannerSnapshot } from "../lib/plannerTimeline";
+import { safeGetItem, safeSetItem } from "../lib/safeStorage";
 import { requestOpenSession } from "../lib/sessionRoute";
 import { descriptionRest, windowLabel } from "../lib/sessionTask";
 import { buildTaskTree, formatMinutes, holdsListed, rowFacts, timelineSections, type TaskNode } from "../lib/taskTree";
@@ -203,20 +204,10 @@ export function TimelinePane({
   /** The session open in this browser; its task is marked `here`. */
   openSessionId?: string | null;
 }) {
-  const [view, setView] = useState<"tasks" | "replay">(() => {
-    try {
-      return localStorage.getItem(VIEW_KEY) === "replay" ? "replay" : "tasks";
-    } catch {
-      return "tasks";
-    }
-  });
+  const [view, setView] = useState<"tasks" | "replay">(() => (safeGetItem(VIEW_KEY) === "replay" ? "replay" : "tasks"));
   const choose = (v: "tasks" | "replay") => {
     setView(v);
-    try {
-      localStorage.setItem(VIEW_KEY, v);
-    } catch {
-      // a private window keeps the choice for this page only
-    }
+    safeSetItem(VIEW_KEY, v);
   };
   const [snapshot, setSnapshot] = useState<PlannerSnapshot | null>(null);
   const [failed, setFailed] = useState(false);
