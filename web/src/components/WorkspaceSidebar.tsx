@@ -131,6 +131,13 @@ export function WorkspaceSidebar(props: Props) {
   const filterRef = useRef<HTMLInputElement>(null);
   const [sunkExpanded, toggleSunkExpanded] = usePersistedFlag("aoe-sidebar-sunk-expanded", false);
   const [hiddenExpanded, toggleHiddenExpanded] = usePersistedFlag("aoe-sidebar-hidden-expanded", false);
+  const hiddenSectionRef = useRef<HTMLElement>(null);
+  // Only a tap that opens the section scrolls to it; a reload with it open keeps the list where it is.
+  const toggleHidden = () => {
+    if (!hiddenExpanded)
+      requestAnimationFrame(() => hiddenSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    toggleHiddenExpanded();
+  };
   // The compact rail has no filter controls, so a query typed earlier stops applying without being cleared.
   const activeFilterQuery = compact ? "" : filterQuery;
   const q = activeFilterQuery.trim().toLowerCase();
@@ -351,7 +358,7 @@ export function WorkspaceSidebar(props: Props) {
 
           <div className={`flex items-center gap-2 pb-2 ${compact ? "px-1 flex-col" : "px-3"}`}>
             {!compact && props.focus && (
-              <FocusCount focus={props.focus} expanded={hiddenExpanded} onToggle={toggleHiddenExpanded} />
+              <FocusCount focus={props.focus} expanded={hiddenExpanded} onToggle={toggleHidden} />
             )}
             <div className={`flex flex-1 gap-1 ${compact ? "flex-col w-full" : ""}`} aria-label="Session activity view">
               {([true, false] as const).map((onlyActive) => (
@@ -456,6 +463,7 @@ export function WorkspaceSidebar(props: Props) {
             {hiddenExpanded && !compact && (
               <HiddenSection
                 workspaces={props.hiddenWorkspaces ?? []}
+                sectionRef={hiddenSectionRef}
                 rowProps={ctx.rowProps}
                 onUnhide={readOnly || !props.onHiddenToggle ? undefined : (ws) => props.onHiddenToggle!(ws, false)}
               />

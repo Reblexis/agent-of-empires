@@ -95,6 +95,26 @@ describe("WorkspaceSidebar hidden sessions", () => {
     expect(query("sidebar-hidden-section")).toBeNull();
   });
 
+  it("tapping the hidden count scrolls the list to the Hidden section, and a reload with it open does not", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const rafs: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => (rafs.push(cb), rafs.length));
+    const props = { hiddenWorkspaces: [hiddenWs], focus: { active: 2, hidden: 1, hiddenNeedsYou: false } };
+    renderSidebar([focusWs], props);
+    click("sidebar-hidden-toggle");
+    rafs.splice(0).forEach((cb) => cb(0));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.contexts[0]).toBe(screen.getByTestId("sidebar-hidden-section"));
+    cleanup();
+    scroll.mockClear();
+    renderSidebar([focusWs], props);
+    rafs.splice(0).forEach((cb) => cb(0));
+    expect(query("sidebar-hidden-section")).not.toBeNull();
+    expect(scroll).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
   it("a hidden session that needs your answer stays hidden and marks the count red", () => {
     renderSidebar([focusWs], {
       hiddenWorkspaces: [hiddenWs],
