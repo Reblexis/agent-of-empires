@@ -54,6 +54,9 @@ This document contains the help content for the `aoe` command-line program.
 * [`aoe session forecast clear`↴](#aoe-session-forecast-clear)
 * [`aoe session priority`↴](#aoe-session-priority)
 * [`aoe session rank`↴](#aoe-session-rank)
+* [`aoe session for-you`↴](#aoe-session-for-you)
+* [`aoe session for-you drop`↴](#aoe-session-for-you-drop)
+* [`aoe session for-you score`↴](#aoe-session-for-you-score)
 * [`aoe session refine`↴](#aoe-session-refine)
 * [`aoe session asks`↴](#aoe-session-asks)
 * [`aoe session inbox-key`↴](#aoe-session-inbox-key)
@@ -409,13 +412,13 @@ Record a task's utility estimate when its refresh asks for one (docs/guides/task
 
 ###### **Subcommands:**
 
-* `estimate` — Record your best estimate of each term of a task's utility, in the order the refresh request listed them: the market's value at the term's date if work on the task stops now, and if it is finished
+* `estimate` — Record your best estimate of each term of a task's utility, in the order the latest refresh request listed them: the market's value at the term's date if work on the task stops now, and if it is finished. Run it whenever you think the estimate changed, asked or not
 
 
 
 ## `aoe utility estimate`
 
-Record your best estimate of each term of a task's utility, in the order the refresh request listed them: the market's value at the term's date if work on the task stops now, and if it is finished
+Record your best estimate of each term of a task's utility, in the order the latest refresh request listed them: the market's value at the term's date if work on the task stops now, and if it is finished. Run it whenever you think the estimate changed, asked or not
 
 **Usage:** `aoe utility estimate --stop <STOP> --finish <FINISH> <TASK>`
 
@@ -527,6 +530,7 @@ Manage session lifecycle (start, stop, attach, etc.)
 * `forecast` — Write, print, or remove the session's forecast card: what happens to the numbers it works on if it stops now versus if it continues. The web dashboard pins the card on the session. See docs/guides/session-forecast.md
 * `priority` — Score how soon this session needs you, 0 to 10, or `clear`. An agent runs it at the end of its turn; the Attention sort and the TUI and web rows use it. See docs/guides/session-priority.md
 * `rank` — Override the value, minutes or due of the session's current Inbox ask, so the queue reflects the whole picture rather than the session's own estimate. See docs/guides/session-inbox.md
+* `for-you` — List the session's open For you items, numbered, or drop or re-score them. See docs/guides/session-for-you.md
 * `refine` — For the input/output agent: replace fields of a session's current Inbox ask, or merge it into another's. See docs/guides/session-inbox.md
 * `asks` — Print every current Inbox ask as JSON, with its request context
 * `inbox-key` — The Inbox key: the bearer the input/output agent uses on the Inbox API, and nothing else. See docs/guides/session-inbox.md
@@ -1014,6 +1018,48 @@ Override the value, minutes or due of the session's current Inbox ask, so the qu
 * `--minutes <MINUTES>` — Estimated minutes of the user's attention, 1 to 480
 * `--due <DUE>` — When doing it stops being worth as much: YYYY-MM-DD or RFC 3339
 * `--session <SESSION>` — Session ID or title. Defaults to `$AOE_INSTANCE_ID`
+
+
+
+## `aoe session for-you`
+
+List the session's open For you items, numbered, or drop or re-score them. See docs/guides/session-for-you.md
+
+**Usage:** `aoe session for-you [OPTIONS] [COMMAND]`
+
+###### **Subcommands:**
+
+* `drop` — Take open items out of the queue by their numbers
+* `score` — Give an open item a new score, 0 to 10
+
+###### **Options:**
+
+* `--session <SESSION>` — Session ID or title. Defaults to `$AOE_INSTANCE_ID`
+
+
+
+## `aoe session for-you drop`
+
+Take open items out of the queue by their numbers
+
+**Usage:** `aoe session for-you drop <NUMBERS>...`
+
+###### **Arguments:**
+
+* `<NUMBERS>` — Item numbers, as `aoe session for-you` lists them
+
+
+
+## `aoe session for-you score`
+
+Give an open item a new score, 0 to 10
+
+**Usage:** `aoe session for-you score <NUMBER> <SCORE>`
+
+###### **Arguments:**
+
+* `<NUMBER>` — Item number, as `aoe session for-you` lists it
+* `<SCORE>` — The new score
 
 
 
