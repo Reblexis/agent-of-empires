@@ -1,3 +1,4 @@
+import { PhoneViewSwitch } from "./PhoneViewSwitch";
 import { Children, isValidElement, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
@@ -185,8 +186,12 @@ export function ReadingPane({
   const button = "h-10 rounded-md px-3 text-sm transition-colors disabled:opacity-40";
   return (
     <div data-testid="reading-pane" className="flex h-full min-h-0 flex-col bg-surface-900 text-text-primary">
+      <div className="flex justify-end border-b border-surface-700/40 px-2 py-1.5">
+        <PhoneViewSwitch reading onRead={() => {}} onTerminal={onShowTerminal} />
+      </div>
       <div
         ref={scrollerRef}
+        data-testid="reading-scroller"
         onScroll={(e) => {
           const el = e.currentTarget;
           pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
@@ -223,14 +228,6 @@ export function ReadingPane({
           className="max-h-[30vh] w-full resize-none rounded-md border border-surface-700 bg-surface-950 px-2 py-1.5 text-text-primary placeholder:text-text-dim focus:border-brand-600 focus:outline-none"
         />
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            data-testid="reading-show-terminal"
-            className={`${button} text-text-secondary`}
-            onClick={onShowTerminal}
-          >
-            Terminal
-          </button>
           <input
             ref={fileRef}
             type="file"
@@ -251,7 +248,22 @@ export function ReadingPane({
             className={`${button} border border-surface-700 text-text-primary active:bg-surface-800`}
             onClick={() => fileRef.current?.click()}
           >
-            {busy === "picture" ? "Uploading…" : "Picture"}
+            <span className="inline-flex items-center gap-1.5">
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <circle cx="9" cy="9" r="2" />
+                <path d="m21 15-5-5L5 21" />
+              </svg>
+              {busy === "picture" ? "Uploading…" : "Add picture"}
+            </span>
           </button>
           <span className="flex-1" />
           <button

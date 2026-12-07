@@ -1,3 +1,4 @@
+import { PhoneViewSwitch } from "./PhoneViewSwitch";
 import { useState } from "react";
 import { useIsCoarsePointer } from "../hooks/useIsCoarsePointer";
 import { safeGetItem, safeSetItem } from "../lib/safeStorage";
@@ -42,14 +43,12 @@ export function TerminalView({ session, active = true }: Props) {
     <div className="relative flex min-h-0 flex-1 flex-col">
       <LiveTerminalView session={session} active={active} />
       {coarse && unreadable !== session.id && (
-        <button
-          type="button"
-          data-testid="terminal-show-reading"
-          onClick={() => choose(true)}
-          className="absolute right-2 top-2 z-20 rounded-md border border-surface-700 bg-surface-900/90 px-3 py-1.5 text-sm text-text-primary"
-        >
-          Read
-        </button>
+        <PhoneViewSwitch
+          reading={false}
+          onRead={() => choose(true)}
+          onTerminal={() => {}}
+          className="absolute right-2 top-2 z-20"
+        />
       )}
     </div>
   );

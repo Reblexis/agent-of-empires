@@ -64,7 +64,7 @@ describe("the phone Read view", () => {
     });
     pane();
     await vi.waitFor(() => expect(screen.getAllByTestId("reading-user")).toHaveLength(60));
-    const scroller = screen.getByTestId("reading-pane").firstElementChild as HTMLDivElement;
+    const scroller = screen.getByTestId("reading-scroller") as HTMLDivElement;
     let height = 6000;
     Object.defineProperty(scroller, "scrollHeight", { configurable: true, get: () => height });
     Object.defineProperty(scroller, "clientHeight", { configurable: true, get: () => 600 });
@@ -136,6 +136,20 @@ describe("which view a session opens in", () => {
     fireEvent.click(screen.getByTestId("terminal-show-reading"));
     expect(screen.getByTestId("reading-pane")).not.toBeNull();
     expect(window.localStorage.getItem(PHONE_VIEW_KEY)).toBe("read");
+  });
+
+  // Viktor, 6 Dec 2026: "dont know what read view is" and "i still dont know how to past" a picture.
+  it("both views name themselves in a Read | Terminal switch, and the picture button says what it does", () => {
+    render(<TerminalView session={session} />);
+    const pressed = () =>
+      screen
+        .getAllByRole("button", { pressed: true })
+        .map((b) => b.textContent)
+        .filter((t) => t === "Read" || t === "Terminal");
+    expect(pressed()).toEqual(["Read"]);
+    expect(screen.getByTestId("reading-picture").textContent).toContain("Add picture");
+    fireEvent.click(screen.getByTestId("reading-show-terminal"));
+    expect(pressed()).toEqual(["Terminal"]);
   });
 
   it("a session with no readable transcript opens in the terminal and offers no Read", async () => {

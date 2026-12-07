@@ -53,6 +53,8 @@ describe("Dashboard mobile recent sessions", () => {
       />,
     );
 
+    // Viktor, 6 Dec 2026: "i see inbox first on phone" while aoe mode does not use the Inbox.
+    expect(screen.queryByLabelText("Inbox")).toBeNull();
     const recent = screen.getByLabelText("Recent sessions");
     expect(recent.className).toContain("md:hidden");
     expect(withinText(recent)).toEqual([
