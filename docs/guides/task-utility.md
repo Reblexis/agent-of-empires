@@ -40,39 +40,52 @@ changed since, the tab shows the formula without values and the next refresh.
 
 ## Refresh
 
-A refresh asks the task's main session (the oldest live session on the task
-whose parent is not on the same task) for its best estimate. aoe sends that
-session one message, through the same queue as `aoe send`, that lists the
-terms in order and asks it to start from each market's price and from the
-task's priced proposal when it has one, then to record its answer:
+The owning session refreshes the estimate and the task's completion whenever
+it thinks either has changed, without being asked. aoe also asks it on a
+schedule, as a safety net.
+
+A request goes to the task's main session (the oldest live session on the
+task whose parent is not on the same task). aoe sends it one message, through
+the same queue as `aoe send`, that lists the terms in order and asks it to
+start from each market's price and from the task's priced proposal when it
+has one, to set the task's completion on the planner, and to record its
+estimate:
 
     aoe utility estimate <task> --stop <v1,v2,...> --finish <v1,v2,...>
 
 The command records the values for the terms of the latest request, in their
-order, with the time and the session it runs in. It refuses a task with no
-request, a count of values that does not match the terms, and a value that is
-not a finite number.
+order, with the time and the session it runs in, whether or not a request is
+waiting. It refuses a task that was never asked, a count of values that does
+not match the terms, and a value that is not a finite number.
 
 A refresh is asked:
 
-- **on schedule**: 12 hours after the last estimate, or at once for a task
-  with a `utility` field, a live main session and no estimate for its current
-  terms. The daemon checks every 10 minutes.
+- **on schedule**: 15 minutes after the last estimate, or at once for a task
+  with no estimate for its current terms, while the task is active. A task is
+  active while it is open and a live session on it, or on a task inside it,
+  is running or waiting for an answer. The daemon checks every 5 minutes.
 - **by hand**: the tab's **Refresh** button asks at once. It is not shown in
   read-only mode, and a task without a live main session cannot be refreshed.
 
-A request that has not been answered blocks the schedule for one hour, so a
+The schedule rests after two scheduled refreshes in a row change nothing:
+both answers repeat the previous estimate and the task's completion stayed
+the same. It wakes when the session records a different estimate, the
+completion changes, the terms change, or the Refresh button is used.
+
+A request that has not been answered blocks the schedule for 30 minutes, so a
 busy session is not asked twice; the tab shows when it was asked. The next
-refresh shown is 12 hours after the last estimate, or the time the waiting
-request expires, or `now`.
+refresh shown is 15 minutes after the last estimate, or the time the waiting
+request expires, or `now`; none is shown while the task is not active or the
+schedule rests.
 
 ## Storage and API
 
-Requests and estimates are kept in `task-utility.json` in the app directory,
-by task number; nothing is written to the planner or to the markets.
+Requests, estimates, the completion last seen and the count of refreshes in a
+row that changed nothing are kept in `task-utility.json` in the app directory,
+by task number; aoe writes nothing to the planner or to the markets.
 
 - `GET /api/task-utility/{task}`: `{utility, terms, estimate, asked, next_at,
-  can_refresh}`, where `utility` is the planner's field or `null`,
+  can_refresh}`, where `next_at` is `null` when no refresh is scheduled, `utility` is the planner's field or `null`,
   `estimate` is `{at, session, terms, stop, finish}` or `null`, and `asked` is
   `{at, session, terms}` or `null`. `terms` are the term keys
   (`workspace:metric[date]`).
