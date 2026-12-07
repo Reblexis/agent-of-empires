@@ -328,6 +328,48 @@ pub(crate) fn assemble(log: &Log, mut events: Vec<Value>, from: i64, end: i64) -
     })
 }
 
+/// The end of a transcript back to the first line written before `from_ms`:
+/// transcripts are appended in time order, so a day never needs the whole file.
+pub(crate) fn read_since(path: &Path, from_ms: i64) -> std::io::Result<String> {
+    read_since_by(path, from_ms, 4 << 20)
+}
+
+fn read_since_by(path: &Path, from_ms: i64, first_chunk: u64) -> std::io::Result<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(path)?;
+    let len = file.metadata()?.len();
+    let mut chunk = first_chunk;
+    loop {
+        let start = len.saturating_sub(chunk);
+        file.seek(SeekFrom::Start(start))?;
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)?;
+        let text = String::from_utf8_lossy(&bytes);
+        let body = if start > 0 {
+            text.split_once('\n').map_or("", |(_, rest)| rest)
+        } else {
+            &text
+        };
+        let first = body.lines().take(50).find_map(line_ms);
+        if start == 0 || first.is_some_and(|t| t < from_ms) {
+            return Ok(body.to_owned());
+        }
+        chunk = chunk.saturating_mul(4);
+    }
+}
+
+fn line_ms(line: &str) -> Option<i64> {
+    let key = "\"timestamp\":\"";
+    let rest = &line[line.find(key)? + key.len()..];
+    ms(&rest[..rest.find('"')?])
+}
+
+/// The cheap answer from the activity log alone: own and front time, no messages.
+pub(crate) fn totals_only(log: &Log, from: i64, end: i64) -> Value {
+    let full = assemble(log, Vec::new(), from, end);
+    json!({"from": from, "touched": full["touched"], "front": full["front"], "totals": full["totals"]})
+}
+
 /// Where a session's transcripts are: each recorded conversation, in the
 /// agent's default store, or `extra` (the live session's own roots).
 pub(crate) fn transcripts(seen: &Seen, home: &Path, extra: &[PathBuf]) -> Vec<PathBuf> {
@@ -501,6 +543,21 @@ mod tests {
     }
 
     #[test]
+    fn a_transcript_is_read_back_only_to_the_day() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("t.jsonl");
+        let line = |h: u32| format!("{{\"timestamp\":\"2026-12-05T{h:02}:00:00Z\",\"pad\":\"{}\"}}", "x".repeat(200));
+        let text: Vec<String> = (0..24).map(line).collect();
+        std::fs::write(&path, text.join("\n") + "\n").unwrap();
+        let from = ms("2026-12-05T20:00:00Z").unwrap();
+        let got = read_since_by(&path, from, 600).unwrap();
+        assert!(got.contains("T20:00") && got.contains("T23:00"));
+        assert!(!got.contains("T10:00"), "read far more than the day");
+        let all = read_since_by(&path, 0, 600).unwrap();
+        assert!(all.starts_with(&line(0)));
+    }
+
+    #[test]
     fn totals_are_touched_seconds_per_session_most_first() {
         let at = |s: i64| T0 + s * 1000;
         let view = |s: i64, id: Option<&str>| ("c".to_owned(), at(s), id.map(str::to_owned));
@@ -517,5 +574,8 @@ mod tests {
         assert_eq!(out["totals"][0]["session"], "b");
         assert_eq!(out["totals"][0]["seconds"], 140);
         assert_eq!(out["totals"][1]["seconds"], 60);
+        let cheap = totals_only(&log, T0, T0 + 86_400_000);
+        assert_eq!(cheap["totals"], out["totals"]);
+        assert!(cheap.get("events").is_none());
     }
 }

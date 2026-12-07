@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TimelinePane } from "../TimelinePane";
 import * as api from "../../lib/api";
 vi.mock("../../lib/api", () => ({ getPlannerTimeline: vi.fn(), getActivityReplay: vi.fn(async () => null) }));
 // The replay has its own test; here it would add its buttons to the counts.
-vi.mock("../ReplaySection", () => ({ ReplaySection: () => null }));
+vi.mock("../ReplaySection", () => ({ ReplaySection: () => <div data-testid="replay-view" /> }));
 const get = vi.mocked(api.getPlannerTimeline);
 const snapshot = {
   tasks: [
@@ -243,4 +243,19 @@ it("an open task shows its done criteria, and the rest of the task on a tap or o
   expect(details.textContent).toContain("Read the notes first.");
   act(() => screen.getByRole("button", { name: "Show #46" }).click());
   expect(screen.getByTestId("timeline-task-details-46").textContent).toBe("Done when: it is later.");
+});
+
+it("the replay is one tap away at the top and loads only when chosen", async () => {
+  get.mockResolvedValue(snapshot);
+  localStorage.removeItem("aoe.timeline.view");
+  render(<TimelinePane />);
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(screen.queryByTestId("replay-view")).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: "replay" }));
+  expect(screen.getByTestId("replay-view")).toBeTruthy();
+  expect(screen.queryByText("Synthetic review")).toBeNull();
+  expect(localStorage.getItem("aoe.timeline.view")).toBe("replay");
+  localStorage.removeItem("aoe.timeline.view");
 });

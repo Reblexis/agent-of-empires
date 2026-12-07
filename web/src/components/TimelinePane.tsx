@@ -9,6 +9,7 @@ import { ReplaySection } from "./ReplaySection";
 import { useOwnSeconds } from "../hooks/useTaskGroups";
 
 const NO_SESSIONS: SessionResponse[] = [];
+const VIEW_KEY = "aoe.timeline.view";
 
 interface RowContext {
   now: string;
@@ -207,6 +208,21 @@ export function TimelinePane({
   /** The session open in this browser; its task is marked `here`. */
   openSessionId?: string | null;
 }) {
+  const [view, setView] = useState<"tasks" | "replay">(() => {
+    try {
+      return localStorage.getItem(VIEW_KEY) === "replay" ? "replay" : "tasks";
+    } catch {
+      return "tasks";
+    }
+  });
+  const choose = (v: "tasks" | "replay") => {
+    setView(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      // a private window keeps the choice for this page only
+    }
+  };
   const [snapshot, setSnapshot] = useState<PlannerSnapshot | null>(null);
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => new Date());
@@ -296,44 +312,63 @@ export function TimelinePane({
         </p>
       ) : (
         <>
-          <div className="text-[10px] text-text-dim break-words px-2">{snapshot.timeZone}</div>
-          <div
-            data-testid="timeline-now"
-            className="mt-2 px-2 flex items-center gap-2 text-xs text-brand-400 font-medium"
-          >
-            <span className="h-2 w-2 rounded-full bg-brand-400 shrink-0" aria-hidden />
-            <span>Now {wall!.slice(11, 16)}</span>
-            <span className="text-text-dim font-normal">{wall!.slice(0, 10)}</span>
-            <span className="flex-1 border-t border-brand-400/40" aria-hidden />
+          <div role="tablist" aria-label="Timeline view" className="flex gap-3 px-2 mb-2">
+            {(["tasks", "replay"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                role="tab"
+                aria-selected={view === v}
+                className={`border-b py-0.5 text-xs font-medium capitalize transition-colors duration-200 ease-out cursor-pointer ${view === v ? "border-brand-400 text-text-primary" : "border-transparent text-text-dim hover:text-text-secondary"}`}
+                onClick={() => choose(v)}
+              >
+                {v}
+              </button>
+            ))}
           </div>
-          {failed && (
-            <p role="status" className="text-xs text-status-warning mt-2 px-2">
-              Stale, updated{" "}
-              {new Date(snapshot.fetchedAt).toLocaleTimeString([], {
-                timeZone: snapshot.timeZone,
-                hour: "2-digit",
-                minute: "2-digit",
-                hourCycle: "h23",
-              })}
-            </p>
+          {view === "replay" ? (
+            <ReplaySection timeZone={snapshot.timeZone} taskTitles={taskTitles} />
+          ) : (
+            <>
+              <div className="text-[10px] text-text-dim break-words px-2">{snapshot.timeZone}</div>
+              <div
+                data-testid="timeline-now"
+                className="mt-2 px-2 flex items-center gap-2 text-xs text-brand-400 font-medium"
+              >
+                <span className="h-2 w-2 rounded-full bg-brand-400 shrink-0" aria-hidden />
+                <span>Now {wall!.slice(11, 16)}</span>
+                <span className="text-text-dim font-normal">{wall!.slice(0, 10)}</span>
+                <span className="flex-1 border-t border-brand-400/40" aria-hidden />
+              </div>
+              {failed && (
+                <p role="status" className="text-xs text-status-warning mt-2 px-2">
+                  Stale, updated{" "}
+                  {new Date(snapshot.fetchedAt).toLocaleTimeString([], {
+                    timeZone: snapshot.timeZone,
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hourCycle: "h23",
+                  })}
+                </p>
+              )}
+              {snapshot.truncated && (
+                <p role="status" className="text-xs text-status-warning mt-2 px-2">
+                  Schedule incomplete
+                </p>
+              )}
+              {sections?.map((section) => (
+                <section key={section.key} aria-label={section.label} className="mt-4">
+                  <h3 className="text-[11px] font-medium text-text-dim mb-1 ml-2">{section.label}</h3>
+                  <ol>
+                    {section.nodes.map((node) => (
+                      <TaskRow key={node.task.number} node={node} depth={0} ctx={ctx!} />
+                    ))}
+                  </ol>
+                </section>
+              ))}
+              {sections?.length === 0 && <p className="mt-4 text-xs text-text-secondary">No scheduled work</p>}
+            </>
           )}
-          {snapshot.truncated && (
-            <p role="status" className="text-xs text-status-warning mt-2 px-2">
-              Schedule incomplete
-            </p>
-          )}
-          {sections?.map((section) => (
-            <section key={section.key} aria-label={section.label} className="mt-4">
-              <h3 className="text-[11px] font-medium text-text-dim mb-1 ml-2">{section.label}</h3>
-              <ol>
-                {section.nodes.map((node) => (
-                  <TaskRow key={node.task.number} node={node} depth={0} ctx={ctx!} />
-                ))}
-              </ol>
-            </section>
-          ))}
-          {sections?.length === 0 && <p className="mt-4 text-xs text-text-secondary">No scheduled work</p>}
-          <ReplaySection timeZone={snapshot.timeZone} taskTitles={taskTitles} />
         </>
       )}
     </div>
