@@ -32,7 +32,8 @@ dot would be red: state `answer`, or `Waiting`).
 Pressing the hidden part shows or hides a **Hidden** section at the bottom of
 the list, above "Snoozed & archived": every hidden live session, dimmed, the
 highest priority first, each row drawn and opened like any other row and carrying
-an **Unhide** icon. The choice persists per browser.
+an **Unhide** icon. Opening it scrolls the list to it. The choice persists per
+browser.
 
 ## Hiding and unhiding
 

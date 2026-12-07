@@ -1,5 +1,5 @@
 import { Eye } from "lucide-react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, Ref } from "react";
 import type { SidebarWorkspaceView } from "../../lib/sidebarGroups";
 import type { Workspace } from "../../lib/types";
 import { SessionRow } from "./SessionRow";
@@ -48,14 +48,17 @@ export function HiddenSection({
   workspaces,
   rowProps,
   onUnhide,
+  sectionRef,
 }: {
   workspaces: Workspace[];
+  sectionRef?: Ref<HTMLElement>;
   rowProps: (v: SidebarWorkspaceView) => Omit<ComponentProps<typeof SessionRow>, "indented">;
   onUnhide?: (ws: Workspace) => void;
 }) {
   if (workspaces.length === 0) return null;
   return (
     <section
+      ref={sectionRef}
       data-testid="sidebar-hidden-section"
       aria-label="Hidden sessions"
       className="border-t border-surface-800/60"
