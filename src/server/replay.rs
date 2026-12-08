@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
 
 use chrono::{DateTime, Utc};
@@ -558,32 +559,86 @@ pub(crate) fn build(from: i64, to: i64, instances: &[crate::session::Instance]) 
     Some(assemble(&log, events, from, to.min(now)))
 }
 
-/// Runs `job` on a thread of its own, off the request pool.
-pub(crate) async fn off_pool<T: Send + 'static>(
-    job: impl FnOnce() -> T + Send + 'static,
-) -> Option<T> {
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    std::thread::Builder::new()
-        .name("aoe-replay".into())
+/// How long a call waits for its build before answering "warming".
+pub(crate) const WAIT: std::time::Duration = std::time::Duration::from_millis(1500);
+/// A build finished after its caller stopped waiting is kept this long.
+const KEPT_MS: i64 = 60_000;
+
+static BUSY: AtomicBool = AtomicBool::new(false);
+type Kept = Option<((i64, i64), i64, Value)>;
+static KEPT: Mutex<Kept> = Mutex::new(None);
+
+pub(crate) enum Answer {
+    Ready(Value),
+    Warming,
+    Failed,
+}
+
+/// Clears [`BUSY`] when the build thread ends, even by a panic.
+struct Slot;
+impl Drop for Slot {
+    fn drop(&mut self) {
+        BUSY.store(false, Ordering::Release);
+    }
+}
+
+/// Starts `job` on a low-priority thread of its own unless a build is running.
+fn start<T: Send + 'static>(name: &str, job: impl FnOnce() -> T + Send + 'static) -> bool {
+    if BUSY.swap(true, Ordering::AcqRel) {
+        return false;
+    }
+    let spawned = std::thread::Builder::new()
+        .name(name.into())
         .spawn(move || {
-            let _ = tx.send(job());
-        })
-        .ok()?;
-    rx.await.ok()
+            let _slot = Slot;
+            crate::process::lower_this_thread();
+            job();
+        });
+    if spawned.is_err() {
+        BUSY.store(false, Ordering::Release);
+    }
+    spawned.is_ok()
+}
+
+/// The replay of `span` built by `job`, waiting at most `wait`; a slower or
+/// overlapping build answers [`Answer::Warming`] and keeps going in the background.
+pub(crate) async fn answer(
+    span: (i64, i64),
+    wait: std::time::Duration,
+    job: impl FnOnce() -> Option<Value> + Send + 'static,
+) -> Answer {
+    let now = Utc::now().timestamp_millis();
+    if let Some((s, at, v)) = &*KEPT.lock().unwrap_or_else(|e| e.into_inner()) {
+        if *s == span && now - at < KEPT_MS {
+            return Answer::Ready(v.clone());
+        }
+    }
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let started = start("aoe-replay", move || {
+        let built = job();
+        if let Some(v) = &built {
+            *KEPT.lock().unwrap_or_else(|e| e.into_inner()) =
+                Some((span, Utc::now().timestamp_millis(), v.clone()));
+        }
+        let _ = tx.send(built);
+    });
+    if !started {
+        return Answer::Warming;
+    }
+    match tokio::time::timeout(wait, rx).await {
+        Ok(Ok(Some(v))) => Answer::Ready(v),
+        Ok(_) => Answer::Failed,
+        Err(_) => Answer::Warming,
+    }
 }
 
 /// Keeps the last [`WARM_MS`] read, so today's replay costs almost nothing.
 /// Skipped while a build is running.
 pub(crate) fn warm(instances: Vec<crate::session::Instance>) {
     let now = Utc::now().timestamp_millis();
-    if CACHE.try_lock().is_err() {
-        return;
-    }
-    let _ = std::thread::Builder::new()
-        .name("aoe-replay-warm".into())
-        .spawn(move || {
-            build(now - WARM_MS, now + 1, &instances);
-        });
+    start("aoe-replay-warm", move || {
+        build(now - WARM_MS, now + 1, &instances);
+    });
 }
 
 #[cfg(test)]
@@ -822,5 +877,52 @@ mod tests {
         let cheap = totals_only(&log, T0, T0 + 86_400_000);
         assert_eq!(cheap["totals"], out["totals"]);
         assert!(cheap.get("events").is_none());
+    }
+
+    #[tokio::test]
+    async fn a_first_replay_after_a_start_answers_warming_instead_of_waiting() {
+        use std::time::Duration;
+        let slow = |v: i64| {
+            move || {
+                std::thread::sleep(Duration::from_millis(300));
+                Some(serde_json::json!(v))
+            }
+        };
+        let span = (T0, T0 + DAY_MS);
+        let wait = Duration::from_millis(50);
+        assert!(
+            matches!(answer(span, wait, slow(1)).await, Answer::Warming),
+            "a cold build answers warming"
+        );
+        let t = std::time::Instant::now();
+        assert!(
+            matches!(answer(span, wait, slow(2)).await, Answer::Warming),
+            "a build already running answers warming"
+        );
+        assert!(
+            t.elapsed() < Duration::from_millis(40),
+            "without starting or waiting on a second build"
+        );
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        match answer(span, wait, slow(3)).await {
+            Answer::Ready(v) => assert_eq!(
+                v,
+                serde_json::json!(1),
+                "the finished build is answered at once"
+            ),
+            _ => panic!("the kept build should be ready"),
+        }
+        match answer((T0, T0 + 1), Duration::from_secs(2), || {
+            Some(serde_json::json!(4))
+        })
+        .await
+        {
+            Answer::Ready(v) => assert_eq!(
+                v,
+                serde_json::json!(4),
+                "a quick build is answered in the same call"
+            ),
+            _ => panic!("a quick build should be ready"),
+        }
     }
 }

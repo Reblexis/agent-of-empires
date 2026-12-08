@@ -244,6 +244,13 @@ pub(crate) fn throttle_child(cmd: &mut std::process::Command) {
     let _ = cmd;
 }
 
+/// Run the calling thread at the lowest scheduling priority, so its work
+/// yields to everything else in the process.
+pub(crate) fn lower_this_thread() {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    platform::lower_this_thread();
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) use platform::HAS_CODEX_MANAGED_PREFERENCES;
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]

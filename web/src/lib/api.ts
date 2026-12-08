@@ -2274,7 +2274,7 @@ export function getActivityReplay(
   from: number,
   to: number,
   signal?: AbortSignal,
-): Promise<import("./replay").ReplayDay | null> {
+): Promise<import("./replay").ReplayDay | { warming: true } | null> {
   return fetchJson(`/api/activity/replay?from=${from}&to=${to}`, { signal, cache: "no-store" });
 }
 

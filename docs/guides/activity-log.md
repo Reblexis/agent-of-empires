@@ -66,9 +66,15 @@ Only lines that can hold a message are parsed (a tool result never is). A
 transcript's location is looked up once per conversation, and a live session's
 own config root (when its conversation is not in the default store) at most
 every ten minutes. The replay is built
-on its own thread, one build at a time, never on the request pool; the daemon
-warms the cache for the last 26 hours once a minute, so opening today's replay
-reads almost nothing.
+on its own thread at the lowest scheduling priority, one build at a time, never
+on the request pool; the daemon warms the cache for the last 26 hours at start
+and once a minute after, so opening today's replay reads almost nothing.
+
+A call waits at most 1.5 seconds. When the build takes longer (the cache is
+still cold after a start) or another build is running, the answer is `202` with
+`{"warming": true}` and the build goes on in the background; the panel shows
+Loading and asks again every two seconds. A finished build of the same span is
+kept for a minute, so the next ask gets it at once.
 
 A view that is not active (focus lost to another window) ends nothing: it is
 neither `open` nor away. A session's transcripts are found by every

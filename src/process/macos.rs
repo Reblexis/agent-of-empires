@@ -1185,3 +1185,10 @@ mod tests {
         assert!(child.0.wait().unwrap().success());
     }
 }
+
+pub(super) fn lower_this_thread() {
+    // SAFETY: `setpriority` on the calling thread.
+    unsafe {
+        libc::setpriority(libc::PRIO_DARWIN_THREAD, 0, libc::PRIO_DARWIN_BG);
+    }
+}
