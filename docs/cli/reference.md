@@ -56,6 +56,7 @@ This document contains the help content for the `aoe` command-line program.
 * [`aoe session rank`↴](#aoe-session-rank)
 * [`aoe session for-you`↴](#aoe-session-for-you)
 * [`aoe session for-you drop`↴](#aoe-session-for-you-drop)
+* [`aoe session for-you update`↴](#aoe-session-for-you-update)
 * [`aoe session for-you score`↴](#aoe-session-for-you-score)
 * [`aoe session refine`↴](#aoe-session-refine)
 * [`aoe session asks`↴](#aoe-session-asks)
@@ -1030,6 +1031,7 @@ List the session's open For you items, numbered, or drop or re-score them. See d
 ###### **Subcommands:**
 
 * `drop` — Take open items out of the queue by their numbers
+* `update` — Change one open item's line in place; its card, time and place stay
 * `score` — Give an open item a new score, 0 to 10
 
 ###### **Options:**
@@ -1047,6 +1049,19 @@ Take open items out of the queue by their numbers
 ###### **Arguments:**
 
 * `<NUMBERS>` — Item numbers, as `aoe session for-you` lists them
+
+
+
+## `aoe session for-you update`
+
+Change one open item's line in place; its card, time and place stay
+
+**Usage:** `aoe session for-you update <NUMBER> <LINE>...`
+
+###### **Arguments:**
+
+* `<NUMBER>` — Item number, as `aoe session for-you` lists it
+* `<LINE>` — The corrected line
 
 
 
