@@ -2330,6 +2330,20 @@ export function getForYou(id: string, signal?: AbortSignal): Promise<{ items: Fo
   return fetchJson(`/api/sessions/${encodeURIComponent(id)}/for-you`, { signal, cache: "no-store" });
 }
 
+/** Answer a For you item: the message is delivered without waiting on the terminal's input box and
+ *  the item, if still open, closes as answered. Null on success, else the error. */
+export async function answerForYou(id: string, postedAt: string, message: string): Promise<string | null> {
+  try {
+    const reply = await send(
+      `/api/sessions/${encodeURIComponent(id)}/for-you/answer`,
+      jsonInit("POST", { posted_at: postedAt, message }),
+    );
+    return reply.ok ? null : (stringField(reply.payload, "error") ?? `HTTP ${reply.status}`);
+  } catch {
+    return "network_error";
+  }
+}
+
 /** Close one For you item as done or answered. Null on success, else the error. */
 export async function closeForYou(
   id: string,

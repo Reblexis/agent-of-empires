@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::session::for_you::{self, How};
+use crate::session::send_queue::{self, InputBox, Queued};
 use crate::session::Status;
 
 #[derive(serde::Deserialize)]
@@ -70,6 +71,163 @@ pub async fn get_for_you(
     }
 }
 
+#[derive(serde::Deserialize)]
+pub struct AnswerRequest {
+    posted_at: chrono::DateTime<chrono::Utc>,
+    message: String,
+}
+
+/// How an answer from the queue reaches the session's agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AnswerRoute {
+    /// Into the send queue; the session's channel hands it over.
+    Channel,
+    /// Typed into the terminal now.
+    Type,
+    /// Into the send queue until the terminal's input box is empty.
+    Hold,
+}
+
+/// An answer never waits on the terminal's input box and never touches a
+/// draft in it (docs/guides/session-for-you.md, "Answering"). Only a Claude
+/// terminal has a box aoe can read; a pane that is not running is typed into,
+/// which revives it.
+fn answer_route(
+    claude_terminal: bool,
+    channel_alive: bool,
+    input_box: Option<InputBox>,
+    behind_others: bool,
+) -> AnswerRoute {
+    match (claude_terminal, channel_alive, input_box) {
+        (false, _, _) | (true, false, None) => AnswerRoute::Type,
+        (true, true, _) => AnswerRoute::Channel,
+        (true, false, Some(InputBox::Empty)) if !behind_others => AnswerRoute::Type,
+        (true, false, Some(_)) => AnswerRoute::Hold,
+    }
+}
+
+/// Deliver an answer typed into the queue and close its item as answered if
+/// it is still open.
+pub async fn post_for_you_answer(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(mut req): Json<AnswerRequest>,
+) -> axum::response::Response {
+    if let Some(resp) = crate::server::api::read_only_block(&state) {
+        return resp;
+    }
+    if let Some(resp) = cityhall_block_non_structured(&state, &id).await {
+        return resp;
+    }
+    crate::server::live_ws::strip_paste_escapes(&mut req.message);
+    let message = req.message.trim().to_string();
+    if message.is_empty() {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "message_empty",
+            "An answer has text",
+        );
+    }
+    let found = {
+        let instances = state.instances.read().await;
+        let Some(inst) = instances.iter().find(|i| i.id == id) else {
+            return session_not_found();
+        };
+        let claude_terminal = inst.tool == "claude"
+            && !inst.is_structured()
+            && !crate::session::automated_delivery::is_native_codex(inst);
+        (
+            claude_terminal,
+            inst.title.clone(),
+            inst.source_profile.clone(),
+        )
+    };
+    let queued = {
+        let id = id.clone();
+        let message = message.clone();
+        tokio::task::spawn_blocking(move || -> anyhow::Result<AnswerRoute> {
+            let (claude_terminal, title, profile) = found;
+            if !claude_terminal {
+                return Ok(AnswerRoute::Type);
+            }
+            let root = send_queue::queue_root()?;
+            let pane = crate::tmux::Session::new(&id, &title)?;
+            let input_box = pane.exists().then(|| match pane.capture_pane(0) {
+                Ok(capture) => send_queue::claude_input_box(&capture),
+                Err(_) => InputBox::NotFound,
+            });
+            let route = answer_route(
+                true,
+                send_queue::channel_alive(&root, &id),
+                input_box,
+                !send_queue::pending_in(&root, &id).is_empty(),
+            );
+            if route != AnswerRoute::Type {
+                let item = Queued {
+                    message,
+                    sender: None,
+                };
+                send_queue::enqueue_in(&root, &id, &item)?;
+            }
+            if route == AnswerRoute::Hold {
+                crate::cli::send::spawn_helper(&profile, &["__deliver-queued", &id])?;
+            }
+            Ok(route)
+        })
+        .await
+    };
+    let route = match queued {
+        Ok(Ok(route)) => route,
+        Ok(Err(e)) => {
+            tracing::warn!(target: "http.api.sessions", "For you answer not queued: {e:#}");
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "not_queued",
+                "The answer could not be queued",
+            );
+        }
+        Err(e) => {
+            tracing::warn!(target: "http.api.sessions", "For you answer task failed: {e}");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
+    if route == AnswerRoute::Type {
+        if let Err(e) = send_terminal_message(
+            &state.session_service,
+            &state.status_tx,
+            &id,
+            message,
+            true,
+            None,
+        )
+        .await
+        {
+            let (status, code) = match e {
+                SendKeysError::NotFound | SendKeysError::Gone => {
+                    (StatusCode::NOT_FOUND, "session_not_found")
+                }
+                SendKeysError::Tmux(_) | SendKeysError::Internal => {
+                    (StatusCode::INTERNAL_SERVER_ERROR, "not_typed")
+                }
+                _ => (StatusCode::CONFLICT, "session_not_ready"),
+            };
+            return api_error(status, code, "The answer was not delivered");
+        }
+    }
+    let posted_at = req.posted_at;
+    let closed = tokio::task::spawn_blocking(move || {
+        let root = for_you::root()?;
+        for_you::update_in(&root, &id, |items| {
+            for_you::close(items, posted_at, How::Answered, chrono::Utc::now())
+        })
+    })
+    .await;
+    if !matches!(closed, Ok(Ok(_))) {
+        tracing::warn!(target: "http.api.sessions", "For you item not closed after its answer");
+    }
+    Json(serde_json::json!({"sent": true, "queued": route == AnswerRoute::Hold})).into_response()
+}
+
 /// Close one item as done or answered; `404` when no open item was posted then.
 pub async fn post_for_you_close(
     State(state): State<Arc<AppState>>,
@@ -107,5 +265,37 @@ pub async fn post_for_you_close(
             "No open item was posted then",
         ),
         _ => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_answer_never_waits_on_or_types_into_a_terminal_draft() {
+        use AnswerRoute::*;
+        let cases = [
+            // (claude terminal, channel, box, behind others) -> route
+            ((true, true, Some(InputBox::Draft), false), Channel),
+            ((true, true, Some(InputBox::Empty), false), Channel),
+            ((true, true, None, false), Channel),
+            ((true, false, Some(InputBox::Empty), false), Type),
+            // his draft is in the box: held, never merged into it
+            ((true, false, Some(InputBox::Draft), false), Hold),
+            ((true, false, Some(InputBox::NotFound), false), Hold),
+            // answers arrive in the order sent
+            ((true, false, Some(InputBox::Empty), true), Hold),
+            // a stopped pane is revived by typing
+            ((true, false, None, false), Type),
+            ((false, false, None, false), Type),
+        ];
+        for ((claude, channel, input_box, behind), expected) in cases {
+            assert_eq!(
+                answer_route(claude, channel, input_box, behind),
+                expected,
+                "{claude} {channel} {input_box:?} {behind}"
+            );
+        }
     }
 }

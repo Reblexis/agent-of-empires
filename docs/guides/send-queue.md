@@ -64,4 +64,6 @@ Agents other than Claude Code keep their own delivery: native Codex sessions use
 the [native queue](codex-automated-delivery.md), structured-view sessions the
 daemon's prompt endpoint, and other terminal agents are typed into at once.
 The dashboard's own message boxes (Read view, Inbox replies) send what you wrote
-yourself and are not queued.
+yourself and are not queued. An answer from a session's
+[For you queue](session-for-you.md#answering) is delivered by the rules above,
+as a message from you.

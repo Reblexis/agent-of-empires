@@ -17,18 +17,22 @@ const items: ForYouItem[] = [
 ];
 const getForYou = vi.fn((_id: string) => Promise.resolve({ items }));
 const closeForYou = vi.fn((_id: string, _at: string, _how: string) => Promise.resolve(null));
-const sendSessionMessage = vi.fn((_id: string, _text: string) => Promise.resolve(null as string | null));
+const answerForYou = vi.fn((_id: string, _at: string, _text: string) => Promise.resolve(null as string | null));
 vi.mock("../../lib/api", () => ({
   getForYou: (id: string) => getForYou(id),
   closeForYou: (id: string, at: string, how: string) => closeForYou(id, at, how),
-  sendSessionMessage: (id: string, text: string) => sendSessionMessage(id, text),
+  answerForYou: (id: string, at: string, text: string) => answerForYou(id, at, text),
 }));
 
 afterEach(() => {
   cleanup();
   closeForYou.mockClear();
-  sendSessionMessage.mockClear();
+  answerForYou.mockClear();
+  getForYou.mockImplementation(() => Promise.resolve({ items }));
+  localStorage.clear();
 });
+
+const LONG = "Build it, but keep the old order for the phone.\nAnd show the time left per task.";
 
 it("lists what the session tells you, each item whole; an answer reaches the agent with the item it answers", async () => {
   render(<ForYouPane sessionId="s1" />);
@@ -39,12 +43,16 @@ it("lists what the session tells you, each item whole; an answer reaches the age
   expect(within(listed[1]!).getByText("For you · 3")).toBeTruthy();
 
   fireEvent.click(within(listed[0]!).getByText("Build it as drawn"));
-  await waitFor(() => expect(closeForYou).toHaveBeenCalledWith("s1", items[0]!.posted_at, "answered"));
-  // Viktor, 7 Dec: a reply on an item arrived bare, without what it answered
-  expect(sendSessionMessage).toHaveBeenCalledWith(
-    "s1",
-    'Re "Build, change or drop the Timeline tree redraw (#2334)": Build it as drawn',
+  // Viktor, 7 Dec: a reply on an item arrived bare, without what it answered. The answer goes
+  // through the queue's own route, which never waits on the terminal's input box.
+  await waitFor(() =>
+    expect(answerForYou).toHaveBeenCalledWith(
+      "s1",
+      items[0]!.posted_at,
+      'Re "Build, change or drop the Timeline tree redraw (#2334)": Build it as drawn',
+    ),
   );
+  await waitFor(() => expect(screen.getAllByTestId("for-you-item")).toHaveLength(1));
 
   // a For you item is confirmed seen, which takes it out
   fireEvent.click(within(screen.getAllByTestId("for-you-item")[0]!).getByText("Seen"));
@@ -52,7 +60,7 @@ it("lists what the session tells you, each item whole; an answer reaches the age
 });
 
 it("keeps a failed answer open and hides answering in read-only mode", async () => {
-  sendSessionMessage.mockResolvedValueOnce("network_error");
+  answerForYou.mockResolvedValueOnce("network_error");
   const { unmount } = render(<ForYouPane sessionId="s1" />);
   const [first] = await screen.findAllByTestId("for-you-item");
   fireEvent.click(within(first!).getByText("Build it as drawn"));
@@ -65,4 +73,75 @@ it("keeps a failed answer open and hides answering in read-only mode", async () 
   expect(within(ro!).queryByLabelText("Answer")).toBeNull();
   expect(screen.queryByText("Done")).toBeNull();
   expect(screen.queryByText("Seen")).toBeNull();
+});
+
+// Viktor, 8 Dec: "when i switch tabs or hwatever it shouuld be saved there because it is diasppearing
+// right now and sometimes i have long answer in that field which just gets lost"
+it("a long answer typed into a For you item survives a refresh", async () => {
+  const first = render(<ForYouPane sessionId="s1" />);
+  fireEvent.change(await screen.findByLabelText("Answer"), { target: { value: LONG } });
+  first.unmount();
+
+  // another session's queue does not show it
+  const other = render(<ForYouPane sessionId="s2" />);
+  expect(((await screen.findByLabelText("Answer")) as HTMLTextAreaElement).value).toBe("");
+  other.unmount();
+
+  render(<ForYouPane sessionId="s1" />);
+  const box = (await screen.findByLabelText("Answer")) as HTMLTextAreaElement;
+  expect(box.value).toBe(LONG);
+
+  // Enter sends it whole and the draft is gone for good
+  fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+  expect(answerForYou).not.toHaveBeenCalled();
+  fireEvent.keyDown(box, { key: "Enter" });
+  await waitFor(() =>
+    expect(answerForYou).toHaveBeenCalledWith("s1", items[0]!.posted_at, expect.stringContaining(LONG)),
+  );
+  await waitFor(() => expect(localStorage.length).toBe(0));
+});
+
+// Viktor, 8 Dec: "when it gets refreshed/removed it shoudl be at leastsent with the response i typed in so far"
+it("a long answer typed into a For you item survives the item being replaced", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    render(<ForYouPane sessionId="s1" />);
+    fireEvent.change(await screen.findByLabelText("Answer"), { target: { value: LONG } });
+
+    // the session replaces the question with a newer one
+    const newer: ForYouItem = {
+      ...items[0]!,
+      posted_at: "2026-12-07T01:00:00Z",
+      line: "Ship the redraw today?",
+      options: [],
+    };
+    getForYou.mockImplementation(() => Promise.resolve({ items: [newer] }));
+    await vi.advanceTimersByTimeAsync(3100);
+
+    const listed = await screen.findAllByTestId("for-you-item");
+    expect(listed).toHaveLength(2);
+    const kept = listed[0]!;
+    expect(kept.dataset.gone).toBe("true");
+    expect(within(kept).getByText("No longer open")).toBeTruthy();
+    expect(within(kept).getByText(items[0]!.line)).toBeTruthy();
+    expect((within(kept).getByLabelText("Answer") as HTMLTextAreaElement).value).toBe(LONG);
+    // nothing is sent for him
+    expect(answerForYou).not.toHaveBeenCalled();
+
+    fireEvent.click(within(kept).getByText("Send"));
+    await waitFor(() =>
+      expect(answerForYou).toHaveBeenCalledWith("s1", items[0]!.posted_at, `Re "${items[0]!.line}": ${LONG}`),
+    );
+    await waitFor(() => expect(screen.getAllByTestId("for-you-item")).toHaveLength(1));
+
+    // a kept draft he does not want is discarded without closing anything on the server
+    fireEvent.change(screen.getByLabelText("Answer"), { target: { value: "half a thought" } });
+    getForYou.mockImplementation(() => Promise.resolve({ items: [] }));
+    await vi.advanceTimersByTimeAsync(3100);
+    fireEvent.click(await screen.findByText("Discard"));
+    await waitFor(() => expect(screen.queryAllByTestId("for-you-item")).toHaveLength(0));
+    expect(closeForYou).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
