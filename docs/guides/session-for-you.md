@@ -76,10 +76,17 @@ aoe session for-you drop 2 3        # take items 2 and 3 out
 aoe session for-you score 1 8       # item 1 now scores 8
 ```
 
-At the end of each turn the session drops what no longer needs you and is not
-worth telling you any more (answered in the terminal, done, outdated, or said
-again in a newer item), keeps what still needs you or what you have not seen,
-and re-scores what changed in importance. The commands default to the session
+At the end of each turn the session drops an item only when its content is
+carried in a newer item, is outdated, is no longer useful, or no longer needs
+you. Useful information you have not marked seen and a question you have not
+answered stay until you press Seen or Done or answer. The session re-scores
+what changed in importance.
+
+Viktor, 2026-12-07: "it should rely on me pressing done when there is useful
+infromation i could read or something that is needed which i havent responded
+to yet.. it should press done for me only if the infromation is included in a
+diffreetn card outdated or not useful anymore..", and "or im not needed
+anymore ofcc". The commands default to the session
 in `$AOE_INSTANCE_ID`; `--session <id or title>` names another.
 
 ## Where it shows

@@ -11,7 +11,7 @@ The dashboard is the home screen of the web app: a workspace sidebar on the left
 - **Top bar** carries the command palette, the right-panel picker, and the overflow menu.
 - **Home screen** (no session selected) shows a count of running, waiting, and error sessions. It shows no Inbox: in aoe mode the list's colors say what needs you, and the Inbox stays a dock tab.
 
-The dock starts with Context, Timeline, Inbox and Utility. Only the active tab shows its name; the others show their icon, named on hover, so every tab of a strip stays in view. Diff and the starter Terminal tab are
+The dock starts with Context, Timeline, Inbox and Utility. A pane's icon shows once, in the top bar, where it opens and closes the pane; a tab shows the pane's name. A tab's close button lies over the tab's end while the pointer is on it, so hovering never moves the other tabs. Diff and the starter Terminal tab are
 opt-in through the panel picker; existing layouts drop those two starter tabs
 once and disable their auto-open preferences, preserving additional terminals and their running shells. Manually reopened
 tabs stay open. Auto-open preferences still apply to new sessions.
@@ -25,14 +25,18 @@ the diff or files tab, a closed dock gives its room to the main pane.
 
 The right dock holds one or more columns side by side, each with its own tabs.
 **For you** is a column of its own, first, beside the main pane; the other
-tabs share the column next to it. Drag a tab onto a column's left or right
-edge to open it as a new column there. The bar between two columns drags
+tabs share the column next to it. The **Open in its own column** button in a column's header moves the
+active tab into a new column beside it; dragging a tab onto a column's left
+or right half does the same. The bar between two columns drags
 their widths. A column collapses to a narrow strip from its header and opens
 again from that strip; a column whose last tab closes goes away. Columns,
 widths and collapse are kept with the rest of the layout.
 
 Viktor, 2026-12-07, on For you and Timeline: "cant we support them being like
-side to side horziontally to each other?"
+side to side horziontally to each other?" On the tabs: "why are they twice
+there when i hover over one it shows the close next to it and shifts nad its
+weird.. and hten aslo i still can't put multiple next to each other
+horiontally or idk how to ahieve it".
 
 The last tab you choose follows you between sessions and survives reload in the
 same browser. A destination keeps its own tab placement, collapse state and

@@ -183,7 +183,7 @@ pub fn listing(items: &[Item]) -> String {
         return "For you: no open items".into();
     }
     let mut out = format!(
-        "For you: {} open item(s). Drop what no longer needs him and he need not see \
+        "For you: {} open item(s). Drop only what a newer item carries, is outdated, is no longer useful or no longer needs him; unread useful items and unanswered questions stay \
          (`aoe session for-you drop <n>...`), re-score what changed (`aoe session for-you score <n> <0-10>`):",
         open.len()
     );

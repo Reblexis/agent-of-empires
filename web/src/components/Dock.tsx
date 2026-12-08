@@ -1,12 +1,11 @@
 import { Fragment, type ReactNode } from "react";
-import { ChevronRight, PanelBottom, PanelRight, Plus, X, type LucideIcon } from "lucide-react";
+import { ChevronRight, Columns2, PanelBottom, PanelRight, Plus, X, type LucideIcon } from "lucide-react";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, horizontalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
 import type { DockLocation } from "../lib/panes";
 import { usePaneDnd, type PaneTabData, type SplitDropData } from "./paneDnd";
-import { PaneIcon } from "./PaneIcon";
 
 export interface PaneDisplay {
   title: string;
@@ -33,6 +32,8 @@ interface Props {
   onMove: (id: string, dock: DockLocation) => void;
   /** Fold this right-dock column to a strip; absent where columns do not fold. */
   onCollapse?: () => void;
+  /** Move a tab into a new column beside this one; absent where a group cannot split. */
+  onSplit?: (id: string) => void;
   /** Omitted on read-only servers, where the terminal ensure route is
    *  rejected, so the new-terminal control is hidden rather than dead-ended. */
   onNewTerminal?: () => void;
@@ -68,35 +69,35 @@ function SortableTab({ id, location, groupIndex, isActive, desc, onActivate, onC
     <div
       ref={setNodeRef}
       style={style}
-      className={`group flex items-center border-r border-surface-700/20 transition-colors ${
+      className={`group relative flex items-center border-r border-surface-700/20 transition-colors ${
         isDragging ? "opacity-40" : ""
       } ${
-        isActive
-          ? "bg-surface-800 text-text-secondary"
-          : "text-text-dim hover:text-text-secondary hover:bg-surface-800/40"
+        isActive ? "bg-surface-800 text-text-secondary" : "text-text-dim hover:text-text-secondary hover:bg-surface-800"
       }`}
     >
       {/* A real button so the tab is keyboard-reachable and Enter / Space
-          activate it, not a click-only div. */}
+          activate it, not a click-only div. The pane's icon lives in the top
+          bar only; a tab is its name. */}
       <button
         type="button"
         role="tab"
         aria-selected={isActive}
-        aria-label={desc.title}
-        title={desc.title}
         data-testid={`pane-tab-${id}`}
         onClick={() => onActivate(id)}
         {...listeners}
-        className={`flex items-center gap-1 cursor-pointer min-w-0 touch-none ${isActive ? "pl-2 pr-1" : "px-2 py-1"}`}
+        className={`flex items-center cursor-pointer min-w-0 touch-none pl-2 ${isActive ? "pr-1" : "pr-2"}`}
       >
-        <PaneIcon icon={desc.icon} iconAssetUrl={desc.iconAssetUrl} className="size-3.5 shrink-0" />
-        {/* Only the active tab names itself, so every tab of a full strip stays in view. */}
-        {isActive && <span className="text-[11px] font-medium truncate max-w-[10rem]">{desc.title}</span>}
+        <span className="text-[11px] font-medium truncate max-w-[10rem]">{desc.title}</span>
       </button>
+      {/* An inactive tab's close lies over its end, so showing it never moves the row. */}
       <button
         type="button"
         onClick={() => onClose(id)}
-        className={`${btn} mr-1 ${isActive ? "" : "hidden group-hover:flex"}`}
+        className={`${btn} ${
+          isActive
+            ? "mr-1"
+            : "absolute right-0.5 top-1/2 -translate-y-1/2 bg-surface-800 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+        }`}
         title={`Close ${name}`}
         aria-label={`Close ${name}`}
       >
@@ -145,6 +146,7 @@ export function Dock({
   onMove,
   onNewTerminal,
   onCollapse,
+  onSplit,
 }: Props) {
   const { activeTab, source, dropTarget } = usePaneDnd();
   const { setNodeRef: setGroupRef } = useDroppable({
@@ -208,6 +210,16 @@ export function Dock({
           >
             <MoveIcon className="size-3.5" aria-hidden />
           </button>
+          {onSplit && tabs.length > 1 && (
+            <button
+              onClick={() => onSplit(activeId)}
+              className={btn}
+              title={`Open ${activeName} in its own column`}
+              aria-label={`Open ${activeName} in its own column`}
+            >
+              <Columns2 className="size-3.5" aria-hidden />
+            </button>
+          )}
           {onCollapse && (
             <button
               onClick={onCollapse}

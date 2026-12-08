@@ -43,17 +43,55 @@ describe("Dock", () => {
     expect(queryByTestId("body-diff")).toBeNull();
   });
 
-  // Viktor, 7 Dec 2026: "i dont see the utiltiy tab" (it sat past the right edge of a full strip).
-  it("names only the active tab so the Utility tab of a full right dock stays in view", () => {
-    const { getByTestId } = renderDock({
+  // Viktor, 7 Dec 2026: "why are they twice there when i hover over one it shows the close next to it and shifts".
+  it("shows a pane's icon once: a tab is its name, and hovering a tab never shifts the row", () => {
+    const { getByTestId, getByLabelText } = renderDock({
       tabs: ["context", "timeline", "inbox", "utility"],
       active: "context",
     });
-    expect(getByTestId("pane-tab-context").textContent).toBe("Context");
-    const utility = getByTestId("pane-tab-utility");
-    expect(utility.textContent).toBe("");
-    expect(utility.getAttribute("aria-label")).toBe("Utility");
-    expect(utility.getAttribute("title")).toBe("Utility");
+    for (const [id, title] of [
+      ["context", "Context"],
+      ["timeline", "Timeline"],
+      ["inbox", "Inbox"],
+      ["utility", "Utility"],
+    ] as const) {
+      const tab = getByTestId(`pane-tab-${id}`);
+      expect(tab.textContent, id).toBe(title);
+      // the icon is the top bar's
+      expect(tab.querySelector("svg, img"), id).toBeNull();
+    }
+    // an inactive tab's close is always in the row, laid over the tab, so showing it takes no room
+    const close = getByLabelText("Close timeline");
+    expect(close.className).toContain("absolute");
+    expect(close.className).not.toContain("hidden");
+  });
+
+  // Viktor, 7 Dec 2026: "i still can't put multiple next to each other horiontally or idk how to ahieve it".
+  it("puts the active panel in its own column from a button in the header", () => {
+    const onSplit = vi.fn();
+    const { getByLabelText, queryByLabelText, rerender } = renderDock({
+      tabs: ["context", "timeline"],
+      active: "timeline",
+      onSplit,
+    });
+    fireEvent.click(getByLabelText("Open timeline in its own column"));
+    expect(onSplit).toHaveBeenCalledWith("timeline");
+    // a column of one tab has nothing to split
+    rerender(
+      <Dock
+        location="right"
+        groupIndex={0}
+        tabs={["timeline"]}
+        active="timeline"
+        descriptorFor={descriptorFor}
+        renderBody={body}
+        onActivate={vi.fn()}
+        onClose={vi.fn()}
+        onMove={vi.fn()}
+        onSplit={onSplit}
+      />,
+    );
+    expect(queryByLabelText("Open timeline in its own column")).toBeNull();
   });
 
   it("routes tab clicks, close, move, and new-terminal controls to their callbacks", () => {
