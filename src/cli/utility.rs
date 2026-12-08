@@ -8,9 +8,8 @@ use crate::session::task_utility;
 #[derive(Subcommand)]
 pub enum UtilityCommands {
     /// Record your best estimate of each term of a task's utility, in the
-    /// order the latest refresh request listed them: the market's value at
-    /// the term's date if work on the task stops now, and if it is finished.
-    /// Run it whenever you think the estimate changed, asked or not.
+    /// order the refresh request listed them: the market's value at the
+    /// term's date if work on the task stops now, and if it is finished.
     Estimate(EstimateArgs),
 }
 

@@ -8,19 +8,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const FILE: &str = "task-utility.json";
-pub const REFRESH_EVERY: Duration = Duration::minutes(15);
-pub const REQUEST_WAITS: Duration = Duration::minutes(30);
-/// Scheduled refreshes in a row that changed nothing, after which the schedule rests.
-pub const QUIET_LIMIT: u32 = 2;
+pub const REFRESH_EVERY: Duration = Duration::hours(12);
+pub const REQUEST_WAITS: Duration = Duration::hours(1);
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Asked {
     pub at: DateTime<Utc>,
     pub session: String,
     pub terms: Vec<String>,
-    /// Asked by the schedule rather than by the Refresh button.
-    #[serde(default)]
-    pub scheduled: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -38,12 +33,6 @@ pub struct Entry {
     pub asked: Option<Asked>,
     #[serde(default)]
     pub estimate: Option<Estimate>,
-    /// The task's completion on the planner when last seen.
-    #[serde(default)]
-    pub progress: Option<f64>,
-    /// Scheduled refreshes in a row that changed nothing.
-    #[serde(default)]
-    pub quiet: u32,
 }
 
 pub type Store = BTreeMap<u64, Entry>;
@@ -132,7 +121,7 @@ pub fn request_message(task: u64, utility: &Value) -> Option<String> {
         .map(|n| format!(" and from proposal #{n}'s approved and declined prices"))
         .unwrap_or_default();
     Some(format!(
-        "Utility refresh for task #{task}. Its terms, in order:\n{}\nFor each term give your best estimate of the market's value at its date if work on the task stops now, and if the task is finished. Start from each market's price{priced}. Record them in this order: aoe utility estimate {task} --stop <v1,v2,...> --finish <v1,v2,...>\nSet the task's completion too: tasks edit {task} --progress <0-100> (skill vcihal-tasks). Do both again, unasked, whenever you think either changed.",
+        "Utility refresh for task #{task}. Its terms, in order:\n{}\nFor each term give your best estimate of the market's value at its date if work on the task stops now, and if the task is finished. Start from each market's price{priced}. Then record them in this order: aoe utility estimate {task} --stop <v1,v2,...> --finish <v1,v2,...>",
         lines.join("\n")
     ))
 }
@@ -142,33 +131,18 @@ pub fn ask(
     task: u64,
     session: &str,
     terms: Vec<String>,
-    scheduled: bool,
     now: DateTime<Utc>,
 ) -> Asked {
     let asked = Asked {
         at: now,
         session: session.to_owned(),
         terms,
-        scheduled,
     };
-    let entry = store.entry(task).or_default();
-    if !scheduled {
-        entry.quiet = 0;
-    }
-    entry.asked = Some(asked.clone());
+    store.entry(task).or_default().asked = Some(asked.clone());
     asked
 }
 
-/// Note the task's completion on the planner; a change wakes a resting schedule.
-pub fn observe_progress(store: &mut Store, task: u64, progress: Option<f64>) {
-    let entry = store.entry(task).or_default();
-    if entry.progress != progress {
-        entry.progress = progress;
-        entry.quiet = 0;
-    }
-}
-
-/// Record an estimate for the terms of the latest request for `task`, asked for or not.
+/// Record an answer to the latest request for `task`.
 pub fn record(
     store: &mut Store,
     task: u64,
@@ -192,15 +166,6 @@ pub fn record(
     if stop.iter().chain(&finish).any(|v| !v.is_finite()) {
         return Err("every value must be a finite number".to_owned());
     }
-    let previous = entry.estimate.as_ref();
-    let changed =
-        previous.is_none_or(|p| p.terms != asked.terms || p.stop != stop || p.finish != finish);
-    let answers_schedule = asked.scheduled && previous.is_none_or(|p| asked.at > p.at);
-    if changed {
-        entry.quiet = 0;
-    } else if answers_schedule {
-        entry.quiet += 1;
-    }
     entry.estimate = Some(Estimate {
         at: now,
         session,
@@ -211,32 +176,20 @@ pub fn record(
     Ok(())
 }
 
-/// When the next scheduled refresh is due for a task whose current terms are `terms`;
-/// `None` while the task is not active or the schedule rests.
-pub fn next_at(
-    entry: Option<&Entry>,
-    terms: &[String],
-    active: bool,
-    now: DateTime<Utc>,
-) -> Option<DateTime<Utc>> {
-    if !active {
-        return None;
-    }
+/// When the next refresh is due for a task whose current terms are `terms`.
+pub fn next_at(entry: Option<&Entry>, terms: &[String], now: DateTime<Utc>) -> DateTime<Utc> {
     let estimate = entry
         .and_then(|e| e.estimate.as_ref())
         .filter(|e| e.terms == terms);
-    if estimate.is_some() && entry.is_some_and(|e| e.quiet >= QUIET_LIMIT) {
-        return None;
-    }
     let due = estimate.map_or(now, |e| e.at + REFRESH_EVERY);
     let waiting = entry
         .and_then(|e| e.asked.as_ref())
         .filter(|a| estimate.is_none_or(|e| a.at > e.at))
         .map(|a| a.at + REQUEST_WAITS);
-    Some(match waiting {
+    match waiting {
         Some(until) if until > due => until,
         _ => due,
-    })
+    }
 }
 
 #[cfg(test)]
@@ -274,8 +227,6 @@ mod tests {
             "2. w × feedglade-3:Activated accounts, last 30 days[2027-01-01]",
             "proposal #638",
             "aoe utility estimate 2330 --stop",
-            "tasks edit 2330 --progress",
-            "unasked, whenever you think either changed",
         ] {
             assert!(message.contains(part), "{part:?} in {message}");
         }
@@ -295,7 +246,7 @@ mod tests {
             at(0)
         )
         .is_err());
-        ask(&mut store, 2330, "abcd1234", keys.clone(), false, at(0));
+        ask(&mut store, 2330, "abcd1234", keys.clone(), at(0));
         let cases: [(Vec<f64>, Vec<f64>, bool); 3] = [
             (vec![600.0], vec![592.0], false),
             (vec![600.0, f64::NAN], vec![592.0, 8.0], false),
@@ -311,102 +262,61 @@ mod tests {
         assert_eq!(store[&2330].estimate.as_ref().unwrap().terms, keys);
     }
 
-    // Viktor, 7 Dec 2026 (via Block 2): refreshed whenever the owning session thinks it changed, plus a 15-min
-    // refresh as a safety net, which stops when the task is not active or after two refreshes in a row with no
-    // change.
+    // Viktor, 6 Dec 2026: "last refreshhed time shown there and then also next refresh time when happens".
     #[test]
-    fn the_schedule_asks_every_15_minutes_while_active_and_rests_after_two_unchanged_refreshes() {
+    fn next_refresh_is_twelve_hours_after_the_estimate_and_a_waiting_request_holds_it_an_hour() {
         let keys = term_keys(&utility()).unwrap();
-        let m = |min: i64| at(0) + Duration::minutes(min);
-        let mut store = Store::new();
-        assert_eq!(
-            next_at(None, &keys, true, m(5)),
-            Some(m(5)),
-            "no estimate: now"
-        );
-        assert_eq!(next_at(None, &keys, false, m(5)), None, "not active: none");
-
-        ask(&mut store, 1, "s", keys.clone(), true, m(0));
-        assert_eq!(
-            next_at(store.get(&1), &keys, true, m(5)),
-            Some(m(30)),
-            "a waiting request holds 30 min"
-        );
-        record(
-            &mut store,
-            1,
-            vec![600.0, 7.0],
-            vec![592.0, 8.0],
-            None,
-            m(1),
-        )
-        .unwrap();
-        assert_eq!(next_at(store.get(&1), &keys, true, m(5)), Some(m(16)));
-
-        for (i, min) in [16, 31].into_iter().enumerate() {
-            ask(&mut store, 1, "s", keys.clone(), true, m(min));
-            record(
-                &mut store,
-                1,
-                vec![600.0, 7.0],
-                vec![592.0, 8.0],
-                None,
-                m(min + 1),
-            )
-            .unwrap();
-            assert_eq!(store[&1].quiet, i as u32 + 1);
+        let estimate = |h| Estimate {
+            at: at(h),
+            session: None,
+            terms: keys.clone(),
+            stop: vec![],
+            finish: vec![],
+        };
+        let asked = |h| Asked {
+            at: at(h),
+            session: "s".into(),
+            terms: keys.clone(),
+        };
+        let cases = [
+            (None, at(5), at(5)),
+            (
+                Some(Entry {
+                    asked: Some(asked(0)),
+                    estimate: None,
+                }),
+                at(0),
+                at(1),
+            ),
+            (
+                Some(Entry {
+                    asked: Some(asked(0)),
+                    estimate: Some(estimate(0)),
+                }),
+                at(3),
+                at(12),
+            ),
+            (
+                Some(Entry {
+                    asked: Some(asked(12)),
+                    estimate: Some(estimate(0)),
+                }),
+                at(12),
+                at(13),
+            ),
+        ];
+        for (entry, now, want) in cases {
+            assert_eq!(next_at(entry.as_ref(), &keys, now), want, "{entry:?}");
         }
-        assert_eq!(
-            next_at(store.get(&1), &keys, true, m(60)),
-            None,
-            "two unchanged: rests"
-        );
-
-        // The session records a change itself, unasked: the schedule wakes.
-        record(
-            &mut store,
-            1,
-            vec![600.0, 7.0],
-            vec![590.0, 8.0],
-            None,
-            m(70),
-        )
-        .unwrap();
-        assert_eq!(next_at(store.get(&1), &keys, true, m(71)), Some(m(85)));
-
-        // Rested again, then the completion changes, or the button asks: it wakes.
-        store.get_mut(&1).unwrap().quiet = QUIET_LIMIT;
-        observe_progress(&mut store, 1, None);
-        assert_eq!(
-            next_at(store.get(&1), &keys, true, m(90)),
-            None,
-            "same completion keeps it resting"
-        );
-        observe_progress(&mut store, 1, Some(40.0));
-        assert_eq!(store[&1].quiet, 0);
-        store.get_mut(&1).unwrap().quiet = QUIET_LIMIT;
-        ask(&mut store, 1, "s", keys.clone(), false, m(95));
-        assert_eq!(store[&1].quiet, 0);
-        record(
-            &mut store,
-            1,
-            vec![600.0, 7.0],
-            vec![590.0, 8.0],
-            None,
-            m(96),
-        )
-        .unwrap();
-        assert_eq!(
-            store[&1].quiet, 0,
-            "an answer to the button does not count toward resting"
-        );
-
         let changed = vec!["Fears[2027-07-01]".to_owned()];
-        store.get_mut(&1).unwrap().quiet = QUIET_LIMIT;
+        let entry = Entry {
+            asked: Some(asked(0)),
+            estimate: Some(estimate(0)),
+        };
         assert_eq!(
-            next_at(store.get(&1), &changed, true, m(97)),
-            Some(m(97)),
-            "changed terms: the estimate is not current, ask now"
+            next_at(Some(&entry), &changed, at(3)),
+            at(3),
+            "an estimate for other terms is not current"
         );
     }
 }

@@ -14,9 +14,9 @@ use serde_json::{json, Value};
 
 use super::planner;
 use crate::server::state::AppState;
-use crate::session::{task_utility as store, Instance, Status};
+use crate::session::{task_utility as store, Instance};
 
-const CHECK_EVERY: Duration = Duration::from_secs(300);
+const CHECK_EVERY: Duration = Duration::from_secs(600);
 
 fn reply(status: StatusCode, body: Value) -> Response {
     (status, [(CACHE_CONTROL, "no-store")], Json(body)).into_response()
@@ -37,27 +37,6 @@ fn main_session(instances: &[Instance], task: u64) -> Option<&Instance> {
         .min_by_key(|i| i.created_at)
 }
 
-/// A task is active while a live session on it, or on a task inside it, is running or waiting for an answer.
-fn active(instances: &[Instance], open: &[planner::OpenTask], task: u64) -> bool {
-    let mut tree = vec![task];
-    let mut i = 0;
-    while i < tree.len() {
-        let n = tree[i];
-        tree.extend(
-            open.iter()
-                .filter(|t| t.parent == Some(n))
-                .map(|t| t.number),
-        );
-        i += 1;
-    }
-    instances.iter().any(|s| {
-        !s.is_trashed()
-            && !s.is_archived()
-            && matches!(s.status, Status::Running | Status::Waiting)
-            && s.own_task().is_some_and(|t| tree.contains(&u64::from(t)))
-    })
-}
-
 async fn with_store<T: Send + 'static>(
     f: impl FnOnce(&mut store::Store) -> T + Send + 'static,
 ) -> std::io::Result<T> {
@@ -76,12 +55,7 @@ async fn with_store<T: Send + 'static>(
 }
 
 /// Ask the task's main session for its estimate, through the `aoe send` queue.
-async fn ask(
-    state: &AppState,
-    task: u64,
-    utility: &Value,
-    scheduled: bool,
-) -> Result<store::Asked, StatusCode> {
+async fn ask(state: &AppState, task: u64, utility: &Value) -> Result<store::Asked, StatusCode> {
     let (Some(keys), Some(message)) = (
         store::term_keys(utility),
         store::request_message(task, utility),
@@ -109,7 +83,7 @@ async fn ask(
     if !sent.success() {
         return Err(StatusCode::BAD_GATEWAY);
     }
-    with_store(move |s| store::ask(s, task, &id, keys, scheduled, Utc::now()))
+    with_store(move |s| store::ask(s, task, &id, keys, Utc::now()))
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
@@ -143,17 +117,9 @@ pub async fn get_task_utility(
         .as_ref()
         .and_then(store::term_keys)
         .unwrap_or_default();
-    let open = planner::open_tasks().await.unwrap_or_default();
-    let (has_main, is_active) = {
-        let instances = state.instances.read().await;
-        (
-            main_session(&instances, task).is_some(),
-            open.iter().any(|t| t.number == task) && active(&instances, &open, task),
-        )
-    };
-    let next_at = (utility.is_some() && has_main)
-        .then(|| store::next_at(entry.as_ref(), &keys, is_active, Utc::now()))
-        .flatten();
+    let has_main = main_session(&state.instances.read().await, task).is_some();
+    let next_at =
+        (utility.is_some() && has_main).then(|| store::next_at(entry.as_ref(), &keys, Utc::now()));
     let (asked, estimate) = entry.map(|e| (e.asked, e.estimate)).unwrap_or_default();
     reply(
         StatusCode::OK,
@@ -188,7 +154,7 @@ pub async fn post_task_utility_refresh(
             )
         }
     };
-    match ask(&state, task, &utility, false).await {
+    match ask(&state, task, &utility).await {
         Ok(asked) => reply(StatusCode::ACCEPTED, json!({"asked": asked})),
         Err(StatusCode::CONFLICT) => {
             reply(StatusCode::CONFLICT, json!({"error": "no_main_session"}))
@@ -197,8 +163,7 @@ pub async fn post_task_utility_refresh(
     }
 }
 
-/// Every [`CHECK_EVERY`], note each open task's completion and ask each active one with a utility and a
-/// main session whose refresh is due.
+/// Every [`CHECK_EVERY`], ask each open task with a utility and a main session whose refresh is due.
 pub fn spawn(state: Arc<AppState>) {
     if state.read_only || state.cityhall_mode {
         return;
@@ -206,47 +171,23 @@ pub fn spawn(state: Arc<AppState>) {
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(CHECK_EVERY).await;
-            let Ok(open) = planner::open_tasks().await else {
+            let Ok(tasks) = planner::open_utilities().await else {
                 continue;
             };
-            let progress: Vec<(u64, Option<f64>)> = open
-                .iter()
-                .filter(|t| t.utility.is_some())
-                .map(|t| (t.number, t.progress))
-                .collect();
-            let Ok(entries) = with_store(move |s| {
-                for (task, p) in progress {
-                    store::observe_progress(s, task, p);
-                }
-                s.clone()
-            })
-            .await
-            else {
+            let Ok(entries) = with_store(|s| s.clone()).await else {
                 continue;
             };
             let now = Utc::now();
-            for t in &open {
-                let (task, Some(utility)) = (t.number, &t.utility) else {
+            for (task, utility) in tasks {
+                let Some(keys) = store::term_keys(&utility) else {
                     continue;
                 };
-                let Some(keys) = store::term_keys(utility) else {
-                    continue;
-                };
-                let due = {
-                    let instances = state.instances.read().await;
-                    main_session(&instances, task).is_some()
-                        && store::next_at(
-                            entries.get(&task),
-                            &keys,
-                            active(&instances, &open, task),
-                            now,
-                        )
-                        .is_some_and(|at| at <= now)
-                };
-                if !due {
+                if store::next_at(entries.get(&task), &keys, now) > now
+                    || main_session(&state.instances.read().await, task).is_none()
+                {
                     continue;
                 }
-                if let Err(status) = ask(&state, task, utility, true).await {
+                if let Err(status) = ask(&state, task, &utility).await {
                     tracing::warn!(target: "server.task_utility", task, %status, "refresh request failed");
                 }
             }
@@ -298,45 +239,6 @@ mod tests {
         ];
         for (instances, want) in cases {
             assert_eq!(main_session(&instances, 7).map(|i| i.id.as_str()), want);
-        }
-    }
-
-    // Viktor, 7 Dec 2026 (via Block 2): the safety-net refresh "stops when the task is not active".
-    #[test]
-    fn a_task_is_active_while_a_session_on_it_or_a_task_inside_it_is_running_or_waiting() {
-        let session = |task: u32, status: Status| {
-            let mut i = Instance::new("s", "/tmp/x");
-            i.task = Some(task);
-            i.status = status;
-            i
-        };
-        let open = |number, parent| planner::OpenTask {
-            number,
-            parent,
-            utility: None,
-            progress: None,
-        };
-        let tree = [
-            open(7, None),
-            open(8, Some(7)),
-            open(9, Some(8)),
-            open(10, None),
-        ];
-        let cases = [
-            (session(7, Status::Running), true),
-            (session(7, Status::Waiting), true),
-            (session(7, Status::Idle), false),
-            (session(9, Status::Running), true),
-            (session(10, Status::Running), false),
-        ];
-        for (s, want) in cases {
-            assert_eq!(
-                active(&[s.clone()], &tree, 7),
-                want,
-                "{:?} on {:?}",
-                s.status,
-                s.task
-            );
         }
     }
 }

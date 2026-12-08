@@ -338,16 +338,8 @@ pub(crate) async fn task_utility(number: u64) -> Result<Option<serde_json::Value
     Ok(task.get("utility").filter(|u| u.is_object()).cloned())
 }
 
-/// An open task as the Utility tab's schedule reads it.
-pub(crate) struct OpenTask {
-    pub number: u64,
-    pub parent: Option<u64>,
-    pub utility: Option<serde_json::Value>,
-    pub progress: Option<f64>,
-}
-
-/// Every open task, with its parent, `utility` field and completion.
-pub(crate) async fn open_tasks() -> Result<Vec<OpenTask>, ()> {
+/// Every open task that has a `utility` field, by number.
+pub(crate) async fn open_utilities() -> Result<Vec<(u64, serde_json::Value)>, ()> {
     let (endpoint, token_file) = configured().ok_or(())?;
     let (url, token) = connection(&endpoint, &token_file).await?;
     let page: serde_json::Value = read_json(
@@ -363,12 +355,9 @@ pub(crate) async fn open_tasks() -> Result<Vec<OpenTask>, ()> {
         .into_iter()
         .flatten()
         .filter_map(|t| {
-            Some(OpenTask {
-                number: t.get("number")?.as_u64()?,
-                parent: t.get("parent").and_then(|p| p.as_u64()),
-                utility: t.get("utility").filter(|u| u.is_object()).cloned(),
-                progress: t.get("progress").and_then(|p| p.as_f64()),
-            })
+            let number = t.get("number")?.as_u64()?;
+            let utility = t.get("utility").filter(|u| u.is_object())?.clone();
+            Some((number, utility))
         })
         .collect())
 }
