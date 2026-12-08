@@ -30,7 +30,7 @@ function textOf(node: ReactNode): string {
 }
 
 /** A reply's closing box is a card in its state's color; any other quote stays a quote. */
-function Quote({ children }: { children?: ReactNode }) {
+export function Quote({ children }: { children?: ReactNode }) {
   const box = readingBoxOf(textOf(Children.toArray(children)));
   if (!box)
     return <blockquote className="border-l-2 border-surface-700 pl-3 text-text-secondary">{children}</blockquote>;
@@ -61,15 +61,6 @@ const MD_COMPONENTS = {
     </div>
   ),
 };
-
-/** An agent's reply as the Read view draws it, closing box included. */
-export function ReplyMarkdown({ text }: { text: string }) {
-  return (
-    <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={MD_COMPONENTS}>
-      {text}
-    </ReactMarkdown>
-  );
-}
 
 function MessageView({ message }: { message: ReadingMessage }) {
   if (message.role === "user") {

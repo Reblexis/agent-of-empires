@@ -2,19 +2,77 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { answerForYou, closeForYou, getForYou, type ForYouItem } from "../lib/api";
 import { answerMessage } from "../lib/forYou";
 import { clearForYouDraft, forYouDrafts, saveForYouDraft } from "../lib/forYouDrafts";
-import { ReplyMarkdown } from "./ReadingPane";
+import { ago } from "../lib/forYouChart";
+import { ForYouBody } from "./ForYouBody";
 
 const POLL_MS = 3000;
 
-const KIND: Record<ForYouItem["state"], { label: string; className: string }> = {
-  answer: { label: "Needs you", className: "text-status-error" },
-  info: { label: "For you", className: "text-status-running" },
-  done: { label: "Done", className: "text-text-dim" },
+const KIND: Record<ForYouItem["state"], { label: string; text: string; bg: string; border: string }> = {
+  answer: { label: "Needs you", text: "text-status-error", bg: "bg-status-error", border: "border-l-status-error" },
+  info: { label: "For you", text: "text-status-running", bg: "bg-status-running", border: "border-l-status-running" },
+  done: { label: "Done", text: "text-text-dim", bg: "bg-status-idle", border: "border-l-status-idle" },
 };
+const ORDER: ForYouItem["state"][] = ["answer", "info", "done"];
+/** A long For you or Done body folds past this height; a Needs you body always shows whole. */
+const FOLD_PX = 280;
 
 function timeOf(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+/** The score as ten cells, so how much it matters reads at a glance. */
+function ScoreMeter({ score, state }: { score: number; state: ForYouItem["state"] }) {
+  const n = Math.max(0, Math.min(10, Math.round(score)));
+  return (
+    <span className="flex items-center gap-1.5" role="img" aria-label={`Priority ${n} of 10`}>
+      <span className="flex gap-[2px]" aria-hidden>
+        {Array.from({ length: 10 }, (_, i) => (
+          <span key={i} className={`h-2.5 w-1 rounded-[1px] ${i < n ? KIND[state].bg : "bg-surface-700"}`} />
+        ))}
+      </span>
+      <span className={`font-mono text-[11px] tabular-nums ${KIND[state].text}`} aria-hidden>
+        {n}
+      </span>
+    </span>
+  );
+}
+
+function Body({ text, foldable }: { text: string; foldable: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [tall, setTall] = useState(false);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (foldable && ref.current) setTall(ref.current.scrollHeight > FOLD_PX + 40);
+  }, [text, foldable]);
+  const folded = tall && !open;
+  return (
+    <div className="relative">
+      <div
+        ref={ref}
+        data-testid="for-you-body"
+        className={`acp-markdown acp-markdown-body break-words text-[13px] leading-relaxed text-text-secondary ${folded ? "overflow-hidden" : ""}`}
+        style={folded ? { maxHeight: FOLD_PX } : undefined}
+      >
+        <ForYouBody text={text} />
+      </div>
+      {folded && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-surface-850 to-transparent"
+        />
+      )}
+      {tall && (
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          className="mt-1 cursor-pointer rounded px-1.5 py-0.5 font-mono text-[11px] text-text-dim hover:bg-surface-800 hover:text-text-secondary"
+        >
+          {open ? "Show less" : "Show all"}
+        </button>
+      )}
+    </div>
+  );
 }
 
 function Item({
@@ -22,6 +80,7 @@ function Item({
   readOnly,
   gone,
   savedDraft,
+  now,
   onDraft,
   onAnswer,
   onClose,
@@ -31,6 +90,7 @@ function Item({
   /** The item left the queue while its box held a draft: it stays, for him to send or discard. */
   gone?: boolean;
   savedDraft: string;
+  now: number;
   onDraft: (text: string) => void;
   onAnswer: (text: string) => Promise<string | null>;
   onClose: (how: "seen" | "done") => void;
@@ -65,30 +125,31 @@ function Item({
       data-testid="for-you-item"
       data-state={item.state}
       data-gone={gone ? "true" : undefined}
-      className={`flex flex-col gap-1.5 rounded-lg border bg-surface-850/60 px-3.5 py-3 ${needs ? "border-status-error/50" : "border-surface-700/60"}`}
+      className={`flex flex-col gap-2 rounded-lg border border-l-[3px] bg-surface-850/60 px-3.5 py-3 ${kind.border} ${needs ? "border-y-status-error/40 border-r-status-error/40" : "border-y-surface-700/60 border-r-surface-700/60"}`}
     >
-      <div className="flex items-center gap-2">
-        <span className={`font-mono text-[11px] uppercase tracking-wider ${kind.className}`}>
-          {kind.label} · {item.score}
-        </span>
-        {gone && <span className="font-mono text-[11px] uppercase tracking-wider text-text-dim">No longer open</span>}
-        <span className="font-mono text-[11px] text-text-dim">{timeOf(item.posted_at)}</span>
+      <div className="flex min-h-6 items-center gap-2.5">
+        <span className="sr-only">{kind.label}</span>
+        <ScoreMeter score={item.score} state={item.state} />
+        {gone && (
+          <span className="rounded border border-surface-600 px-1.5 font-mono text-[10px] uppercase tracking-wider text-text-dim">
+            No longer open
+          </span>
+        )}
+        <time dateTime={item.posted_at} title={timeOf(item.posted_at)} className="font-mono text-[11px] text-text-dim">
+          {ago(item.posted_at, now)}
+        </time>
         {!readOnly && !needs && (
           <button
             type="button"
             onClick={() => onClose("seen")}
-            className="ml-auto cursor-pointer rounded px-2 py-1 text-xs text-text-secondary hover:bg-surface-800 hover:text-text-primary"
+            className="ml-auto cursor-pointer rounded-md border border-surface-700 px-2 py-0.5 text-xs text-text-secondary hover:border-surface-600 hover:bg-surface-800 hover:text-text-primary"
           >
             Seen
           </button>
         )}
       </div>
       <div className="break-words text-[14px] font-semibold leading-snug text-text-primary">{item.line}</div>
-      {item.body && (
-        <div className="acp-markdown acp-markdown-body break-words text-[13px] leading-relaxed text-text-secondary">
-          <ReplyMarkdown text={item.body} />
-        </div>
-      )}
+      {item.body && <Body text={item.body} foldable={!needs} />}
       {needs && !readOnly && (
         <div className="mt-1 flex flex-col gap-1.5">
           {(item.options ?? []).map((option) => (
@@ -97,9 +158,9 @@ function Item({
               type="button"
               disabled={busy}
               onClick={() => void answer(option)}
-              className="min-h-11 cursor-pointer rounded-md border border-surface-600 px-3 text-left text-sm text-text-primary hover:border-brand-600"
+              className="flex min-h-11 cursor-pointer items-center rounded-md border border-surface-600 bg-surface-900 px-3 py-2 text-left text-sm text-text-primary transition-colors hover:border-brand-600 hover:bg-brand-600/10 disabled:opacity-50"
             >
-              {option}
+              <span className="min-w-0 break-words">{option}</span>
             </button>
           ))}
           <form
@@ -152,12 +213,17 @@ export function ForYouPane({ sessionId, readOnly }: { sessionId: string | null; 
   const [items, setItems] = useState<ForYouItem[] | null>(null);
   // Bumped when a kept draft is sent or discarded, so the list is read again.
   const [, setDraftsRead] = useState(0);
+  // Read with each poll, so "5m ago" moves on without a clock of its own.
+  const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
       if (!sessionId) return;
       const got = await getForYou(sessionId, signal);
-      if (got && !signal?.aborted) setItems(got.items);
+      if (got && !signal?.aborted) {
+        setItems(got.items);
+        setNow(Date.now());
+      }
     },
     [sessionId],
   );
@@ -190,31 +256,48 @@ export function ForYouPane({ sessionId, readOnly }: { sessionId: string | null; 
     ...(items ?? []).map((item) => ({ item, gone: false })),
   ];
 
+  const sections = ORDER.map((state) => ({
+    state,
+    entries: shown.filter(({ item, gone: isGone }) => (isGone ? "answer" : item.state) === state),
+  })).filter((s) => s.entries.length);
+
   return (
-    <div data-testid="for-you" className="flex-1 min-h-0 overflow-y-auto bg-surface-900 px-3 py-3 text-left">
-      {items && shown.length === 0 && <p className="text-xs text-text-secondary">Nothing from this session</p>}
-      <ol className="flex flex-col gap-2.5">
-        {shown.map(({ item, gone: isGone }) => (
-          <Item
-            key={item.posted_at}
-            item={isGone ? { ...item, state: "answer" } : item}
-            gone={isGone}
-            readOnly={readOnly}
-            savedDraft={draftOf(item.posted_at)}
-            onDraft={(text) => saveForYouDraft(sessionId, item, text)}
-            onAnswer={async (text) => {
-              const err = await answerForYou(sessionId, item.posted_at, answerMessage(item.line, text));
-              if (err) return err;
-              drop(item.posted_at);
-              return null;
-            }}
-            onClose={(how) => {
-              drop(item.posted_at);
-              if (!isGone) void closeForYou(sessionId, item.posted_at, how);
-            }}
-          />
-        ))}
-      </ol>
+    <div data-testid="for-you" className="flex-1 min-h-0 overflow-y-auto bg-surface-900 px-3 pb-3 text-left">
+      {items && shown.length === 0 && <p className="pt-3 text-xs text-text-secondary">Nothing from this session</p>}
+      {sections.map(({ state, entries }) => (
+        <section key={state} data-testid="for-you-section" data-state={state} className="mt-3">
+          <h3
+            className={`mb-1.5 flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider ${KIND[state].text}`}
+          >
+            {KIND[state].label}
+            <span className="rounded bg-surface-800 px-1.5 text-text-secondary">{entries.length}</span>
+            <span aria-hidden className="h-px flex-1 bg-surface-800" />
+          </h3>
+          <ol className="flex flex-col gap-2.5">
+            {entries.map(({ item, gone: isGone }) => (
+              <Item
+                key={item.posted_at}
+                item={isGone ? { ...item, state: "answer" } : item}
+                gone={isGone}
+                readOnly={readOnly}
+                savedDraft={draftOf(item.posted_at)}
+                now={now}
+                onDraft={(text) => saveForYouDraft(sessionId, item, text)}
+                onAnswer={async (text) => {
+                  const err = await answerForYou(sessionId, item.posted_at, answerMessage(item.line, text));
+                  if (err) return err;
+                  drop(item.posted_at);
+                  return null;
+                }}
+                onClose={(how) => {
+                  drop(item.posted_at);
+                  if (!isGone) void closeForYou(sessionId, item.posted_at, how);
+                }}
+              />
+            ))}
+          </ol>
+        </section>
+      ))}
     </div>
   );
 }
