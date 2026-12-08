@@ -479,6 +479,11 @@ export function TimelinePane({
                 <span className="text-text-dim font-normal">{wall!.slice(0, 10)}</span>
                 <span className="flex-1 border-t border-brand-400/40" aria-hidden />
               </div>
+              {trees?.place && (
+                <p data-testid="timeline-place" className="mt-1 px-2 text-[11px] leading-4 text-text-dim">
+                  {trees.place.task.title} · until {trees.place.task.dueDate!.slice(11, 16)}
+                </p>
+              )}
               {marked && (
                 <p
                   role="status"

@@ -245,6 +245,8 @@ it("he marks a task done or missed in one tap, and it is written to the planner"
   render(<TimelinePane />);
   await flush();
   const row = (n: number) => screen.getByTestId(`timeline-task-${n}`);
+  // No place here: nothing wraps another task's window.
+  expect(screen.queryByTestId("timeline-place")).toBeNull();
   // Missed is offered only once the window has ended.
   expect(within(row(42)).queryByRole("button", { name: "Mark #42 missed" })).toBeNull();
 
