@@ -69,7 +69,7 @@ function SortableTab({ id, location, groupIndex, isActive, desc, onActivate, onC
     <div
       ref={setNodeRef}
       style={style}
-      className={`group relative flex items-center border-r border-surface-700/20 transition-colors ${
+      className={`group relative flex items-center ${isActive ? "shrink-0" : "min-w-8 shrink"} border-r border-surface-700/20 transition-colors ${
         isDragging ? "opacity-40" : ""
       } ${
         isActive ? "bg-surface-800 text-text-secondary" : "text-text-dim hover:text-text-secondary hover:bg-surface-800"
@@ -82,6 +82,7 @@ function SortableTab({ id, location, groupIndex, isActive, desc, onActivate, onC
         type="button"
         role="tab"
         aria-selected={isActive}
+        title={desc.title}
         data-testid={`pane-tab-${id}`}
         onClick={() => onActivate(id)}
         {...listeners}
@@ -124,12 +125,19 @@ function SplitDropZone({
   });
   // Both docks split into side-by-side groups: the left half drops before, the right half after.
   const half = side === "before" ? "top-0 left-0 h-full w-1/2" : "top-0 right-0 h-full w-1/2";
+  // Both halves show while a tab is dragged, so where a new column opens is in plain sight.
   return (
     <div
       ref={setNodeRef}
       data-testid={`pane-split-${location}-${groupIndex}-${side}`}
-      className={`absolute z-20 ${half} ${isOver ? "bg-brand-600/25 ring-2 ring-inset ring-brand-500/70" : ""}`}
-    />
+      className={`absolute z-20 flex items-center justify-center border border-dashed text-[11px] font-medium ${half} ${
+        isOver
+          ? "border-brand-500 bg-brand-600/30 text-text-primary"
+          : "border-surface-600 bg-surface-900/70 text-text-secondary"
+      }`}
+    >
+      {side === "before" ? "New column left" : "New column right"}
+    </div>
   );
 }
 
@@ -182,7 +190,8 @@ export function Dock({
         role="tablist"
         className="flex items-stretch h-7 shrink-0 bg-surface-900 border-b border-surface-700/20"
       >
-        <div className="flex items-stretch min-w-0 overflow-x-auto">
+        {/* Tabs narrow and cut their names before any leaves the strip. */}
+        <div className="flex items-stretch min-w-0 overflow-hidden">
           <SortableContext items={tabs} strategy={horizontalListSortingStrategy}>
             {tabs.map((id, i) => (
               <Fragment key={id}>
