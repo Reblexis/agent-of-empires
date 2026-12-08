@@ -69,7 +69,7 @@ function SortableTab({ id, location, groupIndex, isActive, desc, onActivate, onC
     <div
       ref={setNodeRef}
       style={style}
-      className={`group relative flex items-center ${isActive ? "shrink-0" : "min-w-8 shrink"} border-r border-surface-700/20 transition-colors ${
+      className={`group relative flex items-center ${isActive ? "shrink-0" : "min-w-9 shrink"} border-r border-surface-700/20 transition-colors ${
         isDragging ? "opacity-40" : ""
       } ${
         isActive ? "bg-surface-800 text-text-secondary" : "text-text-dim hover:text-text-secondary hover:bg-surface-800"
@@ -86,19 +86,17 @@ function SortableTab({ id, location, groupIndex, isActive, desc, onActivate, onC
         data-testid={`pane-tab-${id}`}
         onClick={() => onActivate(id)}
         {...listeners}
-        className={`flex items-center cursor-pointer min-w-0 touch-none pl-2 ${isActive ? "pr-1" : "pr-2"}`}
+        className="flex items-center cursor-pointer min-w-0 touch-none overflow-hidden px-1.5"
       >
-        <span className="text-[11px] font-medium truncate max-w-[10rem]">{desc.title}</span>
+        {/* Cut, not ellipsized: a narrow tab keeps as many letters as fit. */}
+        <span className="text-[11px] font-medium whitespace-nowrap overflow-hidden max-w-[10rem]">{desc.title}</span>
       </button>
-      {/* An inactive tab's close lies over its end, so showing it never moves the row. */}
+      {/* The close lies over the tab's end while the pointer is on the tab: it takes no room, so showing it never
+          moves the row, and it is slim so a narrow tab still activates and drags from most of its width. */}
       <button
         type="button"
         onClick={() => onClose(id)}
-        className={`${btn} ${
-          isActive
-            ? "mr-1"
-            : "absolute right-0.5 top-1/2 -translate-y-1/2 bg-surface-800 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-        }`}
+        className="absolute right-0 top-1/2 -translate-y-1/2 w-3.5 h-5 flex items-center justify-center rounded bg-surface-800 text-text-dim hover:text-text-primary cursor-pointer opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
         title={`Close ${name}`}
         aria-label={`Close ${name}`}
       >
