@@ -215,6 +215,15 @@ with a brand mark at its left edge, and shows under its title a bar of its
 window and its time left; this holds at any
 depth, so a part given its own time inside its parent's window shows its own.
 
+He marks a task from its row. One tap on the ring of an open task marks it done on
+the planner, and one tap on the ring of a done task opens it again. A task that
+is not done and whose window has ended shows `missed` beside its percent; one
+tap marks it missed. The row changes at once and the Timeline is read again.
+After a mark a line under now names it (`#2064 done`) with Undo for ten seconds;
+Undo writes back the state it had. A mark the planner refuses changes nothing
+and the line says `#2064 not saved`. Where the daemon cannot write to the
+planner the ring and `missed` are not controls.
+
 Clicking a task's name opens its main session; a task without one opens
 nothing. A task's sessions are the live sessions on it
 ([session tasks](session-tasks.md), a subsession's inherited task included) or,
@@ -236,8 +245,15 @@ is never returned in settings, logs, errors, browser assets or planner responses
 The URL must be HTTPS (HTTP is permitted only on loopback); redirects are refused.
 No browser-supplied URL, query, method or credential is forwarded.
 `GET /api/planner/timeline` requires normal dashboard authentication and remains
-available in read-only mode, but is refused in CityHall mode. No write endpoint
-exists. With no configuration it returns 503; upstream, credential or schema
+available in read-only mode, but is refused in CityHall mode.
+
+`POST /api/planner/tasks/{number}/status` with `{"status": "done" | "missed" |
+"open"}` is the only write. It sets that one field of that one task on the
+planner and nothing else. It needs `AOE_PLANNER_WRITE_TOKEN_FILE`, a second
+file under the same rules as the read one, holding a credential that may write;
+without it the endpoint returns 503 and the snapshot says `canMark: false`. It
+is refused in read-only mode and in CityHall mode, any other status is a 400,
+and a planner refusal is the same generic 502. With no configuration it returns 503; upstream, credential or schema
 errors return a generic 502 with no upstream body or secret. Responses are
 `Cache-Control: no-store`.
 
@@ -251,6 +267,6 @@ due, priority, status, `progress`, `expectedMinutes`, `expectedClockMinutes`,
 `ownMinutes`, `clockMinutes`, `sessionRefs` (the session ids in
 the description), `description` (at most 4000 characters) and `doneWhen` (the
 description's paragraph that starts `Done when:`, without those words, at most
-600 characters, or null), with `timeZone`, `fetchedAt` and `truncated`; keys
+600 characters, or null), with `timeZone`, `fetchedAt`, `truncated` and `canMark`; keys
 and other upstream metadata are excluded. A failure in any read fails the
 snapshot, except a read by number, which only leaves that task out. The planner retains ownership of recurrence, precision and task state.

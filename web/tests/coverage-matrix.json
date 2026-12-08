@@ -54,7 +54,7 @@
         "web/src/components/MobileMainPane.tsx",
         "web/src/components/Dock.tsx"
       ],
-      "description": "Authenticated read-only planner projection, server-only credentials, now and future windows in planner timezone, precision, loading/empty/stale/retry, persistent dock tab and mobile navigation. Replay of a day: strip, own and clock time per session or task, minute log by visit."
+      "description": "Authenticated planner projection whose only write marks a task done, missed or open again, server-only credentials, now and future windows in planner timezone, precision, loading/empty/stale/retry, persistent dock tab and mobile navigation. Replay of a day: strip, own and clock time per session or task, minute log by visit."
     },
     {
       "id": "task.utility-tab",

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { getPlannerTimeline } from "../lib/api";
-import { validPlannerSnapshot, wallNow, type PlannerSnapshot } from "../lib/plannerTimeline";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { getPlannerTimeline, setPlannerTaskStatus } from "../lib/api";
+import { bound, validPlannerSnapshot, wallNow, type PlannerSnapshot } from "../lib/plannerTimeline";
 import { safeGetItem, safeSetItem } from "../lib/safeStorage";
 import { requestOpenSession } from "../lib/sessionRoute";
 import { descriptionRest, doneSentence, windowLabel } from "../lib/sessionTask";
@@ -40,6 +40,17 @@ interface RowContext {
   /** Rows whose details he opened in full. */
   full: ReadonlySet<number>;
   toggleFull: (task: number) => void;
+  /** Writes a task's state to the planner; null where the daemon cannot. */
+  mark: ((task: number, status: MarkStatus, was: string) => void) | null;
+}
+
+type MarkStatus = "done" | "missed" | "open";
+/** The last mark: what it wrote, what the task was before, and whether the planner took it. */
+interface Mark {
+  task: number;
+  status: MarkStatus;
+  was: string;
+  saved: boolean;
 }
 
 /** A row's state before he touches it: the task on now and every task above it open, every other closed. */
@@ -83,6 +94,8 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
   const ring = (
     <TaskRing percent={node.percent} done={node.done} running={node.working > 0} needsYou={needsYou(node)} />
   );
+  const due = bound(task.dueDate, true);
+  const canMiss = !!ctx.mark && !node.done && task.status !== "missed" && !!due && due < ctx.now;
   const hover = useHoverCard(() => (
     <TaskCardBody
       number={task.number}
@@ -127,7 +140,18 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
         ) : (
           <span className="w-3.5 shrink-0" />
         )}
-        {ring}
+        {ctx.mark ? (
+          <button
+            type="button"
+            aria-label={node.done ? `Open #${task.number} again` : `Mark #${task.number} done`}
+            className="-m-2 shrink-0 cursor-pointer rounded-full p-2 hover:bg-surface-800"
+            onClick={() => ctx.mark!(task.number, node.done ? "open" : "done", task.status)}
+          >
+            {ring}
+          </button>
+        ) : (
+          ring
+        )}
         {depth === 0 && (
           <span className="shrink-0 font-mono text-[11px] leading-[18px] text-text-dim">{task.number}</span>
         )}
@@ -154,6 +178,16 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
             )
           )}
         </div>
+        {canMiss && (
+          <button
+            type="button"
+            aria-label={`Mark #${task.number} missed`}
+            className="-my-2 shrink-0 cursor-pointer rounded px-1 py-2 font-mono text-[11px] leading-[18px] text-text-dim hover:text-status-error"
+            onClick={() => ctx.mark!(task.number, "missed", task.status)}
+          >
+            missed
+          </button>
+        )}
         <span
           className={`shrink-0 font-mono text-[11px] leading-[18px] ${node.done ? "text-text-dim" : "text-text-secondary"}`}
         >
@@ -306,6 +340,21 @@ export function TimelinePane({
   const [shown, setShown] = useState<ReadonlyMap<number, boolean>>(() => new Map());
   const [full, setFull] = useState<ReadonlySet<number>>(() => new Set());
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
+  const [marked, setMarked] = useState<Mark | null>(null);
+  const reread = useRef<() => Promise<void>>(async () => {});
+  useEffect(() => {
+    if (!marked) return;
+    const gone = setTimeout(() => setMarked(null), 10_000);
+    return () => clearTimeout(gone);
+  }, [marked]);
+  const mark = async (task: number, status: MarkStatus, was: string, undo = false) => {
+    const saved = await setPlannerTaskStatus(task, status);
+    setMarked(undo && saved ? null : { task, status, was, saved });
+    if (!saved) return;
+    const set = <T extends { number: number; status: string }>(t: T): T => (t.number === task ? { ...t, status } : t);
+    setSnapshot((s) => s && { ...s, tasks: s.tasks.map(set), linked: s.linked?.map(set) });
+    await reread.current();
+  };
   useEffect(() => {
     let disposed = false;
     let inflight = false;
@@ -329,6 +378,7 @@ export function TimelinePane({
         inflight = false;
       }
     };
+    reread.current = refresh;
     void refresh();
     const poll = setInterval(() => {
       void refresh();
@@ -388,6 +438,7 @@ export function TimelinePane({
               if (!next.delete(task)) next.add(task);
               return next;
             }),
+          mark: snapshot.canMark ? (task, status, was) => void mark(task, status, was) : null,
         }
       : null;
   return (
@@ -428,6 +479,34 @@ export function TimelinePane({
                 <span className="text-text-dim font-normal">{wall!.slice(0, 10)}</span>
                 <span className="flex-1 border-t border-brand-400/40" aria-hidden />
               </div>
+              {marked && (
+                <p
+                  role="status"
+                  data-testid="timeline-mark"
+                  className={`mt-2 flex items-center gap-2 px-2 text-xs ${marked.saved ? "text-text-secondary" : "text-status-error"}`}
+                >
+                  <span>
+                    #{marked.task}{" "}
+                    {marked.saved ? (marked.status === "open" ? "open again" : marked.status) : "not saved"}
+                  </span>
+                  {marked.saved && (
+                    <button
+                      type="button"
+                      className="cursor-pointer text-brand-400 hover:underline"
+                      onClick={() =>
+                        void mark(
+                          marked.task,
+                          marked.was === "done" || marked.was === "missed" ? marked.was : "open",
+                          marked.status,
+                          true,
+                        )
+                      }
+                    >
+                      Undo
+                    </button>
+                  )}
+                </p>
+              )}
               {failed && (
                 <p role="status" className="text-xs text-status-warning mt-2 px-2">
                   Stale, updated{" "}

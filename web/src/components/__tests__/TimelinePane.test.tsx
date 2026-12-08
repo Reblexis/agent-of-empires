@@ -5,12 +5,14 @@ import { TimelinePane } from "../TimelinePane";
 import * as api from "../../lib/api";
 vi.mock("../../lib/api", () => ({
   getPlannerTimeline: vi.fn(),
+  setPlannerTaskStatus: vi.fn(),
   getActivityReplay: vi.fn(async () => null),
   getActivityTotals: vi.fn(async () => null),
 }));
 // The replay has its own test; here it would add its buttons to the counts.
 vi.mock("../ReplaySection", () => ({ ReplaySection: () => <div data-testid="replay-view" /> }));
 const get = vi.mocked(api.getPlannerTimeline);
+const mark = vi.mocked(api.setPlannerTaskStatus);
 const snapshot = {
   tasks: [
     {
@@ -31,6 +33,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-26T20:30:00Z"));
   get.mockReset();
+  mark.mockReset();
 });
 afterEach(() => {
   cleanup();
@@ -221,6 +224,61 @@ it("tasks nest under the tasks above them, open down to what runs now, with time
   expect(opened).toEqual(["8c9235711bc24df2"]);
   expect(screen.queryByRole("button", { name: "Later" })).toBeNull();
   window.removeEventListener("aoe-open-session", listen);
+});
+
+// Viktor, 7 Dec 2026, on the Timeline: "it should allow me to mark what ive done already".
+it("he marks a task done or missed in one tap, and it is written to the planner", async () => {
+  const base = snapshot.tasks[0]!;
+  // Now is 13:30 there: #42 is on now from 13:00, #50 ended at 13:00.
+  const on = { ...base, startDate: "2026-10-26T13:00" };
+  const ended = {
+    ...base,
+    id: "h",
+    number: 50,
+    title: "Ended",
+    startDate: "2026-10-26T12:00",
+    dueDate: "2026-10-26T13:00",
+  };
+  const state = { ...snapshot, canMark: true, tasks: [on, ended] };
+  get.mockResolvedValue(state);
+  mark.mockResolvedValue(true);
+  render(<TimelinePane />);
+  await flush();
+  const row = (n: number) => screen.getByTestId(`timeline-task-${n}`);
+  // Missed is offered only once the window has ended.
+  expect(within(row(42)).queryByRole("button", { name: "Mark #42 missed" })).toBeNull();
+
+  get.mockResolvedValue({ ...state, tasks: [ended], linked: [{ ...on, status: "done" }] });
+  await act(async () => screen.getByRole("button", { name: "Mark #42 done" }).click());
+  expect(mark).toHaveBeenLastCalledWith(42, "done");
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(screen.queryByTestId("timeline-task-42")).toBeNull();
+  const line = screen.getByTestId("timeline-mark");
+  expect(line.textContent).toContain("#42 done");
+
+  // Undo writes back the state it had.
+  get.mockResolvedValue(state);
+  await act(async () => within(line).getByRole("button", { name: "Undo" }).click());
+  expect(mark).toHaveBeenLastCalledWith(42, "open");
+  expect(row(42)).toBeTruthy();
+  expect(screen.queryByTestId("timeline-mark")).toBeNull();
+
+  // A mark the planner refuses changes nothing and says so.
+  mark.mockResolvedValue(false);
+  await act(async () => screen.getByRole("button", { name: "Mark #50 missed" }).click());
+  expect(mark).toHaveBeenLastCalledWith(50, "missed");
+  expect(screen.getByTestId("timeline-mark").textContent).toBe("#50 not saved");
+  expect(screen.getByRole("button", { name: "Mark #50 missed" })).toBeTruthy();
+
+  mark.mockResolvedValue(true);
+  get.mockResolvedValue({ ...state, tasks: [on, { ...ended, status: "missed" as const }] });
+  await act(async () => screen.getByRole("button", { name: "Mark #50 missed" }).click());
+  expect(screen.queryByRole("button", { name: "Mark #50 missed" })).toBeNull();
+  // The line goes after ten seconds.
+  await act(async () => {
+    vi.advanceTimersByTime(10_000);
+  });
+  expect(screen.queryByTestId("timeline-mark")).toBeNull();
 });
 
 // Viktor, 6 Dec 2026: "i think criteria should be vissible either upon expansion or hoever.." and "as well as other

@@ -16,7 +16,7 @@ mod planner;
 pub(crate) mod plugin_settings;
 pub mod plugins;
 pub use activity::get_activity_replay;
-pub use planner::get_planner_timeline;
+pub use planner::{get_planner_timeline, post_planner_task_status};
 pub(crate) mod task_utility;
 pub use task_utility::{get_task_utility, post_task_utility_refresh};
 mod projects;
@@ -310,6 +310,11 @@ mod tests {
     /// mode and must extract any JSON body lazily, or axum's `Json<T>` 422s on a
     /// malformed body before the read-only guard runs (#1229).
     const MUTATING_HANDLERS: &[(&str, &str, &[&str])] = &[
+        (
+            "planner.rs",
+            include_str!("planner.rs"),
+            &["post_planner_task_status"],
+        ),
         (
             "sessions/create.rs",
             include_str!("sessions/create.rs"),

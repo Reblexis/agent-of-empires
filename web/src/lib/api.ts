@@ -2274,6 +2274,11 @@ export function getPlannerTimeline(signal?: AbortSignal): Promise<import("./plan
   return fetchJson("/api/planner/timeline", { signal, cache: "no-store" });
 }
 
+/** Sets one task's state on the planner (docs/guides/web-dashboard.md, "Planner timeline"); false when refused. */
+export function setPlannerTaskStatus(task: number, status: "done" | "missed" | "open"): Promise<boolean> {
+  return fetchOk(`/api/planner/tasks/${task}/status`, jsonInit("POST", { status }));
+}
+
 /** One local day of his work, `[from, to)` in ms (docs/guides/activity-log.md, "Replay"); null when the request fails. */
 export function getActivityReplay(
   from: number,
