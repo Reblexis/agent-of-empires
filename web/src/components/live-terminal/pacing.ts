@@ -172,10 +172,14 @@ export function scrollAnchor(
 /** Local index of the anchor's line: where its context is found, searching outward from predictions counted from
  *  either end, else where its joined text is found after a re-wrap, else its line number, which holds while
  *  output only appends. */
-function anchorLine(anchor: ScrollAnchor, spacerLines: number, keys: readonly string[]): number {
+function anchorLine(anchor: ScrollAnchor, spacerLines: number, keys: readonly string[], sameWidth: boolean): number {
   const fromStart = anchor.line - spacerLines;
   const { context, probe } = anchor;
   if (context.length === 0) return fromStart;
+  // At an unchanged width rows only append or scroll away, so a line the count places in the history not loaded
+  // yet is there. The same text further down is another copy (an agent printing its reply again on a new turn),
+  // and following it would take the reader to the newest output.
+  if (sameWidth && fromStart + probe < 0) return fromStart;
   // A context cut off by the end only counts once no full match exists, so a repeat near the end loses.
   const matches = (at: number, cutOff: boolean) =>
     at >= 0 && at < keys.length && context.every((key, k) => (at + k < keys.length ? keys[at + k] === key : cutOff));
@@ -232,14 +236,16 @@ function rewrappedRow(context: readonly string[], keys: readonly string[], predi
   return best;
 }
 
-/** The scrollTop that puts `anchor` back where it was, or null when its line is not in this layout. */
+/** The scrollTop that puts `anchor` back where it was, or null when its line is not in this layout. `sameWidth`:
+ *  the pane is as wide as when the anchor was taken, so no row was re-wrapped. */
 export function anchoredScrollTop(
   anchor: ScrollAnchor,
   spacerLines: number,
   layout: RowLayout,
   lineH: number,
+  sameWidth = false,
 ): number | null {
-  const local = anchorLine(anchor, spacerLines, layout.keys);
+  const local = anchorLine(anchor, spacerLines, layout.keys, sameWidth);
   if (local < 0) return Math.max(0, spacerLines + local + anchor.fraction) * lineH;
   const first = layout.lineStartRow[local];
   if (first == null) return null;
