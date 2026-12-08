@@ -239,12 +239,13 @@ describe("the Timeline's rows (docs/guides/web-dashboard.md)", () => {
   it("the task on now and its parents come first and open; every other top task follows", () => {
     const { sections, open } = timelineSections(tree, tasks, now);
     expect(sections.map((sec) => [sec.label, sec.nodes.map((n) => n.task.number)])).toEqual([
-      // On now by start: the workday, then #2334 inside #2295 inside #2037; next: #2294 inside #2053. The missed
-      // #2232 is not on.
-      ["Now and next", [1974, 2037, 2053]],
+      // On now: #2334 inside #2295 inside #2037; next: #2294 inside #2053. The missed #2232 is not on, and the
+      // workday at Frontier #1974 is a place, a line under now.
+      ["Now and next", [2037, 2053]],
       ["Other work", [2232, 2091]],
     ]);
-    expect([...open].sort()).toEqual([1974, 2037, 2295, 2334]);
+    expect([...open].sort()).toEqual([2037, 2295, 2334]);
+    expect(timelineSections(tree, tasks, now).place?.task.number).toBe(1974);
   });
 
   // Viktor, 7 Dec 2026: "the nesting itself or prioritization in the timleine should only be based on what is the next
@@ -300,6 +301,37 @@ describe("the Timeline's rows (docs/guides/web-dashboard.md)", () => {
     expect([2268, 2295, 2403, 1974].map(on)).toEqual([true, true, false, false]);
   });
 
+  // Viktor, 7 Dec 2026, on #2066 tinted with "1h 02m left" while Communication practice was the real item: "why does
+  // it say i should work from home till 22:30".
+  it("it never says he should work from home till 22:30: a place is a context line, the item inside it is on now", () => {
+    const day = [
+      t(2066, { title: "Work from home", startDate: "2026-12-07T20:15", dueDate: "2026-12-07T22:30" }),
+      t(2067, { startDate: "2026-12-07T21:30", dueDate: "2026-12-07T22:00" }),
+      t(2061, { startDate: "2026-12-07T21:45", dueDate: "2026-12-07T22:00" }),
+      // A typed block around a slot of another task stays a block.
+      t(2295, { type: "controller", startDate: "2026-12-07T20:00", dueDate: "2026-12-07T23:00" }),
+    ];
+    const tree = buildTaskTree(snap(day), []);
+    const cases: [string, number | null, number[], number[]][] = [
+      // now, the place, the rows of Now and next, the tasks on now
+      ["2026-12-07T21:35:00", 2066, [2295, 2067, 2061], [2067, 2295]],
+      // Before anything inside it has begun, nothing of the place is on now either.
+      ["2026-12-07T20:30:00", 2066, [2295, 2067, 2061], [2295]],
+      // After its window it is a row like any other.
+      ["2026-12-07T22:45:00", null, [2295], [2295]],
+    ];
+    for (const [at, place, rows, on] of cases) {
+      const trees = timelineSections(tree, day, at);
+      expect(trees.place?.task.number ?? null, at).toBe(place);
+      expect(
+        trees.sections[0]!.nodes.map((n) => n.task.number),
+        at,
+      ).toEqual(rows);
+      expect([...trees.open].sort(), at).toEqual(on);
+      expect(rowFacts(tree.byNumber.get(2066)!, at, zone, true).on, at).toBe(false);
+    }
+  });
+
   it("a row says what runs, for how long and how long is left, at any depth", () => {
     const cases: [number, boolean, Partial<RowFacts>][] = [
       // number, heads a section, what it says
@@ -322,7 +354,8 @@ describe("the Timeline's rows (docs/guides/web-dashboard.md)", () => {
       [2296, false, { on: false, working: null, meta: ["no session"] }],
       [2332, false, { on: false, timeIn: null, timeLeft: null, meta: [] }],
       // An untyped workday of a day or less is his: on, with or without a session.
-      [1974, true, { on: true, timeIn: "2h 28m in", timeLeft: "3h 02m left", meta: ["13:00 to 18:30"] }],
+      // A place is never on now.
+      [1974, true, { on: false, timeIn: "2h 28m in", timeLeft: "3h 02m left", meta: ["13:00 to 18:30"] }],
       // A window from another day says only what is left.
       [2091, true, { timeIn: null, timeLeft: "17h 02m left", meta: ["Sat 11:50 to Mon 08:30"] }],
       [2294, true, { on: false, soon: "in 1h 02m", timeLeft: null, meta: ["16:30 to 18:00"] }],

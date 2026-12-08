@@ -27,6 +27,8 @@ export interface TaskNode {
   hereInside: boolean;
   /** His own time on it and inside it, in seconds; null when nothing is known. */
   ownSeconds: number | null;
+  /** Where he is, not what he does (docs/guides/web-dashboard.md, "Planner timeline"): never the task on now. */
+  place: boolean;
 }
 
 export interface TaskTree {
@@ -65,6 +67,21 @@ export function buildTaskTree(
     if (parent == null) rootTasks.push(task);
     else inside.set(parent, [...(inside.get(parent) ?? []), task]);
   }
+
+  // Timed windows, to tell a place: an untyped task without parts around another task's window.
+  const timed = (t: TreeTask) =>
+    t.startDate?.includes("T") && t.dueDate?.includes("T")
+      ? ([bound(t.startDate, false)!, bound(t.dueDate, true)!] as const)
+      : null;
+  const windows = [...tasks.values()].flatMap((t) => {
+    const w = timed(t);
+    return w ? [{ number: t.number, start: w[0], due: w[1] }] : [];
+  });
+  const isPlace = (task: TreeTask, parts: number): boolean => {
+    const own = timed(task);
+    if (!own || task.type || parts > 0) return false;
+    return windows.some((w) => w.number !== task.number && own[0] < w.start && w.due < own[1]);
+  };
 
   const byNumber = new Map<number, TaskNode>();
   const node = (task: TreeTask, depth: number): TaskNode => {
@@ -105,6 +122,7 @@ export function buildTaskTree(
       here,
       hereInside: here || parts.some((p) => p.hereInside),
       ownSeconds,
+      place: isPlace(task, parts.length),
     };
     byNumber.set(task.number, made);
     return made;
@@ -167,6 +185,8 @@ export interface TimelineTrees {
   sections: TimelineSection[];
   /** The tasks open at first: the task on now and every task above it. */
   open: ReadonlySet<number>;
+  /** The place whose window holds the time, drawn as a line under now and not as a row. */
+  place: TaskNode | null;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -219,7 +239,7 @@ export function orphans(tree: TaskTree, now: string): ReadonlySet<number> {
 }
 
 const holdsOnNow = (node: TaskNode, now: string): boolean =>
-  isOnNow(node.task, now) || node.parts.some((p) => holdsOnNow(p, now));
+  (!node.place && isOnNow(node.task, now)) || node.parts.some((p) => holdsOnNow(p, now));
 
 const startOf = (task: TreeTask): string => bound(task.startDate, false) ?? bound(task.dueDate, true) ?? "9999";
 
@@ -264,9 +284,13 @@ export function timelineSections(tree: TaskTree, tasks: PlannerTask[], now: stri
     }
     return chain;
   };
-  const known = [...groups.now, ...groups.upcoming, ...groups.flexible, ...groups.overdue].filter((t) =>
+  const listed = [...groups.now, ...groups.upcoming, ...groups.flexible, ...groups.overdue].filter((t) =>
     tree.byNumber.has(t.number),
   );
+  const here = listed
+    .filter((t) => tree.byNumber.get(t.number)!.place && isOnNow(t, now))
+    .sort((a, b) => startOf(b).localeCompare(startOf(a)));
+  const known = listed.filter((t) => !here.includes(t));
   const onNow = known.filter((t) => isOnNow(t, now)).sort((a, b) => startOf(a).localeCompare(startOf(b)));
   for (const t of onNow) for (const n of chainOf(t.number)) open.add(n);
   const next = groups.upcoming
@@ -284,7 +308,11 @@ export function timelineSections(tree: TaskTree, tasks: PlannerTask[], now: stri
     { key: "next", label: "Now and next", nodes: tops([...onNow, ...next]) },
     { key: "other", label: "Other work", nodes: tops(known) },
   ];
-  return { sections: sections.filter((sec) => sec.nodes.length > 0), open };
+  return {
+    sections: sections.filter((sec) => sec.nodes.length > 0),
+    open,
+    place: here[0] ? tree.byNumber.get(here[0].number)! : null,
+  };
 }
 
 /** What a Timeline row says under its title. */
@@ -328,7 +356,7 @@ export function rowFacts(node: TaskNode, now: string, timeZone: string, root: bo
   const begun = !start || start <= now;
   const left = open && begun && clock.minutesLeft != null && clock.minutesLeft > 0 ? clock.minutesLeft : null;
   const soon = open && start && start > now ? `in ${formatMinutes(wallMinutes(now, start))}` : null;
-  const on = isOnNow(task, now) && left != null;
+  const on = !node.place && isOnNow(task, now) && left != null;
   const window = shortWindow(task, now);
 
   const meta: string[] = [];

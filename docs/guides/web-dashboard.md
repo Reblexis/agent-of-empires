@@ -215,6 +215,14 @@ with a brand mark at its left edge, and shows under its title a bar of its
 window and its time left; this holds at any
 depth, so a part given its own time inside its parent's window shows its own.
 
+A place is where he is, not what he does: an untyped task without parts whose
+timed window begins before and ends after the timed window of another task
+(`Work from home` 20:15 to 22:30 around `Communication practice` 21:30 to
+22:00). A place is
+never the task on now. While its window holds the time it is no row: it is one
+thin line under now, its title and when it ends (`Work from home · until
+22:30`), and the task on now is the one inside it.
+
 He marks a task from its row. One tap on the ring of an open task marks it done on
 the planner, and one tap on the ring of a done task opens it again. A task that
 is not done and whose window has ended shows `missed` beside its percent; one
