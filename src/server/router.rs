@@ -346,6 +346,10 @@ pub(super) fn build_router(state: Arc<AppState>) -> Router {
         // About (version, auth status, read-only state)
         .route("/api/about", get(api::get_about))
         .route("/api/planner/timeline", get(api::get_planner_timeline))
+        .route(
+            "/api/planner/tasks/{number}/status",
+            post(api::post_planner_task_status),
+        )
         .route("/api/activity/replay", get(api::get_activity_replay))
         .route("/api/task-utility/{task}", get(api::get_task_utility))
         .route(

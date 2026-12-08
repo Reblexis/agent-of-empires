@@ -34,6 +34,8 @@ export interface PlannerSnapshot {
   timeZone: string;
   fetchedAt: string;
   truncated: boolean;
+  /** Whether the daemon can write a task's state to the planner. */
+  canMark?: boolean;
 }
 
 /** Compare wall-clock strings in the planner's zone, including DST repeated hours. */

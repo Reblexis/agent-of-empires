@@ -1,6 +1,6 @@
-//! Read-only planner projection. Credentials and upstream errors stay server-side.
+//! Planner projection and the one write, a task's state. Credentials and upstream errors stay server-side.
 use axum::{
-    extract::State,
+    extract::{rejection::JsonRejection, Path, State},
     http::{header::CACHE_CONTROL, StatusCode},
     response::{IntoResponse, Response},
     Json,
@@ -159,6 +159,7 @@ async fn snapshot(
     url: reqwest::Url,
     token: String,
     wanted: Vec<u64>,
+    can_mark: bool,
 ) -> Result<serde_json::Value, ()> {
     let client = client()?;
     let (help, open, missed) = tokio::try_join!(
@@ -260,6 +261,7 @@ async fn snapshot(
         "timeZone": help.time_zone,
         "fetchedAt": chrono::Utc::now().to_rfc3339(),
         "truncated": truncated,
+        "canMark": can_mark,
     }))
 }
 
@@ -395,7 +397,13 @@ pub async fn get_planner_timeline(State(state): State<Arc<AppState>>) -> Respons
         .collect();
     let result = async {
         let (url, token) = connection(&endpoint, &token_file).await?;
-        snapshot(url, token, wanted).await
+        snapshot(
+            url,
+            token,
+            wanted,
+            !state.read_only && write_token_file().is_some(),
+        )
+        .await
     }
     .await;
     match result {
@@ -407,9 +415,99 @@ pub async fn get_planner_timeline(State(state): State<Arc<AppState>>) -> Respons
     }
 }
 
+fn write_token_file() -> Option<String> {
+    std::env::var("AOE_PLANNER_WRITE_TOKEN_FILE")
+        .ok()
+        .filter(|f| !f.is_empty())
+}
+
+/// The states he may write from the Timeline.
+fn markable(status: &str) -> bool {
+    matches!(status, "done" | "missed" | "open")
+}
+
+#[derive(Deserialize)]
+pub struct StatusBody {
+    status: String,
+}
+
+/// Sets one task's state on the planner, and nothing else of it.
+pub async fn post_planner_task_status(
+    State(state): State<Arc<AppState>>,
+    Path(number): Path<u64>,
+    body: Result<Json<StatusBody>, JsonRejection>,
+) -> Response {
+    if state.cityhall_mode {
+        return super::cityhall_response();
+    }
+    if state.read_only {
+        return super::read_only_response();
+    }
+    let status = match body {
+        Ok(Json(b)) if markable(&b.status) && number > 0 => b.status,
+        _ => {
+            return reply(
+                StatusCode::BAD_REQUEST,
+                serde_json::json!({"error": "bad_status"}),
+            )
+        }
+    };
+    let (Some(endpoint), Some(token_file)) = (
+        std::env::var("AOE_PLANNER_URL")
+            .ok()
+            .filter(|u| !u.is_empty()),
+        write_token_file(),
+    ) else {
+        return reply(
+            StatusCode::SERVICE_UNAVAILABLE,
+            serde_json::json!({"error": "planner_write_not_configured"}),
+        );
+    };
+    let result = async {
+        let (url, token) = connection(&endpoint, &token_file).await?;
+        let response = client()?
+            .patch(url)
+            .bearer_auth(token)
+            .query(&[("id", number.to_string())])
+            .json(&serde_json::json!({"status": status}))
+            .send()
+            .await
+            .map_err(|_| ())?;
+        response.status().is_success().then_some(()).ok_or(())
+    }
+    .await;
+    match result {
+        Ok(()) => reply(
+            StatusCode::OK,
+            serde_json::json!({"number": number, "status": status}),
+        ),
+        Err(()) => reply(
+            StatusCode::BAD_GATEWAY,
+            serde_json::json!({"error": "planner_unavailable"}),
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{done_when, parts_inside, session_refs, to_read, DONE_WHEN_MAX};
+    use super::{done_when, markable, parts_inside, session_refs, to_read, DONE_WHEN_MAX};
+
+    // Viktor, 7 Dec 2026: "it should allow me to mark what ive done already". The Timeline writes a task's state and
+    // nothing else of it.
+    #[test]
+    fn the_timeline_writes_only_done_missed_and_open() {
+        for (status, ok) in [
+            ("done", true),
+            ("missed", true),
+            ("open", true),
+            ("changed", false),
+            ("deleted", false),
+            ("", false),
+            ("Done", false),
+        ] {
+            assert_eq!(markable(status), ok, "{status:?}");
+        }
+    }
 
     // Viktor, 1 Dec 2026, on the #1793 block showing one session while #2120 to #2124 were its subtasks: "why isnt it
     // as proper subtask session of this block".
