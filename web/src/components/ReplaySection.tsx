@@ -48,6 +48,9 @@ function dayLabel(day: string): string {
   });
 }
 
+/** The daemon answers `warming` while a cold build runs; ask again after this. */
+const WARMING_RETRY_MS = 2000;
+
 export function ReplaySection({ timeZone, taskTitles }: { timeZone: string; taskTitles: Map<number, string> }) {
   const today = wallNow(new Date(), timeZone).slice(0, 10);
   const [day, setDay] = useState(today);
@@ -65,11 +68,21 @@ export function ReplaySection({ timeZone, taskTitles }: { timeZone: string; task
   const bounds = useMemo(() => dayBounds(day, timeZone), [day, timeZone]);
   useEffect(() => {
     const controller = new AbortController();
-    getActivityReplay(bounds.from, bounds.to, controller.signal).then((d) => {
-      if (controller.signal.aborted) return;
-      setLoaded({ from: bounds.from, end: Math.min(bounds.to, Date.now()), data: d });
-    });
-    return () => controller.abort();
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const ask = () =>
+      getActivityReplay(bounds.from, bounds.to, controller.signal).then((d) => {
+        if (controller.signal.aborted) return;
+        if (d && "warming" in d) {
+          retry = setTimeout(ask, WARMING_RETRY_MS);
+          return;
+        }
+        setLoaded({ from: bounds.from, end: Math.min(bounds.to, Date.now()), data: d });
+      });
+    ask();
+    return () => {
+      controller.abort();
+      clearTimeout(retry);
+    };
   }, [bounds]);
   const current = loaded?.from === bounds.from ? loaded : null;
   const data = current?.data ?? null;

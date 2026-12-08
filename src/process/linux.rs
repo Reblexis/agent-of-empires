@@ -1657,3 +1657,12 @@ mod runtime_identity_tests {
         child.0.wait().unwrap();
     }
 }
+
+/// Nice is per thread on Linux, so this lowers only the caller.
+pub(super) fn lower_this_thread() {
+    // SAFETY: plain syscalls on the calling thread's own id.
+    unsafe {
+        let tid = libc::syscall(libc::SYS_gettid) as libc::id_t;
+        libc::setpriority(libc::PRIO_PROCESS, tid, 19);
+    }
+}

@@ -46,9 +46,14 @@ pub async fn get_activity_replay(
         };
     }
     let instances = state.instances.read().await.clone();
-    let built = replay::off_pool(move || replay::build(from, to, &instances)).await;
-    match built {
-        Some(Some(body)) => Json(body).into_response(),
-        _ => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    let job = move || replay::build(from, to, &instances);
+    match replay::answer((from, to), replay::WAIT, job).await {
+        replay::Answer::Ready(body) => Json(body).into_response(),
+        replay::Answer::Warming => (
+            StatusCode::ACCEPTED,
+            Json(serde_json::json!({"warming": true})),
+        )
+            .into_response(),
+        replay::Answer::Failed => StatusCode::SERVICE_UNAVAILABLE.into_response(),
     }
 }

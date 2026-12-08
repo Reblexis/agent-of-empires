@@ -68,3 +68,17 @@ it("replays the day: what he sent in full, the time per session and per task, th
   expect(screen.getByText("No task")).toBeTruthy();
   expect((screen.getByLabelText("Next day") as HTMLButtonElement).disabled).toBe(true);
 });
+
+it("a first replay after a daemon start shows Loading while the daemon warms, then the day", async () => {
+  get.mockResolvedValueOnce({ warming: true }).mockResolvedValue(day);
+  render(<ReplaySection timeZone="America/Los_Angeles" taskTitles={new Map()} />);
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(screen.getByRole("status").textContent).toBe("Loading...");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000);
+  });
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(screen.getByText("should we post now?")).toBeTruthy();
+});
