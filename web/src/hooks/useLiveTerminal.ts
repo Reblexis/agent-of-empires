@@ -131,6 +131,7 @@ export function useLiveTerminal(
   const historyRef = useRef<HistoryCache | null>(null);
   const downloadingRef = useRef(false);
   const lastDownloadRef = useRef(Number.NEGATIVE_INFINITY);
+  const redownloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sentWindowRef = useRef<number | null>(null);
   // Whether the frame on screen came from the stream (not a remembered or prefetched stand-in).
   const streamShownRef = useRef(false);
@@ -458,11 +459,22 @@ export function useLiveTerminal(
         if (merged.cache) rememberHistory(memoryKey, merged.cache);
         const incoming = merged.frame;
         const now = Date.now();
+        if (redownloadTimerRef.current) clearTimeout(redownloadTimerRef.current);
+        redownloadTimerRef.current = null;
         if (merged.complete) {
           if (downloadingRef.current) lastDownloadRef.current = now;
           downloadingRef.current = false;
-        } else if (!downloadingRef.current && now - lastDownloadRef.current >= MIN_REDOWNLOAD_MS) {
-          downloadingRef.current = true;
+        } else if (!downloadingRef.current) {
+          const wait = MIN_REDOWNLOAD_MS - (now - lastDownloadRef.current);
+          if (wait <= 0) downloadingRef.current = true;
+          // Held back by the floor: a pane that prints nothing more sends no frame to retry on, so the download
+          // starts by itself once the floor has passed.
+          else
+            redownloadTimerRef.current = setTimeout(() => {
+              redownloadTimerRef.current = null;
+              downloadingRef.current = true;
+              syncWindow();
+            }, wait);
         }
         syncWindow();
         setState((prev) => ({
@@ -533,6 +545,8 @@ export function useLiveTerminal(
       if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
       bannerTimerRef.current = null;
       if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+      if (redownloadTimerRef.current) clearTimeout(redownloadTimerRef.current);
+      redownloadTimerRef.current = null;
       if (countdownRef.current) clearInterval(countdownRef.current);
       const ws = wsRef.current;
       if (ws) {
@@ -555,22 +569,25 @@ export function useLiveTerminal(
     ws.send(encodeControl({ type: "claim" }));
   }, []);
 
-  const sendInput = useCallback((message: Uint8Array<ArrayBuffer> | string): boolean => {
-    const ws = wsRef.current;
-    if (ws?.readyState === WebSocket.OPEN) {
-      claimSize();
-      if (typeof message !== "string") inputSeqRef.current += 1;
-      ws.send(message);
+  const sendInput = useCallback(
+    (message: Uint8Array<ArrayBuffer> | string): boolean => {
+      const ws = wsRef.current;
+      if (ws?.readyState === WebSocket.OPEN) {
+        claimSize();
+        if (typeof message !== "string") inputSeqRef.current += 1;
+        ws.send(message);
+        return true;
+      }
+      const size = (item: Uint8Array | string) =>
+        typeof item === "string" ? new TextEncoder().encode(item).byteLength : item.byteLength;
+      const pending = pendingInputRef.current;
+      const used = pending.reduce((total, item) => total + size(item), 0);
+      if (size(message) > MAX_PENDING_INPUT_BYTES - used) return false;
+      pending.push(message);
       return true;
-    }
-    const size = (item: Uint8Array | string) =>
-      typeof item === "string" ? new TextEncoder().encode(item).byteLength : item.byteLength;
-    const pending = pendingInputRef.current;
-    const used = pending.reduce((total, item) => total + size(item), 0);
-    if (size(message) > MAX_PENDING_INPUT_BYTES - used) return false;
-    pending.push(message);
-    return true;
-  }, [claimSize]);
+    },
+    [claimSize],
+  );
 
   const sendData = useCallback((data: string) => sendInput(new TextEncoder().encode(data)), [sendInput]);
 

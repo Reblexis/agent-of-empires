@@ -219,6 +219,42 @@ describe("reconnect", () => {
   });
 });
 
+describe("scrollback copy", () => {
+  it("leaves no empty space above a finished reply: a download held back by the limit starts once the session is quiet", () => {
+    // Viktor, 7 Dec 2026: "why is there still these empty spaces". A reply's last burst dropped the copy less than
+    // 2 s after the previous download; the retry waited for a next frame, and an idle session sends none.
+    vi.useFakeTimers();
+    try {
+      const { result, ws } = mount();
+      act(() => result.current.setWindow(6));
+      const windows = () =>
+        ws
+          .json()
+          .filter((m) => m.type === "window")
+          .map((m) => m.lines);
+      const body = (from: number, n: number) => Array.from({ length: n }, (_, i) => `l${from + i}\n`).join("");
+      const live = (seq: number, history: number) => ({
+        ...frame(seq, `${body(history - 3, 3)}a\nb\nc\n`),
+        history,
+      });
+      ws.deliver(live(1, 100));
+      expect(windows()).toEqual([6, 4000]);
+      ws.deliver({ ...frame(2, `${body(0, 100)}a\nb\nc\n`), history: 100 });
+      expect(windows()).toEqual([6, 4000, 6]);
+      // The reply's last burst: more lines than a frame covers, right after the download.
+      act(() => vi.advanceTimersByTime(500));
+      ws.deliver(live(3, 200));
+      expect(windows()).toEqual([6, 4000, 6]);
+      // Nothing more arrives.
+      act(() => vi.advanceTimersByTime(2_000));
+      expect(windows()).toEqual([6, 4000, 6, 4000]);
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("size owner", () => {
   it("claims a vacant size lock and tracks its verdict", () => {
     const { result, ws } = mount();
