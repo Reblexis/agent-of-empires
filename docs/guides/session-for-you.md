@@ -1,149 +1,132 @@
 # For you: each session's queue of what it tells you
 
 Every session has two parts on the web dashboard: its **work**, the terminal,
-which stays and behaves exactly as before, and **For you**, a queue of
-everything the session wants to tell you: what it needs from you and what is
-useful to know. You can still answer in the terminal; the queue is the place to
-read and answer without it.
+unchanged, and **For you**, the queue of what the session needs from you and
+what is useful to know. You read and answer there; the terminal still takes an
+answer too.
 
 Viktor, 2026-12-06: "each session should be split into it's work.. so what its'
 doing tand then what it wants to tell me/ have an answer from me on.. in thsi
-queu style just like in vcihal.com/io". On the first design: "the work just keep
-the temrinal still there just put on the righ tof it the column of teh queue.. if
-i want to i can still answer in the terminal but the idea is i should use the
-queu more nad more.. but the terminal should act jsut the same it should only on
-top of what it already does also fillin the queue according to the ruels.."
+queu style just like in vcihal.com/io".
+
+## The rules
+
+1. **An open item is yours.** It stays exactly as it is, the same card in the
+   same place with the same time and your draft, until you answer it or press
+   Seen or Done.
+2. **New information is a new item**, added beside the open ones.
+3. **A turn with nothing new changes nothing.**
+4. **The session touches an item only by naming it**: it updates that one item
+   in place, or drops it because it is outdated or no longer needs you.
+
+Viktor, 2026-12-08: "if there is a prompt repeating in fromation of alrady
+present one.. and the infromation doesn't need updating.. or it's not outdated
+it shouldn't remove it and spanw itself instead.. it should keep the prompt
+thtere and add a new prompt with the new infromation.. because right now it
+just keeps refreshing too mcuh and i keep losing the for mes".
+
+## What the session runs
+
+Every turn ends with the state and score call
+([session-priority.md](session-priority.md#the-session-state-and-its-color)).
+Its line is what adds an item:
+
+```sh
+aoe session priority 7 --state answer                       # nothing new: state and score only
+aoe session priority 7 --state answer "Build, change or drop the Timeline redraw"   # a new item
+aoe session for-you                                         # the open items, numbered
+aoe session for-you update 2 "Build or drop the Timeline redraw"   # item 2, in place
+aoe session for-you drop 3                                  # item 3 is outdated
+aoe session for-you score 1 8                               # item 1 now scores 8
+```
+
+- Without a line the call sets the state and score and leaves the queue as it
+  is. A still open question keeps the session on `answer` this way.
+- A line that an open item of the same kind already says adds nothing, and the
+  call says so. The same words in another case or punctuation count as the
+  same line, and so does a re-wording that shares four words in five with
+  every number equal. The open item takes the new score.
+- An `info` line scored 0 adds nothing.
+- `update` changes the item's line and nothing else.
+- The call prints the open items, numbered in the order they show. The
+  commands default to the session in `$AOE_INSTANCE_ID`; `--session <id or
+  title>` names another.
 
 ## An item
 
-A session adds an item each time it ends a turn with a state and a line,
-the call its instructions already make
-([session-priority.md](session-priority.md#the-session-state-and-its-color)):
-
-```sh
-aoe session priority 7 --state answer "Build, change or drop the Timeline redraw"
-aoe session priority 3 --state info "Sidebar task tree built, deploys at 16:15"
-aoe session priority 0 --state done "Block 1 finished; the session can be closed"
-```
-
 - **Kind**: `answer` shows as **Needs you**, `info` as **For you**, `done` as
-  **Done**. An `info` call scored 0 adds nothing: 0 says nothing is worth your
-  time.
+  **Done**.
 - **Line**: the call's text, the item's heading.
-- **Options**: the call's `--option` choices, if any; tapping one answers
-  with it.
-- **Body**: the reply that ends the same turn, whole, as the session wrote it
-  in its conversation, so the item carries everything you need without the
-  terminal. It is taken from the session's transcript: the agent's text written
-  after the call and before the next prompt. Until the turn ends the item shows
-  its line alone. A session whose transcript aoe cannot read shows the line
-  alone.
-- **Score**: the call's score; the session can change it later (below).
-- The same state and line called again while that item is still open adds
-  nothing; the open item takes the new score.
+- **Options**: the call's `--option` choices; tapping one answers with it.
+- **Body**: the reply that ended the turn the item was added in, whole, taken
+  from the session's transcript: the agent's text after the call and before
+  the next prompt. Until that turn ends, or when aoe cannot read the
+  transcript, the item shows its line alone.
+- **Score**: the call's score.
 
 Items are kept in `<app_dir>/for-you/<session id>.json`, the newest 50 per
 session.
 
-## When an item leaves the queue
-
-An item stays until you have seen or answered it, or the session drops it:
+## How an item closes
 
 - **Seen**: you pressed Seen on a For you or Done item.
 - **Done**: you pressed Done on a Needs you item without answering it.
-- **Answered**: you answered it from the queue. The answer goes to the session
-  as a message from you that names the item it answers: `Re "<line>":
-  <answer>` ([Answering](#answering)).
-- **Dropped**: the session took it out (below).
+- **Answered**: you answered it from the queue.
+- **Dropped**: the session dropped it by its number.
 - **Skip** on the dashboard (state `done`) closes every open item.
-
-A later turn never closes an item by itself.
 
 ## Answering
 
 A Needs you item has an answer box of its own. It grows with what you write;
-Enter sends, Shift+Enter starts a new line.
+Enter sends, Shift+Enter starts a new line. The answer reaches the session as
+a message from you naming the item: `Re "<line>": <answer>`.
 
 - **Sending never waits on the terminal.** An answer is taken at once,
-  whatever the session is doing and whatever is in its terminal input box, and
-  the box is free for the next answer. It reaches the agent the way
-  [`aoe send`](send-queue.md) does: through the session's channel when it has
-  one, typed at once when the terminal input is empty, and otherwise held in
-  the session's send queue until that input is empty. Your terminal draft is
-  never touched. Answers arrive in the order you sent them; a working agent
-  takes each when its turn ends.
+  whatever the session is doing and whatever is in its terminal input box. It
+  reaches the agent the way [`aoe send`](send-queue.md) does: through the
+  session's channel when it has one, typed at once when the terminal input is
+  empty, and otherwise held in the session's send queue until that input is
+  empty. Your terminal draft is never touched. Answers arrive in the order you
+  sent them.
 - **A draft is never lost.** What you type is saved with its item on every
   keystroke, in the browser, and is there again after you switch session or
   tab, close the panel, or reload the page. It is removed when the answer is
   sent or you close the item yourself.
 - **A draft outlives its item.** When an item leaves the queue while its box
-  holds a draft (the session dropped it, or it was closed elsewhere), the item
-  stays in the queue, marked **No longer open**, with your draft in its box.
-  Nothing is sent for you: Send delivers it as the answer to that item, Discard
-  removes it.
-
-## The session keeps its queue current
-
-Viktor, 2026-12-07: "it should be the session agent responsibility to update it
-regularly based on what still is needed from me or to be told to me because i
-haven't confirmed seeeing it.. and it should repriotize as well according to
-improatntte".
-
-Every `aoe session priority` call with a state prints the session's open items,
-numbered in the order they show, so the session sees its queue at the end of
-every turn:
-
-```sh
-aoe session for-you                 # the open items, numbered
-aoe session for-you drop 2 3        # take items 2 and 3 out
-aoe session for-you score 1 8       # item 1 now scores 8
-```
-
-At the end of each turn the session drops an item only when its content is
-carried in a newer item, is outdated, is no longer useful, or no longer needs
-you. Useful information you have not marked seen and a question you have not
-answered stay until you press Seen or Done or answer. The session re-scores
-what changed in importance.
-
-Viktor, 2026-12-07: "it should rely on me pressing done when there is useful
-infromation i could read or something that is needed which i havent responded
-to yet.. it should press done for me only if the infromation is included in a
-diffreetn card outdated or not useful anymore..", and "or im not needed
-anymore ofcc". The commands default to the session
-in `$AOE_INSTANCE_ID`; `--session <id or title>` names another.
+  holds a draft, the item stays, marked **No longer open**, with your draft in
+  its box. Nothing is sent for you: Send delivers it as the answer to that
+  item, Discard removes it.
 
 ## Where it shows
 
 - **Desktop**: **For you** is a column of its own in the right dock, first,
-  beside the terminal, with Timeline, Inbox and Context in a column next to it
-  ([Dashboard](web/dashboard.md)). It is added once to every layout; closing
-  it is remembered, and the activity bar reopens it. Its title carries the
-  number of open items.
+  beside the terminal ([Dashboard](web/dashboard.md)). It is added once to
+  every layout; closing it is remembered, and the top bar reopens it. Its
+  title carries the number of open items.
 - **Phone**: a **For you N** button beside Read and Terminal at the top of
-  every terminal session opens its queue full screen in one tap; Read and
-  Terminal return.
-- **Session list**: a row whose session has open items shows their number as
-  a badge, on the desktop and the phone.
+  every terminal session opens the queue full screen.
+- **Session list**: a row whose session has open items shows their number.
 - **Order**: Needs you items first, then For you and Done items; within each,
-  highest score first, then newest first. Each item shows its kind, its score,
-  its line, the time, and its body. A Needs you item has a box to answer and
-  Done; a For you or Done item has Seen. They are hidden in read-only mode.
+  highest score first, then newest first. A Needs you item has the answer box
+  and Done; a For you or Done item has Seen. They are hidden in read-only
+  mode.
 
 The queue belongs to the session. The [Inbox](session-inbox.md) is the list
-across sessions and keeps its own rules; nothing here is sent to any central
-inbox.
+across sessions and keeps its own rules.
 
 ## API
 
 - `GET /api/sessions` carries `for_you` on each session: its number of open
   items.
 - `GET /api/sessions/{id}/for-you`: `{"items": [{"posted_at", "state",
-  "score", "line", "options", "body"}]}`, the open items in the order above; `body` is
+  "score", "line", "options", "body"}]}`, the open items in order; `body` is
   `null` until the turn's reply is found.
 - `POST /api/sessions/{id}/for-you/answer` with `{"posted_at", "message"}`:
-  delivers the message to the session as above and closes that item as
-  answered if it is still open; `{"sent": true, "queued": <held for an empty
-  input>}`; `400` for an empty message, refused in read-only mode.
+  delivers the message as above and closes that item as answered if it is
+  still open; `{"sent": true, "queued": <held for an empty input>}`; `400` for
+  an empty message.
 - `POST /api/sessions/{id}/for-you/close` with `{"posted_at", "how": "seen" |
   "done" | "answered"}`: closes that item; `400` for anything else, `404` for
-  an unknown item, refused in read-only mode.
+  an unknown item.
+
+Both POST routes are refused in read-only mode.
