@@ -96,7 +96,7 @@ function Diff({ code }: { code: string }) {
         <span className="text-status-running">+{added}</span>
         <span className="text-status-error">−{removed}</span>
       </div>
-      <pre className="overflow-x-auto py-1 font-mono text-[12px] leading-[1.45]">
+      <pre className="!m-0 overflow-x-auto !rounded-none !border-0 py-1 font-mono text-[12px] leading-[1.45]">
         {lines.map((l, i) => {
           const tone =
             l.startsWith("+") && !l.startsWith("+++")
