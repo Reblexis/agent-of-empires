@@ -68,7 +68,7 @@ pub fn add(items: &mut Vec<Item>, new: Item) -> bool {
     }
     if let Some(same) = items
         .iter_mut()
-        .find(|i| i.is_open() && i.state == new.state && i.line == new.line)
+        .find(|i| i.is_open() && i.state == new.state && same_line(&i.line, &new.line))
     {
         same.score = new.score;
         return false;
@@ -78,6 +78,46 @@ pub fn add(items: &mut Vec<Item>, new: Item) -> bool {
         items.drain(..items.len() - MAX_ITEMS);
     }
     true
+}
+
+/// Whether an open item already says `new`: adding it would only respawn the
+/// card he is reading or answering.
+pub fn repeats(items: &[Item], new: &Item) -> bool {
+    items
+        .iter()
+        .any(|i| i.is_open() && i.state == new.state && same_line(&i.line, &new.line))
+}
+
+/// The same line, or the same line re-worded: equal words whatever the case
+/// and punctuation, or four words in five shared with every number equal. A
+/// changed number is new information.
+fn same_line(a: &str, b: &str) -> bool {
+    let words = |line: &str| -> std::collections::BTreeSet<String> {
+        line.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(str::to_string)
+            .collect()
+    };
+    let (a, b) = (words(a), words(b));
+    if a == b {
+        return true;
+    }
+    let numbers = |set: &std::collections::BTreeSet<String>| -> Vec<String> {
+        set.iter()
+            .filter(|w| w.chars().any(|c| c.is_ascii_digit()))
+            .cloned()
+            .collect()
+    };
+    let shared = a.intersection(&b).count();
+    let all = a.union(&b).count();
+    all >= 5 && shared * 5 >= all * 4 && numbers(&a) == numbers(&b)
+}
+
+/// Change one open item's line in place: the same card, time and place.
+pub fn reword(items: &mut [Item], n: usize, line: String) -> Result<String> {
+    let item = numbered(items, n)?;
+    Ok(std::mem::replace(&mut item.line, line))
 }
 
 /// The open item shown as number `n` (from 1) in [`open_in_order`].
@@ -183,8 +223,9 @@ pub fn listing(items: &[Item]) -> String {
         return "For you: no open items".into();
     }
     let mut out = format!(
-        "For you: {} open item(s). Drop only what a newer item carries, is outdated, is no longer useful or no longer needs him; unread useful items and unanswered questions stay \
-         (`aoe session for-you drop <n>...`), re-score what changed (`aoe session for-you score <n> <0-10>`):",
+        "For you: {} open item(s). Each stays as it is until he answers it or it is outdated. Nothing new: add no line. \
+         Correct one: `aoe session for-you update <n> \"<line>\"`; outdated or no longer needs him: `aoe session for-you drop <n>...`; \
+         `aoe session for-you score <n> <0-10>`:",
         open.len()
     );
     for (n, item) in open.iter().enumerate() {
@@ -328,6 +369,76 @@ mod tests {
             add(&mut items, item(10 + n, Info, 2, &format!("note {n}")));
         }
         assert_eq!(items.len(), MAX_ITEMS);
+    }
+
+    #[test]
+    fn an_open_for_you_item_is_not_replaced_when_the_session_repeats_the_same_ask() {
+        use SessionState::*;
+        let mut items = Vec::new();
+        add(
+            &mut items,
+            item(
+                1,
+                Answer,
+                7,
+                "Two approvals wait: the budget and the launch post",
+            ),
+        );
+        let cases = [
+            // (line, a new item)
+            ("Two approvals wait: the budget and the launch post", false),
+            (
+                "two approvals wait - the budget, and the launch post.",
+                false,
+            ),
+            // re-worded
+            (
+                "Two approvals still wait: the budget and the launch post",
+                false,
+            ),
+            // a changed number, a different question, another kind
+            ("Three approvals wait: the budget and the launch post", true),
+            ("Which name for the launch post?", true),
+        ];
+        for (n, (line, new)) in cases.into_iter().enumerate() {
+            let next = item(10 + n as i64, Answer, 7, line);
+            assert_eq!(!repeats(&items, &next), new, "{line}");
+            assert_eq!(add(&mut items, next), new, "{line}");
+        }
+        assert!(add(
+            &mut items,
+            item(
+                30,
+                Info,
+                3,
+                "Two approvals wait: the budget and the launch post"
+            )
+        ));
+        // the first card is the one he sees, where and when it was posted
+        let first = &items[0];
+        assert_eq!((first.posted_at, first.is_open()), (t(1), true));
+        assert_eq!(
+            first.line,
+            "Two approvals wait: the budget and the launch post"
+        );
+
+        // the session corrects that one item in place
+        let n = open_lines(&items)
+            .iter()
+            .position(|l| l == &first.line.clone())
+            .unwrap()
+            + 1;
+        assert_eq!(
+            reword(
+                &mut items,
+                n,
+                "Two approvals wait: the budget and the post".into()
+            )
+            .unwrap(),
+            "Two approvals wait: the budget and the launch post"
+        );
+        assert_eq!(items[0].posted_at, t(1));
+        assert!(reword(&mut items, 9, "x".into()).is_err());
     }
 
     #[test]

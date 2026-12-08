@@ -218,10 +218,19 @@ fn add_for_you(
         body: None,
         closed: None,
     };
-    let added = for_you::root()
-        .and_then(|root| for_you::update_in(&root, id, |items| for_you::add(items, item)));
-    if let Err(e) = added {
-        tracing::warn!(target: "session.for_you", "For you item not written: {e:#}");
+    let repeated = for_you::root().and_then(|root| {
+        for_you::update_in(&root, id, |items| {
+            let repeated = for_you::repeats(items, &item);
+            for_you::add(items, item);
+            repeated
+        })
+    });
+    match repeated {
+        Ok(true) => println!(
+            "For you: an open item already says this, so nothing was added and it stays as it is"
+        ),
+        Ok(false) => {}
+        Err(e) => tracing::warn!(target: "session.for_you", "For you item not written: {e:#}"),
     }
 }
 
@@ -1194,6 +1203,14 @@ pub enum ForYouCommands {
         #[arg(required = true)]
         numbers: Vec<usize>,
     },
+    /// Change one open item's line in place; its card, time and place stay
+    Update {
+        /// Item number, as `aoe session for-you` lists it
+        number: usize,
+        /// The corrected line
+        #[arg(required = true)]
+        line: Vec<String>,
+    },
     /// Give an open item a new score, 0 to 10
     Score {
         /// Item number, as `aoe session for-you` lists it
@@ -1213,8 +1230,8 @@ pub struct ForYouArgs {
     command: Option<ForYouCommands>,
 }
 
-/// `aoe session for-you`: list, drop or re-score the session's open For you
-/// items. Spec: docs/guides/session-for-you.md, "The session keeps its queue current".
+/// `aoe session for-you`: list, update, drop or re-score the session's open For you
+/// items. Spec: docs/guides/session-for-you.md, "What the session runs".
 pub fn run_for_you(profile: &str, args: ForYouArgs) -> Result<()> {
     use crate::session::for_you;
     let env_id = std::env::var(crate::tmux::env::AOE_INSTANCE_ID_KEY).ok();
@@ -1229,6 +1246,16 @@ pub fn run_for_you(profile: &str, args: ForYouArgs) -> Result<()> {
             })?? {
                 println!("Dropped: {line}");
             }
+        }
+        Some(ForYouCommands::Update { number, line }) => {
+            let line = line
+                .join(" ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            let before =
+                for_you::update_in(&root, &id, |items| for_you::reword(items, number, line))??;
+            println!("Updated: {before}");
         }
         Some(ForYouCommands::Score { number, score }) => {
             let line =
