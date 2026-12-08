@@ -38,9 +38,13 @@ it("lists what the session tells you, each item whole; an answer reaches the age
   render(<ForYouPane sessionId="s1" />);
   const listed = await screen.findAllByTestId("for-you-item");
   expect(listed.map((li) => li.dataset.state)).toEqual(["answer", "info"]);
-  expect(within(listed[0]!).getByText("Needs you · 7")).toBeTruthy();
+  // each kind is a section of its own, counted in the summary above them
+  expect(screen.getAllByTestId("for-you-section").map((s) => s.dataset.state)).toEqual(["answer", "info"]);
+  expect(within(screen.getByTestId("for-you-summary")).getByText("1 need you")).toBeTruthy();
+  expect(within(screen.getByTestId("for-you-summary")).getByText("1 to read")).toBeTruthy();
+  expect(within(listed[0]!).getByRole("img", { name: "Priority 7 of 10" })).toBeTruthy();
   expect(within(listed[0]!).getByText("Every task sits under the task above it.")).toBeTruthy();
-  expect(within(listed[1]!).getByText("For you · 3")).toBeTruthy();
+  expect(within(listed[1]!).getByRole("img", { name: "Priority 3 of 10" })).toBeTruthy();
 
   fireEvent.click(within(listed[0]!).getByText("Build it as drawn"));
   // Viktor, 7 Dec: a reply on an item arrived bare, without what it answered. The answer goes

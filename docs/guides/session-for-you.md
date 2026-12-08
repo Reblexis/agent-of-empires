@@ -45,6 +45,29 @@ aoe session priority 0 --state done "Block 1 finished; the session can be closed
 Items are kept in `<app_dir>/for-you/<session id>.json`, the newest 50 per
 session.
 
+## Pictures in an item
+
+The body is markdown, and the queue draws what a session wants to show rather
+than leaving it as text:
+
+- A ` ```chart ` block becomes a bar chart: one `label: value` per line (`|`
+  or `=` also separate them), the number first in the value and anything after
+  it kept as its unit, and an optional `# title` line. Bars start from zero, so
+  negative values extend left. A block with no number stays as code.
+
+  ````md
+  ```chart
+  # Annual return (%)
+  Momentum: 22.7%
+  Baseline: 17.1%
+  ```
+  ````
+
+- A ` ```diff ` block colors its added and removed lines and counts them.
+- A checklist (`- [x]` / `- [ ]`) shows a progress bar with how many are done.
+- Tables keep the conversation's table style; other fenced code is
+  highlighted.
+
 ## When an item leaves the queue
 
 An item stays until you have seen or answered it, or the session drops it:
@@ -125,9 +148,14 @@ in `$AOE_INSTANCE_ID`; `--session <id or title>` names another.
 - **Session list**: a row whose session has open items shows their number as
   a badge, on the desktop and the phone.
 - **Order**: Needs you items first, then For you and Done items; within each,
-  highest score first, then newest first. Each item shows its kind, its score,
-  its line, the time, and its body. A Needs you item has a box to answer and
-  Done; a For you or Done item has Seen. They are hidden in read-only mode.
+  highest score first, then newest first. The queue groups them under a
+  **Needs you**, **For you** and **Done** heading with its count, below a bar
+  summing up how many of each are open. Each item shows its score as a
+  ten-cell meter, how long ago it came, its line, and its body. A long For
+  you or Done body folds with **Show all**; a Needs you body always shows
+  whole. A Needs you item has its options as numbered choices, a box to
+  answer and Done; a For you or Done item has Seen. They are hidden in
+  read-only mode.
 
 The queue belongs to the session. The [Inbox](session-inbox.md) is the list
 across sessions and keeps its own rules; nothing here is sent to any central

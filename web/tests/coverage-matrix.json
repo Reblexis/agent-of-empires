@@ -4958,18 +4958,21 @@
       "risk": "medium",
       "specs": [
         "src/components/__tests__/ForYouPane.test.tsx",
+        "src/components/__tests__/ForYouBody.test.tsx",
         "src/lib/__tests__/paneLayout.test.ts",
         "src/lib/__tests__/forYouColumn.test.ts",
         "src/components/__tests__/DockGroups.test.tsx"
       ],
       "components": [
         "web/src/components/ForYouPane.tsx",
+        "web/src/components/ForYouBody.tsx",
+        "web/src/lib/forYouChart.ts",
         "web/src/lib/forYouDrafts.ts",
         "web/src/components/TerminalView.tsx",
         "web/src/components/ReadingPane.tsx",
         "web/src/components/sidebar/SessionRow.tsx"
       ],
-      "notes": "Each session's queue of what it tells you beside its terminal: items in order, answer and Done close them, read-only hides both; an answer being typed is kept across reloads and when its item leaves the queue; one tap from Read and Terminal on the phone."
+      "notes": "Each session's queue of what it tells you beside its terminal: items in order, answer and Done close them, read-only hides both; an answer being typed is kept across reloads and when its item leaves the queue; one tap from Read and Terminal on the phone; items grouped by kind under a summary, each with its score meter, and a body's chart, diff and checklist blocks drawn."
     }
   ]
 }
