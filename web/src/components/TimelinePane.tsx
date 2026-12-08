@@ -16,7 +16,7 @@ import {
 import type { SessionResponse } from "../lib/types";
 import { ReplaySection } from "./ReplaySection";
 
-const REPLAY_SHOWN = true;
+const REPLAY_SHOWN = false;
 import { TaskCardBody, TaskRing, WindowBar } from "./TaskRowParts";
 import { useHoverCard } from "../hooks/useHoverCard";
 import { useOwnSeconds } from "../hooks/useTaskGroups";
