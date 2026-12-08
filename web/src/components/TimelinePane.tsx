@@ -483,7 +483,7 @@ export function TimelinePane({
                 <p
                   role="status"
                   data-testid="timeline-mark"
-                  className={`mt-2 flex items-center gap-2 px-2 text-xs ${marked.saved ? "text-text-secondary" : "text-status-error"}`}
+                  className={`sticky top-0 z-10 mt-2 flex items-center gap-2 bg-surface-900 px-2 py-1 text-xs ${marked.saved ? "text-text-secondary" : "text-status-error"}`}
                 >
                   <span>
                     #{marked.task}{" "}
