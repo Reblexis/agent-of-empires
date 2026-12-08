@@ -40,6 +40,9 @@ struct Task {
     /// The number of the task this one is part of.
     #[serde(default)]
     parent: Option<u64>,
+    /// `controller` when he works on it himself, `worker` when sessions do.
+    #[serde(default, rename = "type")]
+    kind: Option<String>,
     #[serde(default, skip_deserializing)]
     session_refs: Vec<String>,
     #[serde(default, skip_deserializing)]

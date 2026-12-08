@@ -82,18 +82,21 @@ function SortableTab({ id, location, groupIndex, isActive, desc, onActivate, onC
         type="button"
         role="tab"
         aria-selected={isActive}
+        aria-label={desc.title}
+        title={desc.title}
         data-testid={`pane-tab-${id}`}
         onClick={() => onActivate(id)}
         {...listeners}
-        className="flex items-center gap-1 pl-2 pr-1 cursor-pointer min-w-0 touch-none"
+        className={`flex items-center gap-1 cursor-pointer min-w-0 touch-none ${isActive ? "pl-2 pr-1" : "px-2 py-1"}`}
       >
         <PaneIcon icon={desc.icon} iconAssetUrl={desc.iconAssetUrl} className="size-3.5 shrink-0" />
-        <span className="text-[11px] font-medium truncate max-w-[10rem]">{desc.title}</span>
+        {/* Only the active tab names itself, so every tab of a full strip stays in view. */}
+        {isActive && <span className="text-[11px] font-medium truncate max-w-[10rem]">{desc.title}</span>}
       </button>
       <button
         type="button"
         onClick={() => onClose(id)}
-        className={`${btn} mr-1`}
+        className={`${btn} mr-1 ${isActive ? "" : "hidden group-hover:flex"}`}
         title={`Close ${name}`}
         aria-label={`Close ${name}`}
       >

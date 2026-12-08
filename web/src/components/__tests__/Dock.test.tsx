@@ -43,6 +43,19 @@ describe("Dock", () => {
     expect(queryByTestId("body-diff")).toBeNull();
   });
 
+  // Viktor, 7 Dec 2026: "i dont see the utiltiy tab" (it sat past the right edge of a full strip).
+  it("names only the active tab so the Utility tab of a full right dock stays in view", () => {
+    const { getByTestId } = renderDock({
+      tabs: ["context", "timeline", "inbox", "utility"],
+      active: "context",
+    });
+    expect(getByTestId("pane-tab-context").textContent).toBe("Context");
+    const utility = getByTestId("pane-tab-utility");
+    expect(utility.textContent).toBe("");
+    expect(utility.getAttribute("aria-label")).toBe("Utility");
+    expect(utility.getAttribute("title")).toBe("Utility");
+  });
+
   it("routes tab clicks, close, move, and new-terminal controls to their callbacks", () => {
     const onActivate = vi.fn();
     const onClose = vi.fn();

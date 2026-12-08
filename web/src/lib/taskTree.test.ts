@@ -4,7 +4,8 @@ import type { PlannerSnapshot, PlannerTask } from "./plannerTimeline";
 import {
   buildTaskTree,
   formatMinutes,
-  holdsListed,
+  orderParts,
+  orphans,
   rowFacts,
   taskClock,
   timelineSections,
@@ -235,19 +236,68 @@ describe("the Timeline's rows (docs/guides/web-dashboard.md)", () => {
 
   // Viktor, 6 Dec 2026: "timelnie again needs to know that tasks have subtasasks.. i dont think its preoprly
   // hierarchized".
-  it("every listed task is drawn inside every task above it, from the topmost down, each top once", () => {
-    const { sections, listed, path } = timelineSections(tree, tasks, now);
+  it("the task on now and its parents come first and open; every other top task follows", () => {
+    const { sections, open } = timelineSections(tree, tasks, now);
     expect(sections.map((sec) => [sec.label, sec.nodes.map((n) => n.task.number)])).toEqual([
-      // #2295 and #2334 sit inside the done #2037.
-      ["Open now", [2037, 1974, 2232, 2091]],
-      // #2294 sits inside #2053, drawn here; #2053 is then not drawn again.
-      ["Upcoming", [2053]],
+      // On now by start: the workday, then #2334 inside #2295 inside #2037; next: #2294 inside #2053. The missed
+      // #2232 is not on.
+      ["Now and next", [1974, 2037, 2053]],
+      ["Other work", [2232, 2091]],
     ]);
-    expect([...path].sort()).toEqual([2037, 2053, 2295]);
-    expect(listed.has(2334) && listed.has(2294) && !listed.has(2037)).toBe(true);
-    const block = tree.byNumber.get(2295)!;
-    expect(sections[0]!.nodes[0]!.parts).toEqual([block]);
-    expect(block.parts.filter((p) => holdsListed(p, listed)).map((p) => p.task.number)).toEqual([2334]);
+    expect([...open].sort()).toEqual([1974, 2037, 2295, 2334]);
+  });
+
+  // Viktor, 7 Dec 2026: "the nesting itself or prioritization in the timleine should only be based on what is the next
+  // active / controller task going to be", "let's not do the unnesting for now".
+  it("the Timeline is ordered by his attention: the task on now, his next controller tasks, then the background", () => {
+    const at = "2026-12-07T14:07:00";
+    const day = [
+      t(2403, { title: "Get 10 creators who paid", startDate: "2026-12-07", dueDate: "2026-12-13T23:59" }),
+      t(2295, { parent: 2403, type: "controller", startDate: "2026-12-07T12:50", dueDate: "2026-12-07T14:20" }),
+      // A /do-subtask slot: untyped, a controller by its window.
+      t(2268, { parent: 2295, startDate: "2026-12-07T13:40", dueDate: "2026-12-07T14:20" }),
+      t(2407, { parent: 2295, type: "worker", startDate: "2026-12-07T13:00", dueDate: "2026-12-08" }),
+      t(2269, { parent: 2295, startDate: "2026-12-06", dueDate: "2026-12-11" }),
+      t(2402, { parent: 2403, startDate: "2026-12-07T16:20", dueDate: "2026-12-07T17:50" }),
+      t(2399, { parent: 2403, startDate: "2026-12-07T14:35", dueDate: "2026-12-07T16:05" }),
+      t(2404, { parent: 2403, startDate: "2026-12-07T11:25", dueDate: "2026-12-07T12:15", status: "unmarked" }),
+      t(2342, { parent: 2403, startDate: "2026-12-07", dueDate: "2026-12-08" }),
+      t(2037, { startDate: "2026-12-06", dueDate: "2026-12-11" }),
+      t(1974, { type: "worker", startDate: "2026-12-07T13:00", dueDate: "2026-12-07T18:30" }),
+      t(2600, { startDate: "2026-12-07T20:00", dueDate: "2026-12-07T20:30" }),
+    ];
+    const dayTree = buildTaskTree(snap(day, [t(2332, { parent: 2295, status: "done" })]), []);
+    const { sections, open } = timelineSections(dayTree, day, at);
+    expect(sections.map((sec) => [sec.label, sec.nodes.map((n) => n.task.number)])).toEqual([
+      ["Now and next", [2403, 2600]],
+      ["Other work", [1974, 2037]],
+    ]);
+    // Only the branch of the task on now is open; the next block is closed.
+    expect([...open].sort()).toEqual([2268, 2295, 2403]);
+    const order = (n: number) => {
+      const o = orderParts(dayTree.byNumber.get(n)!, at);
+      return [o.lead, o.workers, o.done].map((list) => list.map((p) => p.task.number));
+    };
+    expect(order(2403)).toEqual([[2295, 2399, 2402, 2404], [2342], []]);
+    expect(order(2295)).toEqual([[2268], [2269, 2407], [2332]]);
+    // #2410, 7 Dec 2026: an open worker with no session and no controller above it whose slot is running or ahead.
+    const orphanTree = buildTaskTree(
+      snap([
+        ...day,
+        t(2700, { parent: 2404, type: "worker" }),
+        t(2701, { parent: 2399, type: "worker" }),
+        t(2702, { parent: 2403, type: "worker" }),
+        t(2703, { parent: 2403, type: "worker" }),
+        t(2704, { parent: 2403, type: "worker", status: "done" }),
+      ]),
+      [s("busy", { task: 2703 })],
+    );
+    // Under the passed #2404: orphan; under the coming #2399: not; under the week goal only: orphan, like the workday
+    // #1974 with nothing above it; with a session:
+    // not; done: not.
+    expect([...orphans(orphanTree, at)].sort()).toEqual([1974, 2700, 2702]);
+    const on = (n: number) => rowFacts(dayTree.byNumber.get(n)!, at, zone, false).on;
+    expect([2268, 2295, 2403, 1974].map(on)).toEqual([true, true, false, false]);
   });
 
   it("a row says what runs, for how long and how long is left, at any depth", () => {
@@ -271,8 +321,8 @@ describe("the Timeline's rows (docs/guides/web-dashboard.md)", () => {
       [1985, false, { on: false, timeIn: null, timeLeft: null, share: null, working: "working", meta: ["you 2m"] }],
       [2296, false, { on: false, working: null, meta: ["no session"] }],
       [2332, false, { on: false, timeIn: null, timeLeft: null, meta: [] }],
-      // A workday without a session holds the time and is not the task on now.
-      [1974, true, { on: false, timeIn: "2h 28m in", timeLeft: "3h 02m left", meta: ["13:00 to 18:30"] }],
+      // An untyped workday of a day or less is his: on, with or without a session.
+      [1974, true, { on: true, timeIn: "2h 28m in", timeLeft: "3h 02m left", meta: ["13:00 to 18:30"] }],
       // A window from another day says only what is left.
       [2091, true, { timeIn: null, timeLeft: "17h 02m left", meta: ["Sat 11:50 to Mon 08:30"] }],
       [2294, true, { on: false, soon: "in 1h 02m", timeLeft: null, meta: ["16:30 to 18:00"] }],

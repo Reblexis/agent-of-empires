@@ -50,14 +50,14 @@ it("shows loading, timezone, now and timed work without a write control", async 
   expect(screen.getByText("America/Los_Angeles")).toBeTruthy();
   expect(screen.getByTestId("timeline-now").textContent).toContain("13:30");
   expect(screen.getByText("Synthetic review")).toBeTruthy();
-  expect(screen.getByText("Upcoming")).toBeTruthy();
+  expect(screen.getByText("Now and next")).toBeTruthy();
   expect(screen.queryAllByRole("button")).toHaveLength(0);
   expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
   await act(async () => {
     vi.advanceTimersByTime(30 * 60 * 1000);
   });
   expect(screen.getByTestId("timeline-now").textContent).toContain("14:00");
-  expect(screen.getByText("Open now")).toBeTruthy();
+  expect(screen.getByTestId("timeline-task-42").firstElementChild!.className).toContain("bg-brand-400");
 });
 
 it("retains stale data on failure and recovers automatically", async () => {
@@ -148,6 +148,7 @@ it("tasks nest under the tasks above them, open down to what runs now, with time
       { ...part, id: "c", number: 44, title: "A part of a part", parent: 43 },
       { ...base, id: "e", number: 46, title: "Later", startDate: "2026-10-26T16:00", dueDate: "2026-10-26T17:00" },
       { ...part, id: "f", number: 47, title: "Inside later", parent: 46 },
+      { ...part, id: "g", number: 48, title: "Nobody on it", type: "worker" as const },
     ],
     linked: [
       { ...part, id: "r", number: 40, title: "The block above", status: "done" },
@@ -166,10 +167,15 @@ it("tasks nest under the tasks above them, open down to what runs now, with time
   const top = screen.getByTestId("timeline-task-40");
   const on = screen.getByTestId("timeline-task-42");
   expect(top.contains(on)).toBe(true);
-  expect(on.contains(screen.getByTestId("timeline-task-43"))).toBe(true);
-  // The block above is open only down to the task listed now.
+  // Viktor, 7 Dec 2026: background (worker) parts fold into one row, done parts into another.
+  expect(screen.queryByTestId("timeline-task-43")).toBeNull();
   expect(screen.queryByText("A sibling")).toBeNull();
-  expect(screen.getByText("1 more subtasks, 1 done")).toBeTruthy();
+  const fold = (id: string) => within(screen.getByTestId(`timeline-fold-${id}`)).getAllByRole("button")[0]!;
+  expect(fold("42:workers").textContent).toBe("1 background task · 1 working");
+  act(() => fold("42:workers").click());
+  expect(on.contains(screen.getByTestId("timeline-task-43"))).toBe(true);
+  act(() => fold("40:done").click());
+  expect(screen.getByText("A sibling")).toBeTruthy();
   expect(on.textContent).toContain("30m in");
   expect(on.textContent).toContain("1h 30m left");
   expect(on.textContent).toContain("1 working");
@@ -177,6 +183,7 @@ it("tasks nest under the tasks above them, open down to what runs now, with time
   expect(on.textContent).toContain("1 of 2 done");
   // 50% and 100% over two parts.
   expect(on.textContent).toContain("75%");
+  act(() => fold("42:done").click());
   expect(screen.getByText("A done part")).toBeTruthy();
   expect(screen.queryByText("A part of a part")).toBeNull();
   expect(screen.queryByText("Inside later")).toBeNull();
@@ -195,16 +202,19 @@ it("tasks nest under the tasks above them, open down to what runs now, with time
 
   // Any depth: the part opens to its own part, which is where the agent runs.
   act(() => screen.getByRole("button", { name: "Show #43 and its subtasks" }).click());
+  act(() => fold("43:workers").click());
   const deep = screen.getByTestId("timeline-task-44");
   expect(screen.getByTestId("timeline-task-43").contains(deep)).toBe(true);
   // Where the agent runs, its ring is green.
   expect(within(deep).getByTestId("task-ring").getAttribute("data-running")).toBe("true");
   expect(deep.textContent).toContain("0%");
   expect(deep.textContent).not.toContain("left");
-  act(() => screen.getByText("1 more subtasks, 1 done").click());
-  expect(screen.getByText("A sibling")).toBeTruthy();
   act(() => screen.getByRole("button", { name: "Hide #42 and its subtasks" }).click());
   expect(screen.queryByText("A part")).toBeNull();
+
+  // #2410, 7 Dec 2026: a worker nobody works on, with no slot of his coming, is flagged.
+  expect(row(48).textContent).toContain("orphan");
+  expect(row(46).textContent).not.toContain("orphan");
 
   // A name opens the task's main session; a task without one is no button.
   act(() => screen.getByRole("button", { name: "Synthetic review" }).click());
@@ -271,16 +281,16 @@ it("an open task shows its done criteria, and the rest of the task on a tap or o
   expect(screen.getByTestId("timeline-task-details-46").textContent).toBe("Done when: it is later.");
 });
 
-it("Viktor 6 Dec: one click must never stall aoe, so Replay stays hidden until its read is cheap", async () => {
+it("the replay is one tap away at the top and loads only when chosen", async () => {
   get.mockResolvedValue(snapshot);
-  // Even a browser that last chose Replay gets Tasks.
-  localStorage.setItem("aoe.timeline.view", "replay");
+  localStorage.removeItem("aoe.timeline.view");
   render(<TimelinePane />);
   await act(async () => {
     await Promise.resolve();
   });
-  expect(screen.queryByRole("tab", { name: "replay" })).toBeNull();
   expect(screen.queryByTestId("replay-view")).toBeNull();
-  expect(screen.getByText("Synthetic review")).toBeTruthy();
+  fireEvent.click(screen.getByRole("tab", { name: "replay" }));
+  expect(screen.getByTestId("replay-view")).toBeTruthy();
+  expect(localStorage.getItem("aoe.timeline.view")).toBe("replay");
   localStorage.removeItem("aoe.timeline.view");
 });

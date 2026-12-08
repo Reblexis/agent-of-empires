@@ -11,7 +11,7 @@ The dashboard is the home screen of the web app: a workspace sidebar on the left
 - **Top bar** carries the command palette, the right-panel picker, and the overflow menu.
 - **Home screen** (no session selected) shows a count of running, waiting, and error sessions. It shows no Inbox: in aoe mode the list's colors say what needs you, and the Inbox stays a dock tab.
 
-The dock starts with Context, Timeline, Inbox and Utility. Diff and the starter Terminal tab are
+The dock starts with Context, Timeline, Inbox and Utility. Only the active tab shows its name; the others show their icon, named on hover, so every tab of a strip stays in view. Diff and the starter Terminal tab are
 opt-in through the panel picker; existing layouts drop those two starter tabs
 once and disable their auto-open preferences, preserving additional terminals and their running shells. Manually reopened
 tabs stay open. Auto-open preferences still apply to new sessions.
@@ -46,8 +46,7 @@ The **Timeline** tab shows the planner's now marker and its tasks as a tree,
 read-only: a task expands to its parts, the task on now shows its time in and
 time left, and clicking a task opens its main session.
 Its top switches between **Tasks** and **Replay** (the choice is kept per
-browser) once a day's replay no longer slows the server; until then Replay is
-hidden and the tab shows Tasks. **Replay** plays back a day minute by minute, and loads only when chosen: the session in front, its
+browser). **Replay** plays back a day minute by minute, and loads only when chosen: the session in front, its
 task, what he sent and what came back ([activity log](../activity-log.md#replay)).
 It stays available across sessions and reloads. See the [planner contract](../web-dashboard.md#planner-timeline)
 for date precision, refresh, timezone and operator setup.
