@@ -2156,6 +2156,7 @@ function AppContent({
                   onNewTerminal={serverAbout?.read_only ? undefined : () => addTerminal("right")}
                   onResize={setGroupWidth}
                   onCollapse={setGroupCollapsed}
+                  onSplit={(id, after) => placeTab(id, { dock: "right", group: after + 1, newGroup: true })}
                 />
               </div>
             }

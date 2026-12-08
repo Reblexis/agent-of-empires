@@ -29,6 +29,8 @@ interface Props {
   onResize?: (group: number, width: number) => void;
   /** Right dock: fold a column to a strip or open it again. */
   onCollapse?: (group: number, collapsed: boolean) => void;
+  /** Right dock: move a tab into a new column after the given one. */
+  onSplit?: (id: string, afterGroup: number) => void;
 }
 
 /** The bar between two right-dock columns: dragging it sets the width of the column on its left. */
@@ -81,6 +83,7 @@ export function DockGroups({
   onNewTerminal,
   onResize,
   onCollapse,
+  onSplit,
 }: Props) {
   const columns = useRef(new Map<number, HTMLDivElement>());
   if (groups.length === 0) return null;
@@ -144,6 +147,7 @@ export function DockGroups({
                 onClose={onClose}
                 onMove={onMove}
                 onNewTerminal={onNewTerminal}
+                onSplit={isRight && onSplit ? (id) => onSplit(id, g.group) : undefined}
                 onCollapse={isRight && onCollapse && groups.length > 1 ? () => onCollapse(g.group, true) : undefined}
               />
             </div>
