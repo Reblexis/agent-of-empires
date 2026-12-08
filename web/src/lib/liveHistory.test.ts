@@ -120,6 +120,35 @@ describe("mergeFrame", () => {
     }
   });
 
+  it("a message arriving while you read never leaves an empty top above it", () => {
+    // Viktor, 7 Dec 2026: "why does this session keep having empty top ? iam losing the conversiaotn..". The download
+    // reads tmux's history (trimmed to 1959 lines), the live stream counts its own grid's (2000): the counts never
+    // agree, so each frame used to drop the copy and show ~1960 blank rows above the newest message.
+    const all = lines(3000);
+    const message = ["❯ #2416 path view is at the top", "  of the doc."];
+    const cases = [
+      { name: "stream counts more history than tmux kept", downloaded: 1959, live: 2000 },
+      { name: "tmux dropped its oldest tenth between frames", downloaded: 2000, live: 1800 },
+    ];
+    for (const { name, downloaded, live } of cases) {
+      const first = mergeFrame(null, frameOf(all.slice(-downloaded), screen, downloaded, downloaded));
+      let cache = first.cache;
+      let content = all;
+      // Two frames in a row, so a copy that only survives one does not pass.
+      for (const arrived of [message, lines(5, 9000)]) {
+        content = [...content, ...arrived];
+        const r = mergeFrame(cache, frameOf(content.slice(-live), screen, live, 30));
+        cache = r.cache;
+        const shown = rendered(r.frame).slice(0, -screen.length);
+        expect(r.complete, name).toBe(true);
+        const kept = Math.min(downloaded, live);
+        expect(shown.slice(-kept), name).toEqual(content.slice(-kept));
+        // Blank rows above the copy (the component's spacer) only for lines the download never had.
+        expect(r.frame.history - shown.length, name).toBeLessThanOrEqual(Math.max(0, live - downloaded));
+      }
+    }
+  });
+
   it("style from an older capture never bleeds into lines spliced after it", () => {
     // tmux emits SGR only on change, so a cached line can leave bold on;
     // the next capture's first line starts from the default style.

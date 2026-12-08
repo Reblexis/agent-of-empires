@@ -23,6 +23,8 @@ export interface HistoryCache {
   lines: string[];
   /** tmux `#{history_size}` the lines were aligned to. */
   history: number;
+  /** Started from a frame carrying the whole history and extended only by proven appends since. */
+  whole?: boolean;
 }
 
 export interface MergeResult {
@@ -56,14 +58,14 @@ function appendedSince(cache: HistoryCache, f: readonly string[], history: numbe
   };
   const expected = history - cache.history;
   if (expected >= 0 && matches(expected, false)) return expected;
-  // A count that moved is tmux's own word on how many lines were appended; when they do not overlap, it is a gap.
-  if (expected !== 0) return null;
-  // tmux's history is full: lines appended at the bottom push the oldest out and the count stays put, so the shift
-  // has to be found from the content. A short overlap is no proof (a blank row or a repeated tool line matches by
-  // chance and would splice a long reply's first lines away), so it must cover at least half the frame's history.
+  // The count is no proof when the lines disagree with it: a full history pushes the oldest lines out with the count
+  // unchanged, tmux drops its oldest tenth at once, and the live stream counts its own grid's history while a
+  // download counts tmux's. The shift then has to be found from the content. A short overlap is no proof either (a
+  // blank row or a repeated tool line matches by chance and would splice a long reply's first lines away), so it
+  // must cover at least half the frame's history.
   const minOverlap = Math.min(tail.length, Math.ceil(f.length / 2));
-  for (let a = 1; f.length - a >= minOverlap; a++) {
-    if (matches(a, true)) return a;
+  for (let a = 0; f.length - a >= minOverlap; a++) {
+    if (a !== expected && matches(a, true)) return a;
   }
   return null;
 }
@@ -88,19 +90,23 @@ export function mergeFrame(cache: HistoryCache | null, frame: LiveFrame): MergeR
   const fresh = f.length > 0 ? [RESET + f[0]!, ...f.slice(1)] : [];
 
   let kept: string[];
+  let whole: boolean;
   if (f.length >= history || !cache) {
     kept = fresh;
+    whole = f.length >= history;
   } else if (f.length === 0) {
     // Nothing to align against: an unchanged count keeps the copy, anything else drops it rather than guess.
     kept = cache.history === history ? cache.lines : [];
+    whole = cache.history === history && cache.whole === true;
   } else {
     const a = appendedSince(cache, f, history);
     kept = a == null ? fresh : [...cache.lines.slice(0, Math.max(0, cache.lines.length - (f.length - a))), ...fresh];
+    whole = a != null && cache.whole === true;
   }
   const limit = Math.min(history, HISTORY_CAP_LINES);
   if (kept.length > limit) kept = kept.slice(kept.length - limit);
 
-  const next: HistoryCache = { lines: kept, history };
+  const next: HistoryCache = { lines: kept, history, whole };
   // A screen spliced under the copy without its own capture's history lines starts a capture of its own, so it gets
   // the same reset.
   const screenLines =
@@ -109,6 +115,8 @@ export function mergeFrame(cache: HistoryCache | null, frame: LiveFrame): MergeR
   return {
     cache: next,
     frame: { ...frame, lines: [...kept, ...screenLines] },
-    complete: kept.length >= Math.min(history, HISTORY_CAP_LINES - rows),
+    // A whole copy may hold fewer lines than the frame counts (the stream's grid keeps lines tmux trimmed); a new
+    // download would bring no more.
+    complete: whole || kept.length >= Math.min(history, HISTORY_CAP_LINES - rows),
   };
 }
