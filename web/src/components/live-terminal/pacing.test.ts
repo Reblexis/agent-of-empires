@@ -208,6 +208,25 @@ describe("scroll anchor across a relayout", () => {
     expect(anchoredScrollTop(anchor!, after.spacer, after.layout, LINE_H)).toBeCloseTo(expected);
   });
 
+  it("a new turn printing while you are scrolled up keeps your reading position, though it prints the reply again", () => {
+    // Viktor, 7 Dec 2026: "iam losing the conversiaotn". He reads a reply; a worker's message starts a new turn, the
+    // agent prints the reply once more below it, and more lands at once than a frame covers, so only the newest
+    // lines are loaded. The view used to find his lines in the second copy at the bottom and follow the output.
+    const reply = Array.from({ length: 12 }, (_, i) => `reply line ${i}`);
+    const older = Array.from({ length: 30 }, (_, i) => `older ${i}`);
+    const screen = ["❯", "status"];
+    const before = layout(ones(44), [...older, ...reply, ...screen], 2);
+    const top = 32 * LINE_H; // reading "reply line 2"
+    const anchor = scrollAnchor(top, VIEW_H, 0, before, LINE_H);
+    // 30 lines arrived; the copy restarts from the frame's own 14 history lines, which hold the reprinted reply.
+    const loaded = ["❯ worker message", "", ...reply, ...screen];
+    const after = layout(ones(loaded.length), loaded, 2);
+    const spacer = 42 + 30 - 14;
+    expect(anchoredScrollTop(anchor!, spacer, after, LINE_H, true)).toBeCloseTo(top);
+    // A width change re-wraps the rows, so there the text, not the count, says where the line went.
+    expect(anchoredScrollTop(anchor!, spacer, after, LINE_H, false)).toBeCloseTo((spacer + 4) * LINE_H);
+  });
+
   it("gives up on a position no layout can place", () => {
     expect(scrollAnchor(100, VIEW_H, 2, layout([1, 1]), LINE_H)).toBeNull();
     const pastTheEnd = { line: 9, fromEnd: -5, wrap: 0, fraction: 0, probe: 0, context: [] };

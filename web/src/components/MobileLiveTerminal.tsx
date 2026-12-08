@@ -518,7 +518,16 @@ export function MobileLiveTerminal({
       echoSent(data, delivered, delivered && inputSeq ? inputSeq() : null);
       return delivered;
     },
-    [inputSeq, sendDataRaw, stopMomentum, cancelTouchWheelQueue, echoSent, forwardModeRef, liveDetachedRef, jumpToLatest],
+    [
+      inputSeq,
+      sendDataRaw,
+      stopMomentum,
+      cancelTouchWheelQueue,
+      echoSent,
+      forwardModeRef,
+      liveDetachedRef,
+      jumpToLatest,
+    ],
   );
 
   const pinchRef = useRef<{
@@ -775,6 +784,7 @@ export function MobileLiveTerminal({
     layout: RowLayout;
     lineH: number;
     top: number;
+    cols: number;
   } | null>(null);
   // Jump report (docs/guides/web/terminal.md, `live-terminal.jump`): a move up of more than a row with no upward
   // wheel, press, or touch on the scroller in the last JUMP_INTENT_MS is logged with the scroll geometry.
@@ -889,7 +899,7 @@ export function MobileLiveTerminal({
       const clamped = el.scrollTop >= el.scrollHeight - el.clientHeight - 1;
       const from = clamped ? Math.max(el.scrollTop, prev.top) : el.scrollTop;
       const anchor = scrollAnchor(from, el.clientHeight, prev.spacer, prev.layout, lineH);
-      const top = anchor && anchoredScrollTop(anchor, effectiveSpacerLines, visual, lineH);
+      const top = anchor && anchoredScrollTop(anchor, effectiveSpacerLines, visual, lineH, prev.cols === renderCols);
       if (top != null && Math.abs(top - el.scrollTop) >= 1) el.scrollTop = top;
     }
     anchorLayoutRef.current = {
@@ -897,6 +907,7 @@ export function MobileLiveTerminal({
       layout: visual,
       lineH,
       top: el?.scrollTop ?? 0,
+      cols: renderCols,
     };
     // Match the virtualization window to the pinned position before paint.
     syncView();
@@ -908,6 +919,7 @@ export function MobileLiveTerminal({
     lineH,
     live,
     renderRowCount,
+    renderCols,
     cursorFromEndRef,
     liveDetachedRef,
     pinIfWasAtBottom,
