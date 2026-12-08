@@ -63,6 +63,7 @@ export const HOST_STATE_VARS = new Set([
   "AOE_TELEMETRY_ENDPOINT",
   "AOE_PLANNER_URL",
   "AOE_PLANNER_READ_TOKEN_FILE",
+  "AOE_PLANNER_WRITE_TOKEN_FILE",
   "AOE_UPDATE_API_BASE",
   "AOE_UPDATE_BASE_URL",
   // The session the runner was launched from, and its agent process and capture markers.
