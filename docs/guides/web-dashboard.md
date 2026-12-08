@@ -219,7 +219,8 @@ He marks a task from its row. One tap on the ring of an open task marks it done 
 the planner, and one tap on the ring of a done task opens it again. A task that
 is not done and whose window has ended shows `missed` beside its percent; one
 tap marks it missed. The row changes at once and the Timeline is read again.
-After a mark a line under now names it (`#2064 done`) with Undo for ten seconds;
+After a mark a line under now names it (`#2064 done`) with Undo for ten seconds,
+kept in view while he scrolls;
 Undo writes back the state it had. A mark the planner refuses changes nothing
 and the line says `#2064 not saved`. Where the daemon cannot write to the
 planner the ring and `missed` are not controls.
