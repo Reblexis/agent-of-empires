@@ -14,7 +14,7 @@ const KIND: Record<ForYouItem["state"], { label: string; text: string; bg: strin
 };
 const ORDER: ForYouItem["state"][] = ["answer", "info", "done"];
 /** A long For you or Done body folds past this height; a Needs you body always shows whole. */
-const FOLD_PX = 280;
+const FOLD_PX = 480;
 
 function timeOf(iso: string): string {
   const d = new Date(iso);
@@ -47,26 +47,28 @@ function Body({ text, foldable }: { text: string; foldable: boolean }) {
   }, [text, foldable]);
   const folded = tall && !open;
   return (
-    <div className="relative">
-      <div
-        ref={ref}
-        data-testid="for-you-body"
-        className={`acp-markdown acp-markdown-body break-words text-[13px] leading-relaxed text-text-secondary ${folded ? "overflow-hidden" : ""}`}
-        style={folded ? { maxHeight: FOLD_PX } : undefined}
-      >
-        <ForYouBody text={text} />
-      </div>
-      {folded && (
+    <div>
+      <div className="relative">
         <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-surface-850 to-transparent"
-        />
-      )}
+          ref={ref}
+          data-testid="for-you-body"
+          className={`acp-markdown acp-markdown-body break-words text-[13px] leading-relaxed text-text-secondary ${folded ? "overflow-hidden" : ""}`}
+          style={folded ? { maxHeight: FOLD_PX } : undefined}
+        >
+          <ForYouBody text={text} />
+        </div>
+        {folded && (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-surface-850 to-transparent"
+          />
+        )}
+      </div>
       {tall && (
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
-          className="mt-1 cursor-pointer rounded px-1.5 py-0.5 font-mono text-[11px] text-text-dim hover:bg-surface-800 hover:text-text-secondary"
+          className="mt-1 cursor-pointer rounded px-1.5 py-0.5 font-mono text-[11px] text-text-secondary hover:bg-surface-800 hover:text-text-primary"
         >
           {open ? "Show less" : "Show all"}
         </button>
