@@ -36,6 +36,8 @@ export interface DockLayout {
   closedPlugins: TabId[];
   // Collapsed docks keep their tabs.
   collapsed: Record<DockLocation, boolean>;
+  // For you was given its own column once; after that it stays wherever the user puts it.
+  forYouColumn?: true;
 }
 
 interface LayoutStore {
@@ -97,6 +99,7 @@ function clone(layout: DockLayout): DockLayout {
     nextTerminalIndex: layout.nextTerminalIndex,
     closedPlugins: [...layout.closedPlugins],
     collapsed: { ...layout.collapsed },
+    ...(layout.forYouColumn ? { forYouColumn: true as const } : {}),
   };
 }
 
@@ -125,7 +128,11 @@ function pruneEmpty(layout: DockLayout, dock: DockLocation): void {
 export function addTab(layout: DockLayout, dock: DockLocation, tabId: TabId, activate = true): DockLayout {
   if (dockOf(layout, tabId)) return layout; // already open somewhere
   const next = clone(layout);
-  const group = ensureGroup(next, dock);
+  // For you opens as a column of its own, first.
+  const group =
+    tabId === "foryou" && dock === "right"
+      ? (next.right.unshift({ tabs: [], active: null }), next.right[0]!)
+      : ensureGroup(next, dock);
   group.tabs.push(tabId);
   if (activate || group.active === null) group.active = tabId;
   next.closedPlugins = next.closedPlugins.filter((id) => id !== tabId);
@@ -169,27 +176,20 @@ function ensureInboxTab(layout: DockLayout): DockLayout {
   return addTab(layout, "right", "inbox", false);
 }
 
-/** For you is a right-dock column of its own, first, beside the terminal (docs/guides/session-for-you.md). A For you
- *  the user moved to the bottom dock stays there. */
+/** For you starts as a right-dock column of its own, first, beside the terminal (docs/guides/session-for-you.md).
+ *  That is done once per layout: afterwards it stays wherever the user drags it. */
 function ensureForYouTab(layout: DockLayout): DockLayout {
   if (layout.closedPlugins.includes("foryou")) return layout;
   const at = findTab(layout, "foryou");
-  if (at?.dock === "bottom") return layout;
-  if (at && at.group === 0 && layout.right[0]!.tabs.length === 1) return layout;
+  if (layout.forYouColumn && at) return layout;
+  if (!at) return { ...addTab(layout, "right", "foryou", false), forYouColumn: true };
   const next = clone(layout);
-  const kept = at ? next.right[at.group]! : null;
-  if (at) {
-    const group = next.right[at.group]!;
-    group.tabs = group.tabs.filter((t) => t !== "foryou");
-    if (group.active === "foryou") group.active = group.tabs[0] ?? null;
-    if (group.tabs.length === 0) next.right.splice(at.group, 1);
-  }
-  const column: PaneGroup = { tabs: ["foryou"], active: "foryou" };
-  if (kept && kept.tabs.length === 0) {
-    if (kept.width !== undefined) column.width = kept.width;
-    if (kept.collapsed) column.collapsed = true;
-  }
-  next.right.unshift(column);
+  next.forYouColumn = true;
+  if (at.dock === "bottom" || (at.group === 0 && next.right[0]!.tabs.length === 1)) return next;
+  const group = next.right[at.group]!;
+  group.tabs = group.tabs.filter((t) => t !== "foryou");
+  if (group.active === "foryou") group.active = group.tabs[0] ?? null;
+  next.right.unshift({ tabs: ["foryou"], active: "foryou" });
   return next;
 }
 
@@ -436,6 +436,7 @@ function normalizeDock(v: unknown): DockLayout {
       right: collapsed.right === true,
       bottom: collapsed.bottom === true,
     },
+    ...(o.forYouColumn === true ? { forYouColumn: true as const } : {}),
   };
 }
 

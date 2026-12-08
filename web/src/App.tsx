@@ -900,7 +900,7 @@ function AppContent({
     return task == null ? null : taskLabel(task, taskTitles);
   }, [activeSession, sessions, taskTitles]);
   const allPaneIds: string[] = [
-    ...(caps.cityhall ? [] : ["timeline", "inbox", "utility"]),
+    ...(caps.cityhall ? [] : ["foryou", "timeline", "inbox", "utility"]),
     // CityHall client mode hides the code-inspection panes (diff, files) and
     // the terminal (plus plugin panes below) so only the composer + structured
     // view remain. See #7.

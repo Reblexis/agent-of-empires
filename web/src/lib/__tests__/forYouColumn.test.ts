@@ -45,3 +45,26 @@ it("For you is a column of its own beside the others, and columns keep their wid
   const third = renderHook(() => usePaneLayout("a"));
   expect(third.result.current.layout.right.flatMap((g) => g.tabs)).not.toContain("foryou");
 });
+
+// Viktor, 7 Dec 2026: "it should be more like possible in aoe to just move these next ot each other now there are
+// issue.s.. and i dont see how to open the for you panel anymore..".
+it("a panel he moves next to For you stays there, and For you opens again as its own column", () => {
+  const first = renderHook(() => usePaneLayout("b"));
+  const columns = (h: typeof first) => h.result.current.layout.right.map((g) => g.tabs);
+  expect(columns(first)[0]).toEqual(["foryou"]);
+  // he drags Timeline into For you's column, and Inbox out to a column of its own
+  act(() => first.result.current.placeTab("timeline", { dock: "right", group: 0, index: 1 }));
+  act(() => first.result.current.placeTab("inbox", { dock: "right", group: 2, newGroup: true }));
+  const moved = columns(first);
+  expect(moved[0]).toEqual(["foryou", "timeline"]);
+  expect(moved[2]).toEqual(["inbox"]);
+  first.unmount();
+  // a reload keeps his columns; For you is not pulled out again
+  const again = renderHook(() => usePaneLayout("b"));
+  expect(columns(again)).toEqual(moved);
+  // closed, then opened from the top bar: a column of its own, first
+  act(() => again.result.current.closeTab("foryou"));
+  expect(columns(again).flat()).not.toContain("foryou");
+  act(() => again.result.current.toggleKind("foryou", "right"));
+  expect(columns(again)[0]).toEqual(["foryou"]);
+});

@@ -11,7 +11,7 @@ The dashboard is the home screen of the web app: a workspace sidebar on the left
 - **Top bar** carries the command palette, the right-panel picker, and the overflow menu.
 - **Home screen** (no session selected) shows a count of running, waiting, and error sessions. It shows no Inbox: in aoe mode the list's colors say what needs you, and the Inbox stays a dock tab.
 
-The dock starts with Context, Timeline, Inbox and Utility. A pane's icon shows once, in the top bar, where it opens and closes the pane; a tab shows the pane's name. A tab's close button lies over the tab's end while the pointer is on it, so hovering never moves the other tabs. Diff and the starter Terminal tab are
+The dock starts with Context, Timeline, Inbox and Utility. A pane's icon shows once, in the top bar, where it opens and closes the pane; a tab shows the pane's name, cut short in a narrow column so every tab stays in view. A tab's close button lies over the tab's end while the pointer is on it, so hovering never moves the other tabs. Diff and the starter Terminal tab are
 opt-in through the panel picker; existing layouts drop those two starter tabs
 once and disable their auto-open preferences, preserving additional terminals and their running shells. Manually reopened
 tabs stay open. Auto-open preferences still apply to new sessions.
