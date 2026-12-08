@@ -163,6 +163,10 @@ pub(super) fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/sessions/{id}/reading", get(api::get_session_reading))
         .route("/api/sessions/{id}/for-you", get(api::get_for_you))
         .route(
+            "/api/sessions/{id}/for-you/answer",
+            post(api::post_for_you_answer),
+        )
+        .route(
             "/api/sessions/{id}/for-you/close",
             post(api::post_for_you_close),
         )

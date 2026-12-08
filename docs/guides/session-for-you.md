@@ -53,11 +53,34 @@ An item stays until you have seen or answered it, or the session drops it:
 - **Done**: you pressed Done on a Needs you item without answering it.
 - **Answered**: you answered it from the queue. The answer goes to the session
   as a message from you that names the item it answers: `Re "<line>":
-  <answer>`.
+  <answer>` ([Answering](#answering)).
 - **Dropped**: the session took it out (below).
 - **Skip** on the dashboard (state `done`) closes every open item.
 
 A later turn never closes an item by itself.
+
+## Answering
+
+A Needs you item has an answer box of its own. It grows with what you write;
+Enter sends, Shift+Enter starts a new line.
+
+- **Sending never waits on the terminal.** An answer is taken at once,
+  whatever the session is doing and whatever is in its terminal input box, and
+  the box is free for the next answer. It reaches the agent the way
+  [`aoe send`](send-queue.md) does: through the session's channel when it has
+  one, typed at once when the terminal input is empty, and otherwise held in
+  the session's send queue until that input is empty. Your terminal draft is
+  never touched. Answers arrive in the order you sent them; a working agent
+  takes each when its turn ends.
+- **A draft is never lost.** What you type is saved with its item on every
+  keystroke, in the browser, and is there again after you switch session or
+  tab, close the panel, or reload the page. It is removed when the answer is
+  sent or you close the item yourself.
+- **A draft outlives its item.** When an item leaves the queue while its box
+  holds a draft (the session dropped it, or it was closed elsewhere), the item
+  stays in the queue, marked **No longer open**, with your draft in its box.
+  Nothing is sent for you: Send delivers it as the answer to that item, Discard
+  removes it.
 
 ## The session keeps its queue current
 
@@ -117,6 +140,10 @@ inbox.
 - `GET /api/sessions/{id}/for-you`: `{"items": [{"posted_at", "state",
   "score", "line", "options", "body"}]}`, the open items in the order above; `body` is
   `null` until the turn's reply is found.
+- `POST /api/sessions/{id}/for-you/answer` with `{"posted_at", "message"}`:
+  delivers the message to the session as above and closes that item as
+  answered if it is still open; `{"sent": true, "queued": <held for an empty
+  input>}`; `400` for an empty message, refused in read-only mode.
 - `POST /api/sessions/{id}/for-you/close` with `{"posted_at", "how": "seen" |
   "done" | "answered"}`: closes that item; `400` for anything else, `404` for
   an unknown item, refused in read-only mode.
