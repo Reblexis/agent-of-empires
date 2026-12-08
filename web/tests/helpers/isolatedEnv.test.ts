@@ -65,6 +65,7 @@ const NON_SUFFIX_HOST_STATE: Record<string, string> = {
   AOE_SESSION_SOURCE: "0f0f0f0f-0000-4000-8000-000000000000",
   AOE_PLANNER_URL: "https://host.invalid/planner",
   AOE_PLANNER_READ_TOKEN_FILE: `${HOST}/planner.token`,
+  AOE_PLANNER_WRITE_TOKEN_FILE: `${HOST}/planner.write-token`,
   AOE_TELEMETRY_ENDPOINT: "https://host.invalid/v1/telemetry",
   AOE_TMUX_SOCKET: "/tmp/tmux-1000/aoe.sock",
   AOE_UPDATE_API_BASE: "https://host.invalid/api",
