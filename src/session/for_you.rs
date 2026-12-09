@@ -20,8 +20,8 @@ pub enum How {
     Seen,
     Done,
     Answered,
-    /// The session took it out; items closed by the earlier automatic rule
-    /// were stored as `replaced`.
+    /// Closed by a session under an earlier rule (stored as `dropped` or
+    /// `replaced`); a session can no longer close an item.
     #[serde(alias = "replaced")]
     Dropped,
 }
@@ -35,6 +35,10 @@ pub struct Closed {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Item {
     pub posted_at: DateTime<Utc>,
+    /// Given when the item is added and never changed, so a number a session
+    /// saw earlier names this item or none. 0 only before [`number`] runs.
+    #[serde(default)]
+    pub n: u32,
     pub state: SessionState,
     pub score: u8,
     pub line: String,
@@ -43,8 +47,25 @@ pub struct Item {
     pub options: Vec<String>,
     #[serde(default)]
     pub body: Option<String>,
+    /// The session's note that it is outdated or addressed; it stays open
+    /// until he closes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<Mark>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed: Option<Closed>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MarkKind {
+    Outdated,
+    Addressed,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Mark {
+    pub at: DateTime<Utc>,
+    pub kind: MarkKind,
 }
 
 impl Item {
@@ -73,11 +94,26 @@ pub fn add(items: &mut Vec<Item>, new: Item) -> bool {
         same.score = new.score;
         return false;
     }
+    number(items);
+    let mut new = new;
+    new.n = next_number(items);
     items.push(new);
     if items.len() > MAX_ITEMS {
         items.drain(..items.len() - MAX_ITEMS);
     }
     true
+}
+
+fn next_number(items: &[Item]) -> u32 {
+    items.iter().map(|i| i.n).max().unwrap_or(0) + 1
+}
+
+/// Give every item stored before numbers existed its number, in stored order.
+fn number(items: &mut [Item]) {
+    let first = next_number(items);
+    for (n, item) in (first..).zip(items.iter_mut().filter(|i| i.n == 0)) {
+        item.n = n;
+    }
 }
 
 /// Whether an open item already says `new`: adding it would only respawn the
@@ -114,56 +150,84 @@ fn same_line(a: &str, b: &str) -> bool {
     all >= 5 && shared * 5 >= all * 4 && numbers(&a) == numbers(&b)
 }
 
-/// Change one open item's line in place: the same card, time and place.
-pub fn reword(items: &mut [Item], n: usize, line: String) -> Result<String> {
+/// What a session changes on one of its open cards; `None` keeps that part.
+#[derive(Debug, Default)]
+pub struct Change {
+    pub line: Option<String>,
+    pub body: Option<String>,
+    pub state: Option<SessionState>,
+    pub score: Option<u8>,
+    pub options: Option<Vec<String>>,
+}
+
+/// Edit any part of one open card in place: it keeps its number and time, so
+/// it is the same card with the same draft. Returns its line as it was.
+pub fn edit(items: &mut [Item], n: u32, change: Change) -> Result<String> {
     let item = numbered(items, n)?;
-    Ok(std::mem::replace(&mut item.line, line))
+    let before = item.line.clone();
+    if let Some(line) = change.line {
+        item.line = line;
+    }
+    if let Some(body) = change.body {
+        item.body = Some(body);
+    }
+    if let Some(state) = change.state {
+        item.state = state;
+    }
+    if let Some(score) = change.score {
+        item.score = score;
+    }
+    if let Some(options) = change.options {
+        item.options = options;
+    }
+    Ok(before)
 }
 
-/// The open item shown as number `n` (from 1) in [`open_in_order`].
-fn numbered(items: &mut [Item], n: usize) -> Result<&mut Item> {
-    let posted_at = open_in_order(items)
-        .get(n.wrapping_sub(1))
-        .map(|i| i.posted_at)
-        .with_context(|| format!("no open For you item {n}"))?;
-    Ok(items
+/// Change one open item's line in place: the same card, time and place.
+pub fn reword(items: &mut [Item], n: u32, line: String) -> Result<String> {
+    edit(
+        items,
+        n,
+        Change {
+            line: Some(line),
+            ..Change::default()
+        },
+    )
+}
+
+/// The open item whose fixed number is `n`; an item he closed is never named.
+fn numbered(items: &mut [Item], n: u32) -> Result<&mut Item> {
+    items
         .iter_mut()
-        .find(|i| i.is_open() && i.posted_at == posted_at)
-        .expect("an open item found by its own time"))
+        .find(|i| i.is_open() && i.n == n)
+        .with_context(|| format!("no open For you item #{n}; nothing changed"))
 }
 
-/// The session drops items by their numbers; all or none, so a wrong number
-/// changes nothing. Returns the dropped lines.
-pub fn drop_numbered(
+/// The session marks items outdated or addressed by their numbers; all or
+/// none, so a wrong number changes nothing. The items stay open: only he
+/// closes an item. Returns their lines.
+pub fn mark(
     items: &mut [Item],
-    numbers: &[usize],
+    numbers: &[u32],
+    kind: MarkKind,
     now: DateTime<Utc>,
 ) -> Result<Vec<String>> {
-    let order: Vec<DateTime<Utc>> = open_in_order(items).iter().map(|i| i.posted_at).collect();
-    let mut chosen = Vec::new();
     for &n in numbers {
-        chosen.push(
-            *order
-                .get(n.wrapping_sub(1))
-                .with_context(|| format!("no open For you item {n}"))?,
-        );
+        numbered(items, n)?;
     }
     let mut lines = Vec::new();
     for item in items
         .iter_mut()
-        .filter(|i| i.is_open() && chosen.contains(&i.posted_at))
+        .filter(|i| i.is_open() && numbers.contains(&i.n))
     {
-        item.closed = Some(Closed {
-            at: now,
-            how: How::Dropped,
-        });
+        item.mark = Some(Mark { at: now, kind });
         lines.push(item.line.clone());
     }
     Ok(lines)
 }
 
 /// The session re-scores item `n`, which moves it in the order.
-pub fn rescore(items: &mut [Item], n: usize, score: u8) -> Result<String> {
+pub fn rescore(items: &mut [Item], n: u32, score: u8) -> Result<String> {
     let item = numbered(items, n)?;
     item.score = score;
     Ok(item.line.clone())
@@ -191,13 +255,14 @@ pub fn close(items: &mut [Item], posted_at: DateTime<Utc>, how: How, now: DateTi
 }
 
 /// Open items in display order: Needs you first, then the rest; within each,
-/// highest score first, then newest first.
+/// items not outdated first, then highest score, then newest.
 pub fn open_in_order(items: &[Item]) -> Vec<&Item> {
     let mut open: Vec<&Item> = items.iter().filter(|i| i.is_open()).collect();
     open.sort_by(|a, b| {
         let needs = |i: &Item| i.state == SessionState::Answer;
         needs(b)
             .cmp(&needs(a))
+            .then_with(|| a.mark.is_some().cmp(&b.mark.is_some()))
             .then_with(|| b.score.cmp(&a.score))
             .then_with(|| b.posted_at.cmp(&a.posted_at))
     });
@@ -223,20 +288,25 @@ pub fn listing(items: &[Item]) -> String {
         return "For you: no open items".into();
     }
     let mut out = format!(
-        "For you: {} open item(s). Each stays as it is until he answers it or it is outdated. Nothing new: add no line. \
-         Correct one: `aoe session for-you update <n> \"<line>\"`; outdated or no longer needs him: `aoe session for-you drop <n>...`; \
-         `aoe session for-you score <n> <0-10>`:",
+        "For you: {} open item(s). He clears items himself; each stays until he answers or clears it. Nothing new: add no line. \
+         Numbers never change. Edit one in place: `aoe session for-you update <n> [\"<line>\"] [--body-file <md>] [--state ..] [--score ..]`; tell him one is outdated or already addressed: \
+         `aoe session for-you outdated <n>...` or `addressed <n>...` (it stays, marked); `aoe session for-you score <n> <0-10>`:",
         open.len()
     );
-    for (n, item) in open.iter().enumerate() {
+    for item in open {
         let kind = match item.state {
             SessionState::Answer => "Needs you",
             SessionState::Info => "For you",
             SessionState::Done => "Done",
         };
+        let outdated = match item.mark.as_ref().map(|m| m.kind) {
+            Some(MarkKind::Outdated) => ", outdated",
+            Some(MarkKind::Addressed) => ", addressed",
+            None => "",
+        };
         out.push_str(&format!(
-            "\n  {}. [{kind} {}] {} ({})",
-            n + 1,
+            "\n  #{} [{kind} {}{outdated}] {} ({})",
+            item.n,
             item.score,
             item.line,
             item.posted_at.with_timezone(&chrono::Local).format("%H:%M")
@@ -257,7 +327,11 @@ fn file_of(root: &Path, id: &str) -> Result<PathBuf> {
 pub fn load_in(root: &Path, id: &str) -> Result<Vec<Item>> {
     let path = file_of(root, id)?;
     match std::fs::read(&path) {
-        Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_default()),
+        Ok(bytes) => {
+            let mut items: Vec<Item> = serde_json::from_slice(&bytes).unwrap_or_default();
+            number(&mut items);
+            Ok(items)
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(e) => Err(e.into()),
     }
@@ -323,7 +397,9 @@ mod tests {
             line: line.into(),
             options: Vec::new(),
             body: None,
+            mark: None,
             closed: None,
+            n: 0,
         }
     }
 
@@ -423,11 +499,7 @@ mod tests {
         );
 
         // the session corrects that one item in place
-        let n = open_lines(&items)
-            .iter()
-            .position(|l| l == &first.line.clone())
-            .unwrap()
-            + 1;
+        let n = first.n;
         assert_eq!(
             reword(
                 &mut items,
@@ -442,48 +514,171 @@ mod tests {
     }
 
     #[test]
-    fn the_session_drops_and_rescores_its_items_by_their_numbers() {
+    fn the_session_marks_and_rescores_its_items_by_their_fixed_numbers() {
         use SessionState::*;
         let mut items = Vec::new();
-        add(&mut items, item(1, Info, 3, "Build started"));
-        add(&mut items, item(2, Answer, 7, "Approve the budget?"));
-        add(&mut items, item(3, Info, 4, "Build deployed"));
-        // 1 Approve, 2 Build deployed, 3 Build started
+        add(&mut items, item(1, Info, 3, "Build started")); // #1
+        add(&mut items, item(2, Answer, 7, "Approve the budget?")); // #2
+        add(&mut items, item(3, Info, 4, "Build deployed")); // #3
         assert_eq!(
-            drop_numbered(&mut items, &[3], t(9)).unwrap(),
+            mark(&mut items, &[1], MarkKind::Outdated, t(9)).unwrap(),
             ["Build started"]
         );
-        // a wrong number drops nothing at all
-        assert!(drop_numbered(&mut items, &[1, 7], t(9)).is_err());
-        assert!(drop_numbered(&mut items, &[0], t(9)).is_err());
+        // a wrong number marks nothing at all
+        assert!(mark(&mut items, &[2, 7], MarkKind::Addressed, t(9)).is_err());
+        assert!(mark(&mut items, &[0], MarkKind::Addressed, t(9)).is_err());
+        assert!(items[1].mark.is_none());
+        // a marked item stays open, below the unmarked ones of its kind
+        add(&mut items, item(4, Info, 1, "Tests green")); // #4
         assert_eq!(
             open_lines(&items),
-            ["Approve the budget?", "Build deployed"]
+            [
+                "Approve the budget?",
+                "Build deployed",
+                "Tests green",
+                "Build started"
+            ]
         );
-        let dropped = items.iter().find(|i| i.line == "Build started").unwrap();
-        assert_eq!(dropped.closed.as_ref().map(|c| c.how), Some(How::Dropped));
-        // re-scoring reorders within its kind; Needs you stays first
-        add(&mut items, item(4, Info, 5, "Tests green"));
-        assert_eq!(rescore(&mut items, 3, 8).unwrap(), "Build deployed");
+        assert_eq!(rescore(&mut items, 4, 8).unwrap(), "Tests green");
         assert_eq!(
             open_lines(&items),
-            ["Approve the budget?", "Build deployed", "Tests green"]
+            [
+                "Approve the budget?",
+                "Tests green",
+                "Build deployed",
+                "Build started"
+            ]
         );
-        assert!(rescore(&mut items, 4, 1).is_err());
         let shown = listing(&items);
-        assert!(shown.contains("3 open item(s)"), "{shown}");
+        assert!(shown.contains("4 open item(s)"), "{shown}");
         assert!(
-            shown.contains("1. [Needs you 7] Approve the budget?"),
+            shown.contains("#2 [Needs you 7] Approve the budget?"),
+            "{shown}"
+        );
+        assert!(
+            shown.contains("#1 [For you 3, outdated] Build started"),
             "{shown}"
         );
         // Skip closes every open item
         close_all(&mut items, How::Done, t(10));
         assert!(open_lines(&items).is_empty());
         assert_eq!(listing(&items), "For you: no open items");
-        // items closed by the earlier automatic rule still load, as dropped
+        assert!(
+            rescore(&mut items, 2, 1).is_err(),
+            "a closed item is never named"
+        );
+        // items closed by an earlier rule still load, as dropped
         let old: Closed =
             serde_json::from_str(r#"{"at":"2026-12-07T12:00:00Z","how":"replaced"}"#).unwrap();
         assert_eq!(old.how, How::Dropped);
+    }
+
+    #[test]
+    fn every_part_of_an_open_card_is_editable_in_place() {
+        use SessionState::*;
+        let mut items = Vec::new();
+        add(
+            &mut items,
+            item(1, Answer, 7, "Send the outreach and approve the budget?"),
+        );
+        items[0].body = Some("Two asks: outreach and budget.".into());
+        let change = Change {
+            line: Some("Approve the budget?".into()),
+            body: Some("The outreach was answered; only the budget is left.".into()),
+            state: Some(Answer),
+            score: Some(8),
+            options: Some(vec!["Approve".into(), "Hold".into()]),
+        };
+        assert_eq!(
+            edit(&mut items, 1, change).unwrap(),
+            "Send the outreach and approve the budget?"
+        );
+        let card = &items[0];
+        assert_eq!((card.n, card.posted_at, card.is_open()), (1, t(1), true));
+        assert_eq!(card.line, "Approve the budget?");
+        assert_eq!(
+            card.body.as_deref(),
+            Some("The outreach was answered; only the budget is left.")
+        );
+        assert_eq!((card.state, card.score), (Answer, 8));
+        assert_eq!(card.options, ["Approve", "Hold"]);
+        // a part not named stays as it is
+        edit(
+            &mut items,
+            1,
+            Change {
+                state: Some(Info),
+                ..Change::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            (items[0].state, items[0].line.as_str()),
+            (Info, "Approve the budget?")
+        );
+        assert_eq!(items.len(), 1, "an edit never adds a card");
+        assert!(edit(&mut items, 2, Change::default()).is_err());
+    }
+
+    #[test]
+    fn answered_item_renumbering_does_not_let_a_stale_drop_delete_another_open_item() {
+        use SessionState::*;
+        let mut items = Vec::new();
+        add(&mut items, item(1, Answer, 8, "Re outreach: send it?")); // #1
+        add(&mut items, item(2, Answer, 7, "Block 1 subtasks: right?")); // #2
+                                                                         // he answers #1 on the dashboard; the session still holds the old view
+        assert!(close(&mut items, t(1), How::Answered, t(5)));
+        // the stale `drop 1` names the answered item, not his open ask
+        assert!(mark(&mut items, &[1], MarkKind::Outdated, t(6)).is_err());
+        assert!(reword(&mut items, 1, "x".into()).is_err());
+        let ask = items.iter().find(|i| i.n == 2).unwrap();
+        assert_eq!(ask.line, "Block 1 subtasks: right?");
+        assert!(ask.is_open() && ask.mark.is_none());
+        // a new item never reuses a number
+        add(&mut items, item(3, Info, 3, "Report"));
+        assert_eq!(items.last().unwrap().n, 3);
+    }
+
+    #[test]
+    fn agent_cannot_delete_an_unseen_open_item() {
+        use SessionState::*;
+        let mut items = Vec::new();
+        add(&mut items, item(1, Answer, 7, "Approve the budget?"));
+        add(&mut items, item(2, Info, 4, "Build deployed"));
+        mark(&mut items, &[1], MarkKind::Addressed, t(5)).unwrap();
+        mark(&mut items, &[2], MarkKind::Outdated, t(5)).unwrap();
+        assert!(items.iter().all(Item::is_open), "only he closes an item");
+        assert_eq!(open_lines(&items).len(), 2);
+        assert_eq!(
+            items[0].mark.as_ref().map(|m| m.kind),
+            Some(MarkKind::Addressed)
+        );
+    }
+
+    #[test]
+    fn items_stored_before_numbers_get_fixed_numbers_in_stored_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = r#"[{"posted_at":"2026-12-09T10:00:00Z","state":"answer","score":7,"line":"A","body":null},
+                      {"posted_at":"2026-12-09T11:00:00Z","state":"info","score":3,"line":"B","body":null}]"#;
+        std::fs::write(dir.path().join("abc123.json"), old).unwrap();
+        let ns = |items: Vec<Item>| {
+            items
+                .iter()
+                .map(|i| (i.line.clone(), i.n))
+                .collect::<Vec<_>>()
+        };
+        let first = ns(load_in(dir.path(), "abc123").unwrap());
+        assert_eq!(first, [("A".to_string(), 1), ("B".to_string(), 2)]);
+        assert_eq!(
+            ns(load_in(dir.path(), "abc123").unwrap()),
+            first,
+            "the same on every read"
+        );
+        update_in(dir.path(), "abc123", |items| {
+            add(items, item(3, SessionState::Info, 2, "C"))
+        })
+        .unwrap();
+        assert_eq!(load_in(dir.path(), "abc123").unwrap()[2].n, 3);
     }
 
     #[test]

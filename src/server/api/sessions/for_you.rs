@@ -57,7 +57,7 @@ pub async fn get_for_you(
     .await;
     match read {
         Ok(Ok(items)) => Json(serde_json::json!({ "items": items.iter().map(|i| serde_json::json!({
-            "posted_at": i.posted_at, "state": i.state, "score": i.score, "line": i.line, "options": i.options, "body": i.body,
+            "posted_at": i.posted_at, "n": i.n, "state": i.state, "score": i.score, "line": i.line, "options": i.options, "body": i.body, "mark": i.mark,
         })).collect::<Vec<_>>() }))
         .into_response(),
         Ok(Err(e)) => {

@@ -216,7 +216,9 @@ fn add_for_you(
         line,
         options,
         body: None,
+        mark: None,
         closed: None,
+        n: 0,
     };
     let repeated = for_you::root().and_then(|root| {
         for_you::update_in(&root, id, |items| {
@@ -1197,24 +1199,48 @@ mod tests {
 
 #[derive(clap::Subcommand)]
 pub enum ForYouCommands {
-    /// Take open items out of the queue by their numbers
-    Drop {
-        /// Item numbers, as `aoe session for-you` lists them
+    /// Mark open items outdated by their numbers; they stay until the user clears them
+    #[command(alias = "drop")]
+    Outdated {
+        /// Item numbers, as `aoe session for-you` lists them (`#n`)
         #[arg(required = true)]
-        numbers: Vec<usize>,
+        numbers: Vec<u32>,
     },
-    /// Change one open item's line in place; its card, time and place stay
-    Update {
-        /// Item number, as `aoe session for-you` lists it
-        number: usize,
-        /// The corrected line
+    /// Mark open items already addressed by their numbers; they stay until the user clears them
+    Addressed {
+        /// Item numbers, as `aoe session for-you` lists them (`#n`)
         #[arg(required = true)]
+        numbers: Vec<u32>,
+    },
+    /// Edit any part of one open item in place; its number and time stay
+    Update {
+        /// Item number, as `aoe session for-you` lists it (`#n`)
+        number: u32,
+        /// The corrected line; omitted keeps the line
         line: Vec<String>,
+        /// The card's new body (markdown), replacing the reply shown under the line
+        #[arg(long, conflicts_with = "body_file")]
+        body: Option<String>,
+        /// Read the card's new body from this file (`-` for stdin)
+        #[arg(long)]
+        body_file: Option<std::path::PathBuf>,
+        /// The new kind: answer (Needs you), info (For you) or done
+        #[arg(long, value_enum)]
+        state: Option<crate::session::priority::SessionState>,
+        /// The new score, 0 to 10
+        #[arg(long, value_parser = clap::value_parser!(u8).range(0..=10))]
+        score: Option<u8>,
+        /// The new answer choices, replacing the old ones (repeat for each)
+        #[arg(long = "option")]
+        options: Vec<String>,
+        /// Remove the answer choices
+        #[arg(long, conflicts_with = "options")]
+        no_options: bool,
     },
     /// Give an open item a new score, 0 to 10
     Score {
-        /// Item number, as `aoe session for-you` lists it
-        number: usize,
+        /// Item number, as `aoe session for-you` lists it (`#n`)
+        number: u32,
         /// The new score
         #[arg(value_parser = clap::value_parser!(u8).range(0..=10))]
         score: u8,
@@ -1234,27 +1260,75 @@ pub struct ForYouArgs {
 /// items. Spec: docs/guides/session-for-you.md, "What the session runs".
 pub fn run_for_you(profile: &str, args: ForYouArgs) -> Result<()> {
     use crate::session::for_you;
+    use anyhow::Context;
     let env_id = std::env::var(crate::tmux::env::AOE_INSTANCE_ID_KEY).ok();
     let (_, id) = resolve_home(profile, args.session.as_deref(), env_id.as_deref())?;
     let root = for_you::root()?;
     let now = chrono::Utc::now();
     match args.command {
         None => {}
-        Some(ForYouCommands::Drop { numbers }) => {
+        Some(ForYouCommands::Outdated { numbers }) => {
             for line in for_you::update_in(&root, &id, |items| {
-                for_you::drop_numbered(items, &numbers, now)
+                for_you::mark(items, &numbers, for_you::MarkKind::Outdated, now)
             })?? {
-                println!("Dropped: {line}");
+                println!("Marked outdated, stays until he clears it: {line}");
             }
         }
-        Some(ForYouCommands::Update { number, line }) => {
+        Some(ForYouCommands::Addressed { numbers }) => {
+            for line in for_you::update_in(&root, &id, |items| {
+                for_you::mark(items, &numbers, for_you::MarkKind::Addressed, now)
+            })?? {
+                println!("Marked addressed, stays until he clears it: {line}");
+            }
+        }
+        Some(ForYouCommands::Update {
+            number,
+            line,
+            body,
+            body_file,
+            state,
+            score,
+            options,
+            no_options,
+        }) => {
             let line = line
                 .join(" ")
                 .split_whitespace()
                 .collect::<Vec<_>>()
                 .join(" ");
+            let body = match body_file {
+                Some(path) if path.as_os_str() == "-" => {
+                    let mut text = String::new();
+                    std::io::Read::read_to_string(&mut std::io::stdin(), &mut text)?;
+                    Some(text)
+                }
+                Some(path) => Some(
+                    std::fs::read_to_string(&path)
+                        .with_context(|| format!("cannot read {}", path.display()))?,
+                ),
+                None => body,
+            };
+            let change = for_you::Change {
+                line: (!line.is_empty()).then_some(line),
+                body: body.map(|b| b.trim().to_string()),
+                state,
+                score,
+                options: if no_options {
+                    Some(Vec::new())
+                } else {
+                    (!options.is_empty()).then_some(options)
+                },
+            };
+            if change.line.is_none()
+                && change.body.is_none()
+                && change.state.is_none()
+                && change.score.is_none()
+                && change.options.is_none()
+            {
+                anyhow::bail!("name what to change: a line, --body, --body-file, --state, --score or --option");
+            }
             let before =
-                for_you::update_in(&root, &id, |items| for_you::reword(items, number, line))??;
+                for_you::update_in(&root, &id, |items| for_you::edit(items, number, change))??;
             println!("Updated: {before}");
         }
         Some(ForYouCommands::Score { number, score }) => {

@@ -101,7 +101,9 @@ running session's effective priority is still 0.
   [session-inbox.md](session-inbox.md).
 - **For you** (web): a call with a state and a line also adds an item, with
   the turn's whole reply, to the session's own queue, and prints the queue's
-  open items for the session to keep current; see
+  open items for the session to keep current. The call never closes or
+  replaces an item, and a session never takes one out: you clear items
+  yourself; see
   [session-for-you.md](session-for-you.md).
 
 ## The session state and its color

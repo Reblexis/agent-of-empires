@@ -55,7 +55,8 @@ This document contains the help content for the `aoe` command-line program.
 * [`aoe session priority`↴](#aoe-session-priority)
 * [`aoe session rank`↴](#aoe-session-rank)
 * [`aoe session for-you`↴](#aoe-session-for-you)
-* [`aoe session for-you drop`↴](#aoe-session-for-you-drop)
+* [`aoe session for-you outdated`↴](#aoe-session-for-you-outdated)
+* [`aoe session for-you addressed`↴](#aoe-session-for-you-addressed)
 * [`aoe session for-you update`↴](#aoe-session-for-you-update)
 * [`aoe session for-you score`↴](#aoe-session-for-you-score)
 * [`aoe session refine`↴](#aoe-session-refine)
@@ -1030,8 +1031,9 @@ List the session's open For you items, numbered, or drop or re-score them. See d
 
 ###### **Subcommands:**
 
-* `drop` — Take open items out of the queue by their numbers
-* `update` — Change one open item's line in place; its card, time and place stay
+* `outdated` — Mark open items outdated by their numbers; they stay until the user clears them
+* `addressed` — Mark open items already addressed by their numbers; they stay until the user clears them
+* `update` — Edit any part of one open item in place; its number and time stay
 * `score` — Give an open item a new score, 0 to 10
 
 ###### **Options:**
@@ -1040,28 +1042,58 @@ List the session's open For you items, numbered, or drop or re-score them. See d
 
 
 
-## `aoe session for-you drop`
+## `aoe session for-you outdated`
 
-Take open items out of the queue by their numbers
+Mark open items outdated by their numbers; they stay until the user clears them
 
-**Usage:** `aoe session for-you drop <NUMBERS>...`
+**Usage:** `aoe session for-you outdated <NUMBERS>...`
 
 ###### **Arguments:**
 
-* `<NUMBERS>` — Item numbers, as `aoe session for-you` lists them
+* `<NUMBERS>` — Item numbers, as `aoe session for-you` lists them (`#n`)
+
+
+
+## `aoe session for-you addressed`
+
+Mark open items already addressed by their numbers; they stay until the user clears them
+
+**Usage:** `aoe session for-you addressed <NUMBERS>...`
+
+###### **Arguments:**
+
+* `<NUMBERS>` — Item numbers, as `aoe session for-you` lists them (`#n`)
 
 
 
 ## `aoe session for-you update`
 
-Change one open item's line in place; its card, time and place stay
+Edit any part of one open item in place; its number and time stay
 
-**Usage:** `aoe session for-you update <NUMBER> <LINE>...`
+**Usage:** `aoe session for-you update [OPTIONS] <NUMBER> [LINE]...`
 
 ###### **Arguments:**
 
-* `<NUMBER>` — Item number, as `aoe session for-you` lists it
-* `<LINE>` — The corrected line
+* `<NUMBER>` — Item number, as `aoe session for-you` lists it (`#n`)
+* `<LINE>` — The corrected line; omitted keeps the line
+
+###### **Options:**
+
+* `--body <BODY>` — The card's new body (markdown), replacing the reply shown under the line
+* `--body-file <BODY_FILE>` — Read the card's new body from this file (`-` for stdin)
+* `--state <STATE>` — The new kind: answer (Needs you), info (For you) or done
+
+  Possible values:
+  - `answer`:
+    It needs the user's answer
+  - `info`:
+    Nothing is needed, but what it found is worth reading
+  - `done`:
+    The task is complete and the session can be closed
+
+* `--score <SCORE>` — The new score, 0 to 10
+* `--option <OPTIONS>` — The new answer choices, replacing the old ones (repeat for each)
+* `--no-options` — Remove the answer choices
 
 
 
@@ -1073,7 +1105,7 @@ Give an open item a new score, 0 to 10
 
 ###### **Arguments:**
 
-* `<NUMBER>` — Item number, as `aoe session for-you` lists it
+* `<NUMBER>` — Item number, as `aoe session for-you` lists it (`#n`)
 * `<SCORE>` — The new score
 
 
