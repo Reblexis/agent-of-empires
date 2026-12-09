@@ -106,7 +106,8 @@ a message from you naming the item: `Re "<line>": <answer>`.
   session's channel when it has one, typed at once when the terminal input is
   empty, and otherwise held in the session's send queue until that input is
   empty. Your terminal draft is never touched. Answers arrive in the order you
-  sent them.
+  sent them. While any are held, the queue says so at its top: `N message(s)
+  wait until the terminal input is empty`.
 - **A draft is never lost.** What you type is saved with its item on every
   keystroke, in the browser, and is there again after you switch session or
   tab, close the panel, or reload the page. It is removed when the answer is

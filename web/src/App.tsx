@@ -2012,7 +2012,12 @@ function AppContent({
       if (id === "timeline") return <TimelinePane sessions={sessions} openSessionId={activeSessionId} />;
       if (id === "foryou")
         return (
-          <ForYouPane key={activeSessionId ?? "none"} sessionId={activeSessionId} readOnly={!!serverAbout?.read_only} />
+          <ForYouPane
+            key={activeSessionId ?? "none"}
+            sessionId={activeSessionId}
+            readOnly={!!serverAbout?.read_only}
+            queued={sessions.find((x) => x.id === activeSessionId)?.queued_messages}
+          />
         );
       if (id === "utility")
         return (
