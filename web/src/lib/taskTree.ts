@@ -238,31 +238,63 @@ export function orphans(tree: TaskTree, now: string): ReadonlySet<number> {
   return found;
 }
 
-const holdsOnNow = (node: TaskNode, now: string): boolean =>
-  (!node.place && isOnNow(node.task, now)) || node.parts.some((p) => holdsOnNow(p, now));
-
 const startOf = (task: TreeTask): string => bound(task.startDate, false) ?? bound(task.dueDate, true) ?? "9999";
 
 /** A task's parts in his order of attention (docs/guides/web-dashboard.md, "Planner timeline"). */
 export interface OrderedParts {
-  /** The part holding the task on now, then controller parts by start, those still to come first. */
+  /** The part holding the task on now, then controller parts still to come or running, by start. */
   lead: TaskNode[];
   /** Worker parts, drawn as one folded row. */
   workers: TaskNode[];
+  /** Controller parts whose window has ended and that are not done, drawn as one folded row. */
+  ended: TaskNode[];
   /** Done parts, drawn as one folded row. */
   done: TaskNode[];
 }
 
-export function orderParts(node: TaskNode, now: string): OrderedParts {
+/** A controller task whose window has ended and that is not done: never among the planned. */
+const hasEnded = (node: TaskNode, now: string): boolean => {
+  const due = bound(node.task.dueDate, true);
+  return !node.done && isController(node.task) && !!due && due < now;
+};
+
+const timedWindow = (task: TreeTask) =>
+  task.startDate?.includes("T") && task.dueDate?.includes("T")
+    ? { start: bound(task.startDate, false)!, due: bound(task.dueDate, true)! }
+    : null;
+
+/**
+ * The open parts a task below the top gives up to the task above it: all of them once its window has ended, else
+ * its timed parts whose window begins when its own has ended.
+ */
+function leaving(node: TaskNode, now: string): TaskNode[] {
+  if (node.depth === 0) return [];
   const open = node.parts.filter((p) => !p.done);
-  const on = open.filter((p) => holdsOnNow(p, now));
-  const rank = (p: TaskNode) => (startOf(p.task) > now ? 0 : 1);
-  const controllers = open
+  if (hasEnded(node, now)) return open;
+  const own = timedWindow(node.task);
+  if (!own) return [];
+  return open.filter((p) => {
+    const w = timedWindow(p.task);
+    return !!w && w.start >= own.due;
+  });
+}
+
+export function orderParts(node: TaskNode, now: string): OrderedParts {
+  const left = leaving(node, now);
+  const taken = (p: TaskNode): TaskNode[] => [p, ...leaving(p, now).flatMap(taken)];
+  const open = node.parts.filter((p) => !p.done && !left.includes(p)).flatMap(taken);
+  const ended = open.filter((p) => hasEnded(p, now));
+  const live = open.filter((p) => !ended.includes(p));
+  const holds = (p: TaskNode): boolean =>
+    (!p.place && isOnNow(p.task, now)) || p.parts.some((q) => !leaving(p, now).includes(q) && holds(q));
+  const on = live.filter(holds);
+  const controllers = live
     .filter((p) => !on.includes(p) && isController(p.task))
-    .sort((a, b) => rank(a) - rank(b) || startOf(a.task).localeCompare(startOf(b.task)));
+    .sort((a, b) => startOf(a.task).localeCompare(startOf(b.task)));
   return {
     lead: [...on, ...controllers],
-    workers: open.filter((p) => !on.includes(p) && !controllers.includes(p)),
+    workers: live.filter((p) => !on.includes(p) && !controllers.includes(p)),
+    ended: ended.sort((a, b) => startOf(a.task).localeCompare(startOf(b.task))),
     done: node.parts.filter((p) => p.done),
   };
 }

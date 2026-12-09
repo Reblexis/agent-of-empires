@@ -179,10 +179,18 @@ attention. Under Now and next come the topmost task holding the task on now,
 then the topmost tasks holding his next controller tasks, by their start;
 every other topmost task holding a dated or undated open task follows under
 Other work. Inside every task its parts go in the same order: the part holding
-the task on now, then controller parts by their start, those still to come
-first, then worker parts, folded into one row (`11 background tasks · 6
-working`), then done parts, folded into one row (`3 done`). A folded row opens
-on a tap.
+the task on now, then controller parts still to come or running, by their
+start, then worker parts, folded into one row (`11 background tasks · 6
+working`), then controller parts whose window has ended and that are not done,
+folded into one row (`2 ended`), then done parts, folded into one row (`3
+done`). A folded row opens on a tap.
+
+A part is listed where his time says, whatever it is nested in. A controller
+part whose window has ended is never among the planned ones, whatever its
+parts: its open parts are listed beside it, by their own windows, and under it
+stay only its done ones. A timed part of a timed task whose window begins when
+its parent's has ended (today's Block 2 put inside today's Block 1) is listed
+beside its parent, in the time order. Both hold below a topmost task only.
 
 A task with parts or done criteria has a toggle. At first the task on now and
 every task above it are open; every other task is closed, the next block too.

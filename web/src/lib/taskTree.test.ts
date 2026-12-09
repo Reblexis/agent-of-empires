@@ -279,7 +279,9 @@ describe("the Timeline's rows (docs/guides/web-dashboard.md)", () => {
       const o = orderParts(dayTree.byNumber.get(n)!, at);
       return [o.lead, o.workers, o.done].map((list) => list.map((p) => p.task.number));
     };
-    expect(order(2403)).toEqual([[2295, 2399, 2402, 2404], [2342], []]);
+    // The morning's #2404 has ended unmarked: it is not among the planned.
+    expect(order(2403)).toEqual([[2295, 2399, 2402], [2342], []]);
+    expect(orderParts(dayTree.byNumber.get(2403)!, at).ended.map((p) => p.task.number)).toEqual([2404]);
     expect(order(2295)).toEqual([[2268], [2269, 2407], [2332]]);
     // #2410, 7 Dec 2026: an open worker with no session and no controller above it whose slot is running or ahead.
     const orphanTree = buildTaskTree(
@@ -299,6 +301,38 @@ describe("the Timeline's rows (docs/guides/web-dashboard.md)", () => {
     expect([...orphans(orphanTree, at)].sort()).toEqual([1974, 2700, 2702]);
     const on = (n: number) => rowFacts(dayTree.byNumber.get(n)!, at, zone, false).on;
     expect([2268, 2295, 2403, 1974].map(on)).toEqual([true, true, false, false]);
+  });
+
+  // Viktor, 9 Dec 2026 13:45: "where is block 2 todays in the teimmeline.. and why are the old blocks ther eplanned
+  // that doesnt'make any snese".
+  it("today's Block 2 is in the time order though nested in Block 1, and old blocks are never among the planned", () => {
+    const at = "2026-12-09T13:43:00";
+    const day = [
+      t(2403, { startDate: "2026-12-07", dueDate: "2026-12-13T23:59" }),
+      t(2509, { parent: 2403, startDate: "2026-12-09T12:35", dueDate: "2026-12-09T14:05" }),
+      // Today's Block 2, wrongly put inside today's Block 1, with a part of its own.
+      t(2462, { parent: 2509, startDate: "2026-12-09T14:15", dueDate: "2026-12-09T15:45" }),
+      t(2463, { parent: 2462, type: "worker" }),
+      t(2510, { parent: 2509, type: "worker" }),
+      t(2520, { parent: 2403, startDate: "2026-12-09T16:00", dueDate: "2026-12-09T17:30" }),
+      // Monday's blocks, not done, with open parts: one background, one with a slot today.
+      t(2295, { parent: 2403, status: "changed", startDate: "2026-12-07T12:50", dueDate: "2026-12-07T14:20" }),
+      t(2407, { parent: 2295, type: "worker" }),
+      t(2402, { parent: 2403, status: "missed", startDate: "2026-12-07T16:20", dueDate: "2026-12-07T17:50" }),
+      t(2530, { parent: 2402, startDate: "2026-12-09T19:15", dueDate: "2026-12-09T20:00" }),
+    ];
+    const tree = buildTaskTree(snap(day, [t(2332, { parent: 2295, status: "done" })]), []);
+    const order = (n: number) => {
+      const o = orderParts(tree.byNumber.get(n)!, at);
+      return [o.lead, o.workers, o.ended, o.done].map((list) => list.map((p) => p.task.number));
+    };
+    // lead, background, ended, done
+    expect(order(2403)).toEqual([[2509, 2462, 2520, 2530], [2407], [2295, 2402], []]);
+    expect(order(2509)).toEqual([[], [2510], [], []]);
+    expect(order(2462)).toEqual([[], [2463], [], []]);
+    // Under an old block only what was done stays.
+    expect(order(2295)).toEqual([[], [], [], [2332]]);
+    expect(order(2402)).toEqual([[], [], [], []]);
   });
 
   // Viktor, 7 Dec 2026, on #2066 tinted with "1h 02m left" while Communication practice was the real item: "why does

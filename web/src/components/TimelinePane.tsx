@@ -236,6 +236,15 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
                 ctx={ctx}
               />
               <FoldedRow
+                id={`${task.number}:ended`}
+                label={`${parts.ended.length} ended`}
+                extra={parts.ended.reduce((n, p) => n + p.working, 0)}
+                orphaned={0}
+                nodes={parts.ended}
+                depth={depth}
+                ctx={ctx}
+              />
+              <FoldedRow
                 id={`${task.number}:done`}
                 label={`${parts.done.length} done`}
                 extra={0}
