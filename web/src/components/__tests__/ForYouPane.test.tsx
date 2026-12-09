@@ -168,3 +168,19 @@ it("an answer typed into a For you item reaches the session, and one held for th
   rerender(<ForYouPane sessionId="s1" queued={1} />);
   expect(screen.getByTestId("for-you-held").textContent).toBe("1 message waits until the terminal input is empty");
 });
+
+it("an item the session marked outdated or addressed stays open, marked, for you to clear", async () => {
+  getForYou.mockImplementation(() =>
+    Promise.resolve({
+      items: [
+        { ...items[0]!, mark: { at: "2026-12-07T00:00:00Z", kind: "addressed" as const } },
+        { ...items[1]!, mark: { at: "2026-12-07T00:00:00Z", kind: "outdated" as const } },
+      ],
+    }),
+  );
+  render(<ForYouPane sessionId="s1" />);
+  const listed = await screen.findAllByTestId("for-you-item");
+  expect(listed.map((li) => within(li).getByTestId("for-you-mark").textContent)).toEqual(["Addressed", "Outdated"]);
+  fireEvent.click(within(listed[1]!).getByText("Seen"));
+  await waitFor(() => expect(closeForYou).toHaveBeenCalledWith("s1", items[1]!.posted_at, "seen"));
+});

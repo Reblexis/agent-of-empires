@@ -58,7 +58,7 @@ fn a_turn_with_nothing_new_leaves_for_you_untouched() {
     assert!(more.contains("2 open item(s)"), "{more}");
 
     // one item corrected in place keeps its time, so its card and draft stay;
-    // equal scores list newest first, so the first ask is item 2
+    // numbers are fixed at creation, so the first ask is #1 wherever it shows
     let item = |text: &str| -> serde_json::Value {
         let all: Vec<serde_json::Value> = serde_json::from_str(text).unwrap();
         all.into_iter().next().unwrap()
@@ -71,11 +71,41 @@ fn a_turn_with_nothing_new_leaves_for_you_untouched() {
             "--session",
             "Queue",
             "update",
-            "2",
+            "1",
             "Approve the budget today?",
         ],
     );
     let (before, after) = (item(&posted), item(&queue()));
     assert_eq!(after["posted_at"], before["posted_at"]);
     assert_eq!(after["line"], "Approve the budget today?");
+
+    // the card's body is refreshed in place too
+    ok(
+        &h,
+        &[
+            "session",
+            "for-you",
+            "--session",
+            "Queue",
+            "update",
+            "1",
+            "--body",
+            "Only the budget is left.",
+        ],
+    );
+    let after = item(&queue());
+    assert_eq!(after["posted_at"], before["posted_at"]);
+    assert_eq!(after["body"], "Only the budget is left.");
+
+    // an old `drop` habit only marks the item; it stays for him to clear
+    let dropped = ok(
+        &h,
+        &["session", "for-you", "--session", "Queue", "drop", "1"],
+    );
+    assert!(dropped.contains("2 open item(s)"), "{dropped}");
+    assert!(dropped.contains("#1 [Needs you 7, outdated]"), "{dropped}");
+    assert!(
+        !dropped.contains("for-you drop"),
+        "the hint never suggests taking one out"
+    );
 }
