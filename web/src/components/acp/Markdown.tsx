@@ -186,7 +186,7 @@ function CopyTableButton({ source }: { source: string }) {
 }
 
 /** Plain <pre> until shiki loads the language; unknown languages stay plain. */
-function ShikiSyntaxHighlighter({ language, code }: SyntaxHighlighterProps) {
+export function ShikiSyntaxHighlighter({ language, code }: Pick<SyntaxHighlighterProps, "language" | "code">) {
   // Keyed by the inputs that produced it, so a superseded request resolving
   // before its effect cleanup renders nothing. Theme is left out of the key
   // so a theme switch keeps the old palette until the re-highlight lands.

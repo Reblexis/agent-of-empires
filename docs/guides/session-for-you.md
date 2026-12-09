@@ -67,6 +67,25 @@ aoe session for-you score 1 8                               # item 1 now scores 
 Items are kept in `<app_dir>/for-you/<session id>.json`, the newest 50 per
 session.
 
+## Pictures in an item
+
+The body is markdown, and the queue draws what a session wants to show:
+
+- A ` ```chart ` block becomes a bar chart from zero: one `label: value` per
+  line, anything after the number kept as its unit, and an optional `# title`
+  line. A block with no number stays as code.
+
+  ````md
+  ```chart
+  # Annual return (%)
+  Momentum: 22.7%
+  Baseline: 17.1%
+  ```
+  ````
+
+- A ` ```diff ` block colors its added and removed lines and counts them.
+- A checklist (`- [x]` / `- [ ]`) shows how many are done.
+
 ## How an item closes
 
 - **Seen**: you pressed Seen on a For you or Done item.
@@ -106,9 +125,12 @@ a message from you naming the item: `Re "<line>": <answer>`.
 - **Phone**: a **For you N** button beside Read and Terminal at the top of
   every terminal session opens the queue full screen.
 - **Session list**: a row whose session has open items shows their number.
-- **Order**: Needs you items first, then For you and Done items; within each,
-  highest score first, then newest first. A Needs you item has the answer box
-  and Done; a For you or Done item has Seen. They are hidden in read-only
+- **Order**: Needs you items first, then For you and Done items, each group
+  under its heading with its count; within each, highest score first, then
+  newest first. An item shows its score as a ten-cell meter, how long ago it
+  came, its line and its body. A long For you or Done body folds with **Show
+  all**; a Needs you body always shows whole. A Needs you item has the answer
+  box and Done; a For you or Done item has Seen. They are hidden in read-only
   mode.
 
 The queue belongs to the session. The [Inbox](session-inbox.md) is the list
