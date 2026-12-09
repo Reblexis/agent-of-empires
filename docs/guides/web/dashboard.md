@@ -77,6 +77,15 @@ Terminal sessions get a **Context** tab in the dock. It starts with the session'
 
 Context is initially active until you choose another tab; closing it is remembered until you reopen it from the activity bar. Opening the tab shows the cached recap and regenerates it automatically when a turn has completed since it was generated; the refresh control regenerates on demand. The same utility agent smart rename uses (`smart_rename_agent`, default: the session's own agent) produces the recap on its cheap model tier. Structured-view sessions use the same goal-and-recent-progress format through their inline **Summarize** feature.
 
+## Fields that send to a session take pictures
+
+Every field that sends text to a session takes pasted images: the terminal,
+the phone's Compose, the Read view's message box, the Inbox's answer boxes and
+ask page, and every For you answer box. A pasted image is uploaded into the
+session's `.aoe-pasted-images/` (`POST /api/sessions/{id}/paste-image`) and
+its path goes with the message, so the agent reads it as an image. A field
+with a Picture button attaches the same way.
+
 ## Creating a session
 
 The **New session** wizard is one screen of one-line rows, like the TUI dialog; a row with a chevron opens its details in a panel:

@@ -132,7 +132,15 @@ The body is markdown, and the queue draws what a session wants to show:
 
 ## Answering
 
-A Needs you item has an answer box of its own. It grows with what you write;
+Every Needs you and For you item has an answer box of its own; a Done item
+has none. You read and answer here, and a For you item often draws a reply.
+
+Viktor, 2026-12-09: "also the for you should support typing into an input
+field there jus tand input fiedlr subsiting the one in the terminal so that
+temrinal messages cna still coe... btw all input fields should support images
+pasting as wlell tehre".
+
+The box grows with what you write;
 Enter sends, Shift+Enter starts a new line. The answer reaches the session as
 a message from you naming the item: `Re "<line>": <answer>`.
 
@@ -144,6 +152,14 @@ a message from you naming the item: `Re "<line>": <answer>`.
   empty. Your terminal draft is never touched. Answers arrive in the order you
   sent them. While any are held, the queue says so at its top: `N message(s)
   wait until the terminal input is empty`.
+- **Pictures.** An image pasted into the box, or several, uploads at once
+  and shows inside the box above the text as a small thumbnail, with a
+  spinner until it is uploaded and an x that takes it out. Send adds each
+  uploaded image's path after the text, so the agent reads it as an image;
+  an image alone is an answer. An image that cannot be uploaded shows its
+  thumbnail marked failed and is not sent. Images are uploaded the way a
+  terminal paste is ([terminal.md](web/terminal.md)), into the session's
+  `.aoe-pasted-images/`.
 - **A draft is never lost.** What you type is saved with its item on every
   keystroke, in the browser, and is there again after you switch session or
   tab, close the panel, or reload the page. It is removed when the answer is
@@ -167,7 +183,8 @@ a message from you naming the item: `Re "<line>": <answer>`.
   highest score, then newest. An item shows its score as a ten-cell meter, how long ago it
   came, **Outdated** or **Addressed** when the session marked it so, its line and its body. A long For you or Done body folds with **Show
   all**; a Needs you body always shows whole. A Needs you item has the answer
-  box and Done; a For you or Done item has Seen. They are hidden in read-only
+  box and Done; a For you item has the answer box and Seen; a Done item has
+  Seen. They are hidden in read-only
   mode.
 
 The queue belongs to the session. The [Inbox](session-inbox.md) is the list

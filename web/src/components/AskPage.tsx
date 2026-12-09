@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getAskPage, postAskEvent, sendSessionMessage, setSessionUnread } from "../lib/api";
+import { usePastedImages, withImagePaths } from "../lib/usePastedImages";
+import { PastedImageChips } from "./PastedImageChips";
 import type { SessionResponse } from "../lib/types";
 
 interface Props {
@@ -53,6 +55,7 @@ export function AskPage({ session, followers, onOpenSession, onDone, readOnly }:
     reportOpened(session.id, postedAt, readOnly);
   }, [session.id, postedAt, readOnly]);
 
+  const pasted = usePastedImages(session.id);
   if (!ask) return null;
   const takesInput = !readOnly && session.view !== "structured";
 
@@ -163,18 +166,24 @@ export function AskPage({ session, followers, onOpenSession, onDone, readOnly }:
             className="flex gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              if (answer.trim()) void reply(answer.trim(), "text");
+              const message = withImagePaths(answer, pasted.images);
+              if (message && !pasted.uploading) void reply(message, "text");
             }}
           >
-            <textarea
-              value={answer}
-              onChange={(e) => setAnswer(e.target.value)}
-              rows={2}
-              className="min-w-0 flex-1 resize-none rounded-md border border-surface-700/60 bg-surface-850 px-2 py-1.5 text-sm text-text-primary"
-            />
+            <div className="min-w-0 flex-1 rounded-md border border-surface-700/60 bg-surface-850 focus-within:border-brand-600">
+              <PastedImageChips images={pasted.images} onRemove={pasted.remove} />
+              <textarea
+                aria-label="Answer"
+                value={answer}
+                onChange={(e) => setAnswer(e.target.value)}
+                onPaste={pasted.onPaste}
+                rows={2}
+                className="block w-full resize-none rounded-md bg-transparent px-2 py-1.5 text-sm text-text-primary focus:outline-none"
+              />
+            </div>
             <button
               type="submit"
-              disabled={sending || !answer.trim()}
+              disabled={sending || pasted.uploading || !(answer.trim() || pasted.ready)}
               className={`${button} self-end bg-brand-600 text-surface-950 hover:bg-brand-500`}
             >
               Send

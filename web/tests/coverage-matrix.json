@@ -4970,9 +4970,12 @@
         "web/src/lib/forYouDrafts.ts",
         "web/src/components/TerminalView.tsx",
         "web/src/components/ReadingPane.tsx",
-        "web/src/components/sidebar/SessionRow.tsx"
+        "web/src/components/sidebar/SessionRow.tsx",
+        "web/src/components/PastedImageChips.tsx",
+        "web/src/lib/usePastedImages.ts",
+        "web/src/components/AskPage.tsx"
       ],
-      "notes": "Each session's queue of what it tells you beside its terminal: items in order, answer and Done close them, read-only hides both; an answer being typed is kept across reloads and when its item leaves the queue; one tap from Read and Terminal on the phone; items grouped by kind, each with its score meter, and a body's chart, diff and checklist blocks drawn."
+      "notes": "Every field that sends to a session (For you boxes on Needs you and For you items, the ask page, the Read view) takes pasted images as thumbnails and sends their paths. Each session's queue of what it tells you beside its terminal: items in order, answer and Done close them, read-only hides both; an answer being typed is kept across reloads and when its item leaves the queue; one tap from Read and Terminal on the phone; items grouped by kind, each with its score meter, and a body's chart, diff and checklist blocks drawn."
     }
   ]
 }

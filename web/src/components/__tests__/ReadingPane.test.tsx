@@ -112,14 +112,23 @@ describe("the phone Read view", () => {
     expect(text.value).toBe("hello");
   });
 
-  it("Picture uploads the image and adds its path to the message", async () => {
+  it("Picture and a paste upload the image, show it in the box and send its path with the message", async () => {
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} }));
     pane();
     fireEvent.change(screen.getByTestId("reading-picture-input"), {
       target: { files: [new File(["x"], "a.png", { type: "image/png" })] },
     });
     const text = screen.getByLabelText<HTMLTextAreaElement>("Message");
-    await vi.waitFor(() => expect(text.value).toContain("one.png"));
-    expect(posted("/paste-image")).toHaveLength(1);
+    const image = new File(["y"], "b.png", { type: "image/png" });
+    fireEvent.paste(text, { clipboardData: { items: [{ kind: "file", type: "image/png", getAsFile: () => image }] } });
+    await vi.waitFor(() =>
+      expect(screen.getAllByTestId("pasted-image").map((c) => c.dataset.status)).toEqual(["ready", "ready"]),
+    );
+    expect(posted("/paste-image")).toHaveLength(2);
+    fireEvent.change(text, { target: { value: "look" } });
+    fireEvent.click(screen.getByText("Send"));
+    await vi.waitFor(() => expect(posted("/send")).toHaveLength(1));
+    expect(JSON.parse(String(posted("/send")[0]![1].body)).message).toBe("look /p/shot\\ one.png /p/shot\\ one.png");
   });
 });
 

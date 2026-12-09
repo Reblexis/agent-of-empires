@@ -18,10 +18,12 @@ const items: ForYouItem[] = [
 const getForYou = vi.fn((_id: string) => Promise.resolve({ items }));
 const closeForYou = vi.fn((_id: string, _at: string, _how: string) => Promise.resolve(null));
 const answerForYou = vi.fn((_id: string, _at: string, _text: string) => Promise.resolve(null as string | null));
+const pasteImage = vi.fn((_id: string) => Promise.resolve("/p/shot one.png" as string | null));
 vi.mock("../../lib/api", () => ({
   getForYou: (id: string) => getForYou(id),
   closeForYou: (id: string, at: string, how: string) => closeForYou(id, at, how),
   answerForYou: (id: string, at: string, text: string) => answerForYou(id, at, text),
+  pasteImage: (id: string) => pasteImage(id),
 }));
 
 afterEach(() => {
@@ -83,16 +85,16 @@ it("keeps a failed answer open and hides answering in read-only mode", async () 
 // right now and sometimes i have long answer in that field which just gets lost"
 it("a long answer typed into a For you item survives a refresh", async () => {
   const first = render(<ForYouPane sessionId="s1" />);
-  fireEvent.change(await screen.findByLabelText("Answer"), { target: { value: LONG } });
+  fireEvent.change((await screen.findAllByLabelText("Answer"))[0]!, { target: { value: LONG } });
   first.unmount();
 
   // another session's queue does not show it
   const other = render(<ForYouPane sessionId="s2" />);
-  expect(((await screen.findByLabelText("Answer")) as HTMLTextAreaElement).value).toBe("");
+  expect(((await screen.findAllByLabelText("Answer"))[0]! as HTMLTextAreaElement).value).toBe("");
   other.unmount();
 
   render(<ForYouPane sessionId="s1" />);
-  const box = (await screen.findByLabelText("Answer")) as HTMLTextAreaElement;
+  const box = (await screen.findAllByLabelText("Answer"))[0]! as HTMLTextAreaElement;
   expect(box.value).toBe(LONG);
 
   // Enter sends it whole and the draft is gone for good
@@ -110,7 +112,7 @@ it("a long answer typed into a For you item survives the item being replaced", a
   vi.useFakeTimers({ shouldAdvanceTime: true });
   try {
     render(<ForYouPane sessionId="s1" />);
-    fireEvent.change(await screen.findByLabelText("Answer"), { target: { value: LONG } });
+    fireEvent.change((await screen.findAllByLabelText("Answer"))[0]!, { target: { value: LONG } });
 
     // the session replaces the question with a newer one
     const newer: ForYouItem = {
@@ -139,7 +141,7 @@ it("a long answer typed into a For you item survives the item being replaced", a
     await waitFor(() => expect(screen.getAllByTestId("for-you-item")).toHaveLength(1));
 
     // a kept draft he does not want is discarded without closing anything on the server
-    fireEvent.change(screen.getByLabelText("Answer"), { target: { value: "half a thought" } });
+    fireEvent.change(screen.getAllByLabelText("Answer")[0]!, { target: { value: "half a thought" } });
     getForYou.mockImplementation(() => Promise.resolve({ items: [] }));
     await vi.advanceTimersByTimeAsync(3100);
     fireEvent.click(await screen.findByText("Discard"));
@@ -154,7 +156,7 @@ it("a long answer typed into a For you item survives the item being replaced", a
 // looked lost, because the queue showed nothing about it.
 it("an answer typed into a For you item reaches the session, and one held for the terminal input says so", async () => {
   const { rerender } = render(<ForYouPane sessionId="s1" />);
-  const box = await screen.findByLabelText("Answer");
+  const box = (await screen.findAllByLabelText("Answer"))[0]!;
   fireEvent.change(box, { target: { value: "yes, pay from the laptop" } });
   fireEvent.keyDown(box, { key: "Enter" });
   await waitFor(() =>
@@ -183,4 +185,30 @@ it("an item the session marked outdated or addressed stays open, marked, for you
   expect(listed.map((li) => within(li).getByTestId("for-you-mark").textContent)).toEqual(["Addressed", "Outdated"]);
   fireEvent.click(within(listed[1]!).getByText("Seen"));
   await waitFor(() => expect(closeForYou).toHaveBeenCalledWith("s1", items[1]!.posted_at, "seen"));
+});
+
+// Viktor, 9 Dec: "also the for you should support typing into an input field there ... btw all input fields
+// should support images pasting as wlell tehre"
+it("a For you item takes an answer too, and an image pasted into a box goes with the answer as its path", async () => {
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} }));
+  try {
+    render(<ForYouPane sessionId="s1" />);
+    const listed = await screen.findAllByTestId("for-you-item");
+    const info = listed[1]!;
+    expect(info.dataset.state).toBe("info");
+    const box = within(info).getByLabelText("Answer");
+    const image = new File(["x"], "shot.png", { type: "image/png" });
+    fireEvent.paste(box, {
+      clipboardData: { items: [{ kind: "file", type: "image/png", getAsFile: () => image }] },
+    });
+    await waitFor(() => expect(within(info).getByTestId("pasted-image").dataset.status).toBe("ready"));
+    expect(pasteImage).toHaveBeenCalledWith("s1");
+    // an image alone is an answer
+    fireEvent.click(within(info).getByText("Send"));
+    await waitFor(() =>
+      expect(answerForYou).toHaveBeenCalledWith("s1", items[1]!.posted_at, `Re "${items[1]!.line}": /p/shot\\ one.png`),
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

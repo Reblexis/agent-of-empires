@@ -5,10 +5,10 @@ import ReactMarkdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 
-import { getSessionReading, pasteImage, sendSessionMessage, type ReadingMessage } from "../lib/api";
+import { getSessionReading, sendSessionMessage, type ReadingMessage } from "../lib/api";
+import { usePastedImages, withImagePaths } from "../lib/usePastedImages";
+import { PastedImageChips } from "./PastedImageChips";
 import { readingBoxOf, type ReadingBox } from "../lib/readingBox";
-import { shrinkImage } from "../lib/shrinkImage";
-import { escapePastePath } from "./live-terminal/keySequences";
 
 const POLL_MS = 3000;
 /** Messages shown at first, and how many more each scroll to the top loads. */
@@ -104,7 +104,8 @@ export function ReadingPane({
 }) {
   const [messages, setMessages] = useState<ReadingMessage[] | null>(null);
   const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState<"send" | "picture" | null>(null);
+  const [busy, setBusy] = useState<"send" | null>(null);
+  const pasted = usePastedImages(sessionId);
   const [error, setError] = useState<string | null>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -165,27 +166,17 @@ export function ReadingPane({
   };
 
   const send = async () => {
-    const text = draft.trim();
-    if (!text || busy) return;
+    const text = withImagePaths(draft, pasted.images);
+    if (!text || busy || pasted.uploading) return;
     setBusy("send");
     setError(null);
     const failure = await sendSessionMessage(sessionId, text);
     setBusy(null);
     if (failure) return setError("The message was not sent. Try again.");
     setDraft("");
+    pasted.clear();
     pinnedRef.current = true;
     void load();
-  };
-
-  const attach = async (files: File[]) => {
-    if (files.length === 0) return;
-    setBusy("picture");
-    setError(null);
-    const paths = await Promise.all(files.map(async (f) => pasteImage(sessionId, await shrinkImage(f))));
-    const ok = paths.filter((p): p is string => p != null).map(escapePastePath);
-    if (ok.length > 0) setDraft((d) => `${d}${d && !/\s$/.test(d) ? " " : ""}${ok.join(" ")} `);
-    if (ok.length < files.length) setError("A picture could not be uploaded.");
-    setBusy(null);
   };
 
   const button = "h-10 rounded-md px-3 text-sm transition-colors disabled:opacity-40";
@@ -228,16 +219,20 @@ export function ReadingPane({
         </p>
       )}
       <div className="flex flex-col gap-2 border-t border-surface-700/40 p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
-        <textarea
-          aria-label="Message"
-          value={draft}
-          rows={2}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder="Message this session"
-          // 16px stops iOS from zooming the page on focus.
-          style={{ fontSize: "16px" }}
-          className="max-h-[30vh] w-full resize-none rounded-md border border-surface-700 bg-surface-950 px-2 py-1.5 text-text-primary placeholder:text-text-dim focus:border-brand-600 focus:outline-none"
-        />
+        <div className="rounded-md border border-surface-700 bg-surface-950 focus-within:border-brand-600">
+          <PastedImageChips images={pasted.images} onRemove={pasted.remove} />
+          <textarea
+            aria-label="Message"
+            value={draft}
+            rows={2}
+            onChange={(e) => setDraft(e.target.value)}
+            onPaste={pasted.onPaste}
+            placeholder="Message this session"
+            // 16px stops iOS from zooming the page on focus.
+            style={{ fontSize: "16px" }}
+            className="block max-h-[30vh] w-full resize-none rounded-md bg-transparent px-2 py-1.5 text-text-primary placeholder:text-text-dim focus:outline-none"
+          />
+        </div>
         <div className="flex items-center gap-2">
           <input
             ref={fileRef}
@@ -249,7 +244,7 @@ export function ReadingPane({
             onChange={(e) => {
               const files = Array.from(e.currentTarget.files ?? []);
               e.currentTarget.value = "";
-              void attach(files);
+              pasted.add(files);
             }}
           />
           <button
@@ -273,13 +268,13 @@ export function ReadingPane({
                 <circle cx="9" cy="9" r="2" />
                 <path d="m21 15-5-5L5 21" />
               </svg>
-              {busy === "picture" ? "Uploading…" : "Add picture"}
+              Add picture
             </span>
           </button>
           <span className="flex-1" />
           <button
             type="button"
-            disabled={busy !== null || !draft.trim()}
+            disabled={busy !== null || pasted.uploading || !(draft.trim() || pasted.ready)}
             data-testid="reading-send"
             className={`${button} bg-brand-600 px-4 font-semibold text-white active:bg-brand-700`}
             onClick={() => void send()}

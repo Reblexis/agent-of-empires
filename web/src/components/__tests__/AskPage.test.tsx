@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   ),
   setSessionUnread: vi.fn((_id: string, _unread: boolean) => Promise.resolve(null)),
   postAskEvent: vi.fn((_id: string, _event: object) => Promise.resolve()),
+  pasteImage: vi.fn((_id: string, _file: File) => Promise.resolve<string | null>("/p/a.png")),
 }));
 vi.mock("../../lib/api", () => api);
 
@@ -207,4 +208,23 @@ it("a retry retains the same original ask delivery ID instead of submitting anot
   await waitFor(() => expect(api.sendSessionMessage).toHaveBeenCalledTimes(2));
   expect(api.sendSessionMessage.mock.calls[0]).toEqual(api.sendSessionMessage.mock.calls[1]);
   expect(api.sendSessionMessage.mock.calls[1]?.[2]).toBe(`inbox-answer:s1:${POSTED}:s1`);
+});
+
+it("an image pasted into the answer box is sent as its path with the answer", async () => {
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} }));
+  renderPage(session({ kind: "answer", text: "Which city?" }));
+  const box = screen.getByLabelText("Answer");
+  const image = new File(["x"], "a.png", { type: "image/png" });
+  fireEvent.paste(box, { clipboardData: { items: [{ kind: "file", type: "image/png", getAsFile: () => image }] } });
+  await waitFor(() => expect(screen.getByTestId("pasted-image").dataset.status).toBe("ready"));
+  fireEvent.change(box, { target: { value: "this one" } });
+  fireEvent.click(screen.getByText("Send"));
+  await waitFor(() =>
+    expect(api.sendSessionMessage).toHaveBeenCalledWith(
+      "s1",
+      'Inbox reply to "Which city?": this one /p/a.png',
+      expect.any(String),
+    ),
+  );
+  vi.unstubAllGlobals();
 });

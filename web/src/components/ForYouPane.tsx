@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { answerForYou, closeForYou, getForYou, type ForYouItem } from "../lib/api";
+import { usePastedImages, withImagePaths } from "../lib/usePastedImages";
+import { PastedImageChips } from "./PastedImageChips";
 import { answerMessage } from "../lib/forYou";
 import { clearForYouDraft, forYouDrafts, saveForYouDraft } from "../lib/forYouDrafts";
 import { ago } from "../lib/forYouChart";
@@ -82,6 +84,7 @@ function Item({
   readOnly,
   gone,
   savedDraft,
+  sessionId,
   now,
   onDraft,
   onAnswer,
@@ -92,6 +95,7 @@ function Item({
   /** The item left the queue while its box held a draft: it stays, for him to send or discard. */
   gone?: boolean;
   savedDraft: string;
+  sessionId: string;
   now: number;
   onDraft: (text: string) => void;
   onAnswer: (text: string) => Promise<string | null>;
@@ -114,13 +118,19 @@ function Item({
   const [busy, setBusy] = useState(false);
   const kind = KIND[item.state];
   const needs = item.state === "answer";
+  const answers = needs || item.state === "info";
+  const pasted = usePastedImages(sessionId);
   const answer = async (text: string) => {
-    if (!text.trim() || busy) return;
+    const message = withImagePaths(text, pasted.images);
+    if (!message || busy || pasted.uploading) return;
     setBusy(true);
-    const err = await onAnswer(text.trim());
+    const err = await onAnswer(message);
     setBusy(false);
     setError(err);
-    if (!err) setDraftState("");
+    if (!err) {
+      setDraftState("");
+      pasted.clear();
+    }
   };
   return (
     <li
@@ -160,7 +170,7 @@ function Item({
       </div>
       <div className="break-words text-[14px] font-semibold leading-snug text-text-primary">{item.line}</div>
       {item.body && <Body text={item.body} foldable={!needs} />}
-      {needs && !readOnly && (
+      {answers && !readOnly && (
         <div className="mt-1 flex flex-col gap-1.5">
           {(item.options ?? []).map((option) => (
             <button
@@ -180,37 +190,43 @@ function Item({
               void answer(draft);
             }}
           >
-            <textarea
-              ref={box}
-              aria-label="Answer"
-              rows={1}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  void answer(draft);
-                }
-              }}
-              placeholder={item.options?.length ? "Or say what to change" : "Answer"}
-              style={{ fontSize: "16px" }}
-              className="max-h-[33vh] min-h-11 min-w-0 flex-1 resize-none rounded-md border border-surface-700 bg-surface-950 px-3 py-2.5 leading-snug text-text-primary placeholder:text-text-dim focus:border-brand-600 focus:outline-none"
-            />
+            <div className="min-w-0 flex-1 rounded-md border border-surface-700 bg-surface-950 transition-colors duration-200 ease-out focus-within:border-brand-600">
+              <PastedImageChips images={pasted.images} onRemove={pasted.remove} />
+              <textarea
+                ref={box}
+                aria-label="Answer"
+                onPaste={pasted.onPaste}
+                rows={1}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void answer(draft);
+                  }
+                }}
+                placeholder={item.options?.length ? "Or say what to change" : "Answer"}
+                style={{ fontSize: "16px" }}
+                className="block max-h-[33vh] min-h-11 w-full resize-none rounded-md bg-transparent px-3 py-2.5 leading-snug text-text-primary placeholder:text-text-dim focus:outline-none"
+              />
+            </div>
             <button
               type="submit"
-              disabled={busy || !draft.trim()}
+              disabled={busy || pasted.uploading || !(draft.trim() || pasted.ready)}
               className="h-11 cursor-pointer rounded-md bg-brand-600 px-3 text-sm font-medium text-surface-950 disabled:opacity-50"
             >
               Send
             </button>
           </form>
-          <button
-            type="button"
-            onClick={() => onClose("done")}
-            className="self-end cursor-pointer rounded px-2 py-1 text-xs text-text-secondary hover:bg-surface-800 hover:text-text-primary"
-          >
-            {gone ? "Discard" : "Done"}
-          </button>
+          {needs && (
+            <button
+              type="button"
+              onClick={() => onClose("done")}
+              className="self-end cursor-pointer rounded px-2 py-1 text-xs text-text-secondary hover:bg-surface-800 hover:text-text-primary"
+            >
+              {gone ? "Discard" : "Done"}
+            </button>
+          )}
           {error && <p className="text-xs text-status-error">Not sent: {error}</p>}
         </div>
       )}
@@ -305,6 +321,7 @@ export function ForYouPane({
                 gone={isGone}
                 readOnly={readOnly}
                 savedDraft={draftOf(item.posted_at)}
+                sessionId={sessionId}
                 now={now}
                 onDraft={(text) => saveForYouDraft(sessionId, item, text)}
                 onAnswer={async (text) => {
