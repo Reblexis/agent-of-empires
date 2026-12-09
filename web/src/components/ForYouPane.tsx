@@ -211,7 +211,16 @@ function Item({
 }
 
 /** The session's queue of what it tells you, beside its terminal (docs/guides/session-for-you.md). */
-export function ForYouPane({ sessionId, readOnly }: { sessionId: string | null; readOnly?: boolean }) {
+export function ForYouPane({
+  sessionId,
+  readOnly,
+  queued,
+}: {
+  sessionId: string | null;
+  readOnly?: boolean;
+  /** Messages held for this session until its terminal input is empty, answers from here included. */
+  queued?: number;
+}) {
   const [items, setItems] = useState<ForYouItem[] | null>(null);
   // Bumped when a kept draft is sent or discarded, so the list is read again.
   const [, setDraftsRead] = useState(0);
@@ -265,6 +274,11 @@ export function ForYouPane({ sessionId, readOnly }: { sessionId: string | null; 
 
   return (
     <div data-testid="for-you" className="flex-1 min-h-0 overflow-y-auto bg-surface-900 px-3 pb-3 text-left">
+      {!!queued && (
+        <p data-testid="for-you-held" className="pt-3 text-xs text-status-waiting">
+          {queued === 1 ? "1 message waits" : `${queued} messages wait`} until the terminal input is empty
+        </p>
+      )}
       {items && shown.length === 0 && <p className="pt-3 text-xs text-text-secondary">Nothing from this session</p>}
       {sections.map(({ state, entries }) => (
         <section key={state} data-testid="for-you-section" data-state={state} className="mt-3">

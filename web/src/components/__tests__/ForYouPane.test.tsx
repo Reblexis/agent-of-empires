@@ -149,3 +149,22 @@ it("a long answer typed into a For you item survives the item being replaced", a
     vi.useRealTimers();
   }
 });
+
+// Viktor, 8 Dec: an answer typed into Daily goals' queue was held 2 minutes for a terminal draft and
+// looked lost, because the queue showed nothing about it.
+it("an answer typed into a For you item reaches the session, and one held for the terminal input says so", async () => {
+  const { rerender } = render(<ForYouPane sessionId="s1" />);
+  const box = await screen.findByLabelText("Answer");
+  fireEvent.change(box, { target: { value: "yes, pay from the laptop" } });
+  fireEvent.keyDown(box, { key: "Enter" });
+  await waitFor(() =>
+    expect(answerForYou).toHaveBeenCalledWith(
+      "s1",
+      items[0]!.posted_at,
+      `Re "${items[0]!.line}": yes, pay from the laptop`,
+    ),
+  );
+  expect(screen.queryByTestId("for-you-held")).toBeNull();
+  rerender(<ForYouPane sessionId="s1" queued={1} />);
+  expect(screen.getByTestId("for-you-held").textContent).toBe("1 message waits until the terminal input is empty");
+});

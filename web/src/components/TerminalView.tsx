@@ -49,7 +49,7 @@ export function TerminalView({ session, active = true, readOnly }: Props) {
             onForYou={() => {}}
           />
         </div>
-        <ForYouPane key={session.id} sessionId={session.id} readOnly={readOnly} />
+        <ForYouPane key={session.id} sessionId={session.id} readOnly={readOnly} queued={session.queued_messages} />
       </div>
     );
   }
