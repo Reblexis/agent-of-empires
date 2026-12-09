@@ -57,7 +57,8 @@ fn a_turn_with_nothing_new_leaves_for_you_untouched() {
     let more = ok(&h, &with(&call, "Which name for the launch post?"));
     assert!(more.contains("2 open item(s)"), "{more}");
 
-    // one item corrected in place keeps its time, so its card and draft stay
+    // one item corrected in place keeps its time, so its card and draft stay;
+    // equal scores list newest first, so the first ask is item 2
     let item = |text: &str| -> serde_json::Value {
         let all: Vec<serde_json::Value> = serde_json::from_str(text).unwrap();
         all.into_iter().next().unwrap()
@@ -70,7 +71,7 @@ fn a_turn_with_nothing_new_leaves_for_you_untouched() {
             "--session",
             "Queue",
             "update",
-            "1",
+            "2",
             "Approve the budget today?",
         ],
     );
