@@ -147,14 +147,7 @@ function Item({
             No longer open
           </span>
         )}
-        {!gone && item.mark && (
-          <span
-            data-testid="for-you-mark"
-            className="rounded border border-surface-600 px-1.5 font-mono text-[10px] uppercase tracking-wider text-text-dim"
-          >
-            {item.mark.kind === "outdated" ? "Outdated" : "Addressed"}
-          </span>
-        )}
+
         <time dateTime={item.posted_at} title={timeOf(item.posted_at)} className="font-mono text-[11px] text-text-dim">
           {ago(item.posted_at, now)}
         </time>

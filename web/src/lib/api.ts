@@ -2328,8 +2328,6 @@ export interface ForYouItem {
   line: string;
   options?: string[];
   body: string | null;
-  /** Set when the session marked it; it stays until the user closes it. */
-  mark?: { at: string; kind: "outdated" | "addressed" } | null;
 }
 
 /** The session's open For you items (docs/guides/session-for-you.md); null when the request fails. */

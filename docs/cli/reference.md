@@ -55,8 +55,8 @@ This document contains the help content for the `aoe` command-line program.
 * [`aoe session priority`↴](#aoe-session-priority)
 * [`aoe session rank`↴](#aoe-session-rank)
 * [`aoe session for-you`↴](#aoe-session-for-you)
-* [`aoe session for-you outdated`↴](#aoe-session-for-you-outdated)
 * [`aoe session for-you addressed`↴](#aoe-session-for-you-addressed)
+* [`aoe session for-you restore`↴](#aoe-session-for-you-restore)
 * [`aoe session for-you update`↴](#aoe-session-for-you-update)
 * [`aoe session for-you score`↴](#aoe-session-for-you-score)
 * [`aoe session refine`↴](#aoe-session-refine)
@@ -1031,8 +1031,8 @@ List the session's open For you items, numbered, or drop or re-score them. See d
 
 ###### **Subcommands:**
 
-* `outdated` — Mark open items outdated by their numbers; they stay until the user clears them
-* `addressed` — Mark open items already addressed by their numbers; they stay until the user clears them
+* `addressed` — Take open items out of the queue as addressed; kept in history, `restore` puts one back
+* `restore` — Put an item taken out as addressed back in the queue, as it was
 * `update` — Edit any part of one open item in place; its number and time stay
 * `score` — Give an open item a new score, 0 to 10
 
@@ -1042,27 +1042,27 @@ List the session's open For you items, numbered, or drop or re-score them. See d
 
 
 
-## `aoe session for-you outdated`
-
-Mark open items outdated by their numbers; they stay until the user clears them
-
-**Usage:** `aoe session for-you outdated <NUMBERS>...`
-
-###### **Arguments:**
-
-* `<NUMBERS>` — Item numbers, as `aoe session for-you` lists them (`#n`)
-
-
-
 ## `aoe session for-you addressed`
 
-Mark open items already addressed by their numbers; they stay until the user clears them
+Take open items out of the queue as addressed; kept in history, `restore` puts one back
 
 **Usage:** `aoe session for-you addressed <NUMBERS>...`
 
 ###### **Arguments:**
 
 * `<NUMBERS>` — Item numbers, as `aoe session for-you` lists them (`#n`)
+
+
+
+## `aoe session for-you restore`
+
+Put an item taken out as addressed back in the queue, as it was
+
+**Usage:** `aoe session for-you restore <NUMBER>`
+
+###### **Arguments:**
+
+* `<NUMBER>` — Item number, as it was listed (`#n`)
 
 
 

@@ -20,6 +20,8 @@ pub enum How {
     Seen,
     Done,
     Answered,
+    /// The session took it out as addressed; `restore` opens it again.
+    Addressed,
     /// Closed by a session under an earlier rule (stored as `dropped` or
     /// `replaced`); a session can no longer close an item.
     #[serde(alias = "replaced")]
@@ -47,25 +49,8 @@ pub struct Item {
     pub options: Vec<String>,
     #[serde(default)]
     pub body: Option<String>,
-    /// The session's note that it is outdated or addressed; it stays open
-    /// until he closes it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mark: Option<Mark>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed: Option<Closed>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum MarkKind {
-    Outdated,
-    Addressed,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Mark {
-    pub at: DateTime<Utc>,
-    pub kind: MarkKind,
 }
 
 impl Item {
@@ -203,15 +188,10 @@ fn numbered(items: &mut [Item], n: u32) -> Result<&mut Item> {
         .with_context(|| format!("no open For you item #{n}; nothing changed"))
 }
 
-/// The session marks items outdated or addressed by their numbers; all or
-/// none, so a wrong number changes nothing. The items stay open: only he
-/// closes an item. Returns their lines.
-pub fn mark(
-    items: &mut [Item],
-    numbers: &[u32],
-    kind: MarkKind,
-    now: DateTime<Utc>,
-) -> Result<Vec<String>> {
+/// The session takes items out of the queue as addressed, by their numbers;
+/// all or none, so a wrong number changes nothing. They stay in the history
+/// for [`restore`]. Returns their lines.
+pub fn address(items: &mut [Item], numbers: &[u32], now: DateTime<Utc>) -> Result<Vec<String>> {
     for &n in numbers {
         numbered(items, n)?;
     }
@@ -220,10 +200,24 @@ pub fn mark(
         .iter_mut()
         .filter(|i| i.is_open() && numbers.contains(&i.n))
     {
-        item.mark = Some(Mark { at: now, kind });
+        item.closed = Some(Closed {
+            at: now,
+            how: How::Addressed,
+        });
         lines.push(item.line.clone());
     }
     Ok(lines)
+}
+
+/// Open item `n` again if the session took it out as addressed; it keeps its
+/// number, time and body.
+pub fn restore(items: &mut [Item], n: u32) -> Result<String> {
+    let item = items
+        .iter_mut()
+        .find(|i| i.n == n && i.closed.as_ref().is_some_and(|c| c.how == How::Addressed))
+        .with_context(|| format!("no For you item #{n} taken out as addressed; nothing changed"))?;
+    item.closed = None;
+    Ok(item.line.clone())
 }
 
 /// The session re-scores item `n`, which moves it in the order.
@@ -262,7 +256,6 @@ pub fn open_in_order(items: &[Item]) -> Vec<&Item> {
         let needs = |i: &Item| i.state == SessionState::Answer;
         needs(b)
             .cmp(&needs(a))
-            .then_with(|| a.mark.is_some().cmp(&b.mark.is_some()))
             .then_with(|| b.score.cmp(&a.score))
             .then_with(|| b.posted_at.cmp(&a.posted_at))
     });
@@ -288,9 +281,9 @@ pub fn listing(items: &[Item]) -> String {
         return "For you: no open items".into();
     }
     let mut out = format!(
-        "For you: {} open item(s). He clears items himself; each stays until he answers or clears it. Nothing new: add no line. \
-         Numbers never change. Edit one in place: `aoe session for-you update <n> [\"<line>\"] [--body-file <md>] [--state ..] [--score ..]`; tell him one is outdated or already addressed: \
-         `aoe session for-you outdated <n>...` or `addressed <n>...` (it stays, marked); `aoe session for-you score <n> <0-10>`:",
+        "For you: {} open item(s). Each stays until he answers or clears it, or you take it out as addressed. Nothing new: add no line. \
+         Numbers never change. Addressed or no longer matters: `aoe session for-you addressed <n>...`; facts changed: \
+         `aoe session for-you update <n> [\"<line>\"] [--body-file <md>] [--state ..] [--score ..]`; `aoe session for-you score <n> <0-10>`:",
         open.len()
     );
     for item in open {
@@ -299,13 +292,8 @@ pub fn listing(items: &[Item]) -> String {
             SessionState::Info => "For you",
             SessionState::Done => "Done",
         };
-        let outdated = match item.mark.as_ref().map(|m| m.kind) {
-            Some(MarkKind::Outdated) => ", outdated",
-            Some(MarkKind::Addressed) => ", addressed",
-            None => "",
-        };
         out.push_str(&format!(
-            "\n  #{} [{kind} {}{outdated}] {} ({})",
+            "\n  #{} [{kind} {}] {} ({})",
             item.n,
             item.score,
             item.line,
@@ -397,7 +385,6 @@ mod tests {
             line: line.into(),
             options: Vec::new(),
             body: None,
-            mark: None,
             closed: None,
             n: 0,
         }
@@ -514,63 +501,77 @@ mod tests {
     }
 
     #[test]
-    fn the_session_marks_and_rescores_its_items_by_their_fixed_numbers() {
+    fn addressed_removes_the_item_from_his_queue() {
         use SessionState::*;
         let mut items = Vec::new();
         add(&mut items, item(1, Info, 3, "Build started")); // #1
         add(&mut items, item(2, Answer, 7, "Approve the budget?")); // #2
         add(&mut items, item(3, Info, 4, "Build deployed")); // #3
-        assert_eq!(
-            mark(&mut items, &[1], MarkKind::Outdated, t(9)).unwrap(),
-            ["Build started"]
-        );
-        // a wrong number marks nothing at all
-        assert!(mark(&mut items, &[2, 7], MarkKind::Addressed, t(9)).is_err());
-        assert!(mark(&mut items, &[0], MarkKind::Addressed, t(9)).is_err());
-        assert!(items[1].mark.is_none());
-        // a marked item stays open, below the unmarked ones of its kind
-        add(&mut items, item(4, Info, 1, "Tests green")); // #4
+        items[0].body = Some("the build log".into());
+        assert_eq!(address(&mut items, &[1], t(9)).unwrap(), ["Build started"]);
         assert_eq!(
             open_lines(&items),
-            [
-                "Approve the budget?",
-                "Build deployed",
-                "Tests green",
-                "Build started"
-            ]
+            ["Approve the budget?", "Build deployed"]
         );
+        // kept in the history, closed as addressed
+        assert_eq!(
+            items[0].closed.as_ref().map(|c| c.how),
+            Some(How::Addressed)
+        );
+        // a wrong number takes nothing out
+        assert!(address(&mut items, &[2, 7], t(9)).is_err());
+        assert!(address(&mut items, &[1], t(9)).is_err(), "already out");
+        assert_eq!(open_lines(&items).len(), 2);
+        // restore puts it back as it was
+        assert_eq!(restore(&mut items, 1).unwrap(), "Build started");
+        let back = &items[0];
+        assert_eq!((back.n, back.posted_at, back.is_open()), (1, t(1), true));
+        assert_eq!(back.body.as_deref(), Some("the build log"));
+        // only an item closed as addressed is restored; one he closed stays closed
+        assert!(close(&mut items, t(2), How::Answered, t(9)));
+        assert!(restore(&mut items, 2).is_err());
+        assert!(
+            restore(&mut items, 3).is_err(),
+            "an open item has nothing to restore"
+        );
+        // re-scoring reorders within its kind
+        add(&mut items, item(4, Info, 1, "Tests green")); // #4
         assert_eq!(rescore(&mut items, 4, 8).unwrap(), "Tests green");
         assert_eq!(
             open_lines(&items),
-            [
-                "Approve the budget?",
-                "Tests green",
-                "Build deployed",
-                "Build started"
-            ]
+            ["Tests green", "Build deployed", "Build started"]
         );
         let shown = listing(&items);
-        assert!(shown.contains("4 open item(s)"), "{shown}");
-        assert!(
-            shown.contains("#2 [Needs you 7] Approve the budget?"),
-            "{shown}"
-        );
-        assert!(
-            shown.contains("#1 [For you 3, outdated] Build started"),
-            "{shown}"
-        );
+        assert!(shown.contains("3 open item(s)"), "{shown}");
+        assert!(shown.contains("#4 [For you 8] Tests green"), "{shown}");
+        assert!(shown.contains("addressed <n>"), "{shown}");
         // Skip closes every open item
         close_all(&mut items, How::Done, t(10));
-        assert!(open_lines(&items).is_empty());
         assert_eq!(listing(&items), "For you: no open items");
-        assert!(
-            rescore(&mut items, 2, 1).is_err(),
-            "a closed item is never named"
-        );
         // items closed by an earlier rule still load, as dropped
         let old: Closed =
             serde_json::from_str(r#"{"at":"2026-12-07T12:00:00Z","how":"replaced"}"#).unwrap();
         assert_eq!(old.how, How::Dropped);
+    }
+
+    #[test]
+    fn there_is_no_outdated_state() {
+        // an item marked under the 9 Dec rule loads as a plain open item, and is written without it
+        let dir = tempfile::tempdir().unwrap();
+        let old = r#"[{"posted_at":"2026-12-09T10:00:00Z","n":1,"state":"info","score":2,"line":"A","body":null,
+                       "mark":{"at":"2026-12-09T11:00:00Z","kind":"outdated"}}]"#;
+        std::fs::write(dir.path().join("abc123.json"), old).unwrap();
+        let items = load_in(dir.path(), "abc123").unwrap();
+        assert!(items[0].is_open());
+        update_in(dir.path(), "abc123", |items| rescore(items, 1, 3))
+            .unwrap()
+            .unwrap();
+        let written = std::fs::read_to_string(dir.path().join("abc123.json")).unwrap();
+        assert!(
+            !written.contains("outdated") && !written.contains("mark"),
+            "{written}"
+        );
+        assert!(!listing(&items).contains("outdated"));
     }
 
     #[test]
@@ -621,38 +622,22 @@ mod tests {
     }
 
     #[test]
-    fn answered_item_renumbering_does_not_let_a_stale_drop_delete_another_open_item() {
+    fn answered_item_renumbering_does_not_let_a_stale_number_take_out_another_open_item() {
         use SessionState::*;
         let mut items = Vec::new();
         add(&mut items, item(1, Answer, 8, "Re outreach: send it?")); // #1
         add(&mut items, item(2, Answer, 7, "Block 1 subtasks: right?")); // #2
                                                                          // he answers #1 on the dashboard; the session still holds the old view
         assert!(close(&mut items, t(1), How::Answered, t(5)));
-        // the stale `drop 1` names the answered item, not his open ask
-        assert!(mark(&mut items, &[1], MarkKind::Outdated, t(6)).is_err());
+        // a stale `addressed 1` names the answered item, not his open ask
+        assert!(address(&mut items, &[1], t(6)).is_err());
         assert!(reword(&mut items, 1, "x".into()).is_err());
         let ask = items.iter().find(|i| i.n == 2).unwrap();
         assert_eq!(ask.line, "Block 1 subtasks: right?");
-        assert!(ask.is_open() && ask.mark.is_none());
+        assert!(ask.is_open());
         // a new item never reuses a number
         add(&mut items, item(3, Info, 3, "Report"));
         assert_eq!(items.last().unwrap().n, 3);
-    }
-
-    #[test]
-    fn agent_cannot_delete_an_unseen_open_item() {
-        use SessionState::*;
-        let mut items = Vec::new();
-        add(&mut items, item(1, Answer, 7, "Approve the budget?"));
-        add(&mut items, item(2, Info, 4, "Build deployed"));
-        mark(&mut items, &[1], MarkKind::Addressed, t(5)).unwrap();
-        mark(&mut items, &[2], MarkKind::Outdated, t(5)).unwrap();
-        assert!(items.iter().all(Item::is_open), "only he closes an item");
-        assert_eq!(open_lines(&items).len(), 2);
-        assert_eq!(
-            items[0].mark.as_ref().map(|m| m.kind),
-            Some(MarkKind::Addressed)
-        );
     }
 
     #[test]

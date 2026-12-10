@@ -97,15 +97,23 @@ fn a_turn_with_nothing_new_leaves_for_you_untouched() {
     assert_eq!(after["posted_at"], before["posted_at"]);
     assert_eq!(after["body"], "Only the budget is left.");
 
-    // an old `drop` habit only marks the item; it stays for him to clear
-    let dropped = ok(
+    // there is no outdated state: neither `outdated` nor `drop` is a command
+    for gone in ["outdated", "drop"] {
+        let out = h.run_cli(&["session", "for-you", "--session", "Queue", gone, "1"]);
+        assert!(!out.status.success(), "{gone} still runs");
+    }
+    assert_eq!(item(&queue())["closed"], serde_json::Value::Null);
+
+    // addressed takes the item out of his queue; restore puts it back
+    let out = ok(
         &h,
-        &["session", "for-you", "--session", "Queue", "drop", "1"],
+        &["session", "for-you", "--session", "Queue", "addressed", "1"],
     );
-    assert!(dropped.contains("2 open item(s)"), "{dropped}");
-    assert!(dropped.contains("#1 [Needs you 7, outdated]"), "{dropped}");
-    assert!(
-        !dropped.contains("for-you drop"),
-        "the hint never suggests taking one out"
+    assert!(out.contains("1 open item(s)"), "{out}");
+    assert!(!out.contains("#1 ["), "{out}");
+    let back = ok(
+        &h,
+        &["session", "for-you", "--session", "Queue", "restore", "1"],
     );
+    assert!(back.contains("2 open item(s)"), "{back}");
 }

@@ -12,22 +12,26 @@ queu style just like in vcihal.com/io".
 ## The rules
 
 1. **An open item is yours.** It stays exactly as it is, the same card in the
-   same place with the same time and your draft, until you answer it or press
-   Seen or Done.
+   same place with the same time and your draft, until you answer it, press
+   Seen or Done, or the session takes it out as addressed.
 2. **New information is a new item**, added beside the open ones.
 3. **A turn with nothing new changes nothing.**
 4. **The session touches an item only by naming it**: it edits that one item
-   in place, any part of it, or marks it outdated or addressed.
-5. **Only you close an item.** A session can never take an item out of the
-   queue, even one that is outdated or already addressed: it marks it
-   **Outdated** or **Addressed** and the item stays until you answer it or
-   press Seen or Done.
+   in place, any part of it, or takes it out as addressed.
+5. **An item is current, or it is gone.** One that is addressed, or no longer
+   matters, is taken out of the queue (`addressed`); one whose facts changed
+   is updated in place. There is no outdated state. Addressed is the only way
+   a session takes an item out: it is kept in the session's history and can
+   be put back (`restore`).
 
 Viktor, 2026-12-09: "the point isthat blocks i havent answered or read /
 information i havent received i being delted even though it is still useful
 for me ot answer it and not outdated.. so i woul djust like eto fix the root
 ccause there", and "i can clear it if it ontains outdated important
-imformation.. or if it already has been adressed".
+imformation.. or if it already has been adressed". Viktor, 2026-12-10: "and
+actually when something is adressed then it should be removed.. outdated
+shouldnt exist it either is irrelevant or useulless now and then it should be
+removed or it is in need of update and then it should jsut be updataed..".
 6. **An item's number never changes.** It is given when the item is added and
    is never shifted or reused, so a number a session saw earlier names that
    same item or none.
@@ -50,8 +54,8 @@ aoe session priority 7 --state answer "Build, change or drop the Timeline redraw
 aoe session for-you                                         # the open items, with their numbers
 aoe session for-you update 12 "Build or drop the Timeline redraw"   # item #12's line, in place
 aoe session for-you update 12 --body-file card.md --score 8         # its body and score
-aoe session for-you outdated 13                             # item #13 is outdated
-aoe session for-you addressed 14                            # item #14 was already addressed
+aoe session for-you addressed 14                            # item #14 is addressed: out of the queue
+aoe session for-you restore 14                              # back in the queue, as it was
 aoe session for-you score 11 8                              # item #11 now scores 8
 ```
 
@@ -73,14 +77,13 @@ aoe session for-you score 11 8                              # item #11 now score
 
 Viktor, 2026-12-09: "ok but then cant you then refresh the cards
 correspondingly", and "all the cards should be editable fully".
-- `outdated` marks the item outdated and `addressed` marks it addressed,
-  nothing else: it stays open, below the unmarked items, until you clear it.
-  `drop` is another name for `outdated`.
-- What the call prints after the items says that you clear items yourself,
-  and names `update`, `outdated`, `addressed` and `score`; it never suggests
-  taking an item out.
+- `addressed` takes the items out of the queue, closed as addressed and kept
+  in the history; `restore` opens an item closed as addressed again, with its
+  number, time and body.
+- What the call prints after the items names `update`, `addressed` and
+  `score`.
 - A number that names no open item changes nothing and the command fails;
-  `drop` with several numbers changes all or none.
+  `addressed` with several numbers changes all or none.
 - The call prints the open items in the order they show, each with its
   number as `#n`. The commands default to the session in `$AOE_INSTANCE_ID`; `--session <id or
   title>` names another.
@@ -99,7 +102,6 @@ correspondingly", and "all the cards should be editable fully".
 - **Score**: the call's score.
 - **Number**: one more than the highest number the session's queue has
   given, fixed for the item's life.
-- **Mark**: `outdated` or `addressed` and when, if the session marked it.
 
 Items are kept in `<app_dir>/for-you/<session id>.json`, the newest 50 per
 session.
@@ -128,6 +130,8 @@ The body is markdown, and the queue draws what a session wants to show:
 - **Seen**: you pressed Seen on a For you or Done item.
 - **Done**: you pressed Done on a Needs you item without answering it.
 - **Answered**: you answered it from the queue.
+- **Addressed**: the session took it out as addressed (`restore` puts it
+  back).
 - **Skip** on the dashboard (state `done`) closes every open item.
 
 ## Answering
@@ -179,9 +183,9 @@ a message from you naming the item: `Re "<line>": <answer>`.
   every terminal session opens the queue full screen.
 - **Session list**: a row whose session has open items shows their number.
 - **Order**: Needs you items first, then For you and Done items, each group
-  under its heading with its count; within each, unmarked items first, then
-  highest score, then newest. An item shows its score as a ten-cell meter, how long ago it
-  came, **Outdated** or **Addressed** when the session marked it so, its line and its body. A long For you or Done body folds with **Show
+  under its heading with its count; within each, highest score first, then
+  newest. An item shows its score as a ten-cell meter, how long ago it
+  came, its line and its body. A long For you or Done body folds with **Show
   all**; a Needs you body always shows whole. A Needs you item has the answer
   box and Done; a For you item has the answer box and Seen; a Done item has
   Seen. They are hidden in read-only
@@ -195,9 +199,8 @@ across sessions and keeps its own rules.
 - `GET /api/sessions` carries `for_you` on each session: its number of open
   items.
 - `GET /api/sessions/{id}/for-you`: `{"items": [{"posted_at", "n", "state",
-  "score", "line", "options", "body", "mark"}]}`, the open items in order;
-  `body` is `null` until the turn's reply is found, `mark` is `null` or
-  `{"at", "kind": "outdated" | "addressed"}`.
+  "score", "line", "options", "body"}]}`, the open items in order; `body` is
+  `null` until the turn's reply is found.
 - `POST /api/sessions/{id}/for-you/answer` with `{"posted_at", "message"}`:
   delivers the message as above and closes that item as answered if it is
   still open; `{"sent": true, "queued": <held for an empty input>}`; `400` for

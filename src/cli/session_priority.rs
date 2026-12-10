@@ -216,7 +216,6 @@ fn add_for_you(
         line,
         options,
         body: None,
-        mark: None,
         closed: None,
         n: 0,
     };
@@ -1199,18 +1198,16 @@ mod tests {
 
 #[derive(clap::Subcommand)]
 pub enum ForYouCommands {
-    /// Mark open items outdated by their numbers; they stay until the user clears them
-    #[command(alias = "drop")]
-    Outdated {
-        /// Item numbers, as `aoe session for-you` lists them (`#n`)
-        #[arg(required = true)]
-        numbers: Vec<u32>,
-    },
-    /// Mark open items already addressed by their numbers; they stay until the user clears them
+    /// Take open items out of the queue as addressed; kept in history, `restore` puts one back
     Addressed {
         /// Item numbers, as `aoe session for-you` lists them (`#n`)
         #[arg(required = true)]
         numbers: Vec<u32>,
+    },
+    /// Put an item taken out as addressed back in the queue, as it was
+    Restore {
+        /// Item number, as it was listed (`#n`)
+        number: u32,
     },
     /// Edit any part of one open item in place; its number and time stay
     Update {
@@ -1267,19 +1264,16 @@ pub fn run_for_you(profile: &str, args: ForYouArgs) -> Result<()> {
     let now = chrono::Utc::now();
     match args.command {
         None => {}
-        Some(ForYouCommands::Outdated { numbers }) => {
-            for line in for_you::update_in(&root, &id, |items| {
-                for_you::mark(items, &numbers, for_you::MarkKind::Outdated, now)
-            })?? {
-                println!("Marked outdated, stays until he clears it: {line}");
+        Some(ForYouCommands::Addressed { numbers }) => {
+            for line in
+                for_you::update_in(&root, &id, |items| for_you::address(items, &numbers, now))??
+            {
+                println!("Addressed, out of his queue: {line}");
             }
         }
-        Some(ForYouCommands::Addressed { numbers }) => {
-            for line in for_you::update_in(&root, &id, |items| {
-                for_you::mark(items, &numbers, for_you::MarkKind::Addressed, now)
-            })?? {
-                println!("Marked addressed, stays until he clears it: {line}");
-            }
+        Some(ForYouCommands::Restore { number }) => {
+            let line = for_you::update_in(&root, &id, |items| for_you::restore(items, number))??;
+            println!("Restored: {line}");
         }
         Some(ForYouCommands::Update {
             number,

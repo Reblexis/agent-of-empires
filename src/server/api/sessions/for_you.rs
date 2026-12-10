@@ -57,7 +57,7 @@ pub async fn get_for_you(
     .await;
     match read {
         Ok(Ok(items)) => Json(serde_json::json!({ "items": items.iter().map(|i| serde_json::json!({
-            "posted_at": i.posted_at, "n": i.n, "state": i.state, "score": i.score, "line": i.line, "options": i.options, "body": i.body, "mark": i.mark,
+            "posted_at": i.posted_at, "n": i.n, "state": i.state, "score": i.score, "line": i.line, "options": i.options, "body": i.body
         })).collect::<Vec<_>>() }))
         .into_response(),
         Ok(Err(e)) => {
@@ -240,7 +240,7 @@ pub async fn post_for_you_close(
     if let Some(resp) = cityhall_block_non_structured(&state, &id).await {
         return resp;
     }
-    if req.how == How::Dropped {
+    if matches!(req.how, How::Dropped | How::Addressed) {
         return api_error(
             StatusCode::BAD_REQUEST,
             "bad_how",
