@@ -2343,7 +2343,9 @@ export async function answerForYou(id: string, postedAt: string, message: string
       `/api/sessions/${encodeURIComponent(id)}/for-you/answer`,
       jsonInit("POST", { posted_at: postedAt, message }),
     );
-    return reply.ok ? null : (stringField(reply.payload, "error") ?? `HTTP ${reply.status}`);
+    return reply.ok
+      ? null
+      : (stringField(reply.payload, "message") ?? stringField(reply.payload, "error") ?? `HTTP ${reply.status}`);
   } catch {
     return "network_error";
   }

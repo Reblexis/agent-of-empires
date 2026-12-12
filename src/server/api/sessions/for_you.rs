@@ -192,26 +192,40 @@ pub async fn post_for_you_answer(
         }
     };
     if route == AnswerRoute::Type {
+        // A native Codex target refuses input without a delivery ID; fixed by
+        // the item, so a resend of the same answer is one delivery.
+        let delivery_id = format!(
+            "for-you-answer:{id}:{}",
+            req.posted_at
+                .to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)
+        );
         if let Err(e) = send_terminal_message(
             &state.session_service,
             &state.status_tx,
             &id,
             message,
             true,
-            None,
+            Some(&delivery_id),
         )
         .await
         {
-            let (status, code) = match e {
+            let (status, code, why) = match e {
                 SendKeysError::NotFound | SendKeysError::Gone => {
-                    (StatusCode::NOT_FOUND, "session_not_found")
+                    (StatusCode::NOT_FOUND, "session_not_found", None)
                 }
                 SendKeysError::Tmux(_) | SendKeysError::Internal => {
-                    (StatusCode::INTERNAL_SERVER_ERROR, "not_typed")
+                    (StatusCode::INTERNAL_SERVER_ERROR, "not_typed", None)
                 }
-                _ => (StatusCode::CONFLICT, "session_not_ready"),
+                SendKeysError::NativeDelivery(why) => {
+                    (StatusCode::CONFLICT, "native_delivery_held", Some(why))
+                }
+                _ => (StatusCode::CONFLICT, "session_not_ready", None),
             };
-            return api_error(status, code, "The answer was not delivered");
+            let message = why.map_or_else(
+                || "The answer was not delivered".to_string(),
+                |why| format!("The answer was not delivered: {why}"),
+            );
+            return api_error(status, code, message);
         }
     }
     let posted_at = req.posted_at;
@@ -297,5 +311,118 @@ mod tests {
                 "{claude} {channel} {input_box:?} {behind}"
             );
         }
+    }
+
+    /// Viktor's answer to a Codex session's For you card failed with 409
+    /// session_not_ready (11 Dec): it was sent with no delivery ID.
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn answering_a_codex_for_you_card_is_not_refused_as_session_not_ready() {
+        let _app = crate::session::test_support::isolate_app_dir();
+        let project = tempfile::tempdir().unwrap();
+        let helper = project.path().join("fixture.cjs");
+        std::fs::write(&helper, r#"
+const fs=require('fs'),path=require('path'),crypto=require('crypto');
+const p=JSON.parse(fs.readFileSync(0,'utf8'));
+fs.appendFileSync(path.join(__dirname,'ids'),p.deliveryId+'\n');
+if(!p.deliveryId) { console.error('Native Codex delivery requires the original stable delivery_id');process.exitCode=1; }
+else if(fs.existsSync(path.join(__dirname,'uncertain'))) { console.error('synthetic uncertain delivery');process.exitCode=1; }
+else console.log(JSON.stringify({deliveryId:p.deliveryId,textSha256:crypto.createHash('sha256').update(p.text).digest('hex'),imageSha256:[],disposition:'queued'}));
+"#).unwrap();
+        let _env = crate::session::test_support::EnvGuard::set(&[(
+            "AOE_CODEX_QUEUE_HELPER",
+            helper.as_os_str(),
+        )]);
+        let config =
+            crate::session::config::profile_config::get_profile_config_path("default").unwrap();
+        std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+        std::fs::write(
+            config,
+            format!(
+                "[session.agent_config_dir]\ncodex = {:?}\n",
+                project.path().to_str().unwrap()
+            ),
+        )
+        .unwrap();
+        let mut codex = Instance::new("synthetic", &project.path().to_string_lossy());
+        codex.id = "1111111111111111".into();
+        codex.tool = "codex".into();
+        codex.source_profile = "default".into();
+        codex.agent_session_id = Some("11111111-1111-4111-8111-111111111111".into());
+        crate::session::Storage::new_unwatched("default")
+            .unwrap()
+            .update(|rows, _| {
+                *rows = vec![codex.clone()];
+                Ok(())
+            })
+            .unwrap();
+        let state = crate::server::test_support::build_test_app_state(vec![codex]);
+        let posted_at = chrono::Utc::now();
+        let root = for_you::root().unwrap();
+        for_you::update_in(&root, "1111111111111111", |items| {
+            for_you::add(
+                items,
+                for_you::Item {
+                    posted_at,
+                    n: 0,
+                    state: crate::session::priority::SessionState::Info,
+                    score: 5,
+                    line: "synthetic card".into(),
+                    options: Vec::new(),
+                    body: None,
+                    closed: None,
+                },
+            )
+        })
+        .unwrap();
+        let answer = || async {
+            let resp = post_for_you_answer(
+                State(state.clone()),
+                Path("1111111111111111".to_string()),
+                Json(AnswerRequest {
+                    posted_at,
+                    message: "synthetic answer".into(),
+                }),
+            )
+            .await;
+            let status = resp.status();
+            let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            (status, json)
+        };
+        let open = || {
+            for_you::update_in(&root, "1111111111111111", |items| {
+                items
+                    .iter()
+                    .any(|i| i.posted_at == posted_at && i.is_open())
+            })
+            .unwrap()
+        };
+
+        std::fs::write(project.path().join("uncertain"), "fixture").unwrap();
+        let (status, json) = answer().await;
+        assert_ne!(json["error"], "session_not_ready", "{json}");
+        assert_eq!(status, StatusCode::CONFLICT, "{json}");
+        assert_eq!(json["error"], "native_delivery_held", "{json}");
+        assert!(
+            json["message"]
+                .as_str()
+                .unwrap()
+                .contains("synthetic uncertain delivery"),
+            "the failure says why: {json}"
+        );
+        assert!(open(), "an undelivered answer leaves the item open");
+
+        std::fs::remove_file(project.path().join("uncertain")).unwrap();
+        let (status, json) = answer().await;
+        assert_eq!(status, StatusCode::OK, "{json}");
+        assert!(!open(), "a delivered answer closes the item");
+        let ids = std::fs::read_to_string(project.path().join("ids")).unwrap();
+        let ids: Vec<&str> = ids.lines().collect();
+        assert_eq!(ids.len(), 2);
+        assert!(!ids[0].is_empty(), "the answer carries a delivery ID");
+        assert_eq!(ids[0], ids[1], "a retry of the same answer is one delivery");
     }
 }

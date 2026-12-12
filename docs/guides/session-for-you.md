@@ -156,6 +156,12 @@ a message from you naming the item: `Re "<line>": <answer>`.
   empty. Your terminal draft is never touched. Answers arrive in the order you
   sent them. While any are held, the queue says so at its top: `N message(s)
   wait until the terminal input is empty`.
+- **A Codex session takes the answer as one delivery.** An answer to a
+  Codex session goes into its native input with a delivery ID fixed by the
+  item, so sending the same item's answer again, after a failure or a lost
+  reply, delivers it once. An answer that cannot be delivered says why under
+  the box, in the words of the failure; the item stays open and the draft
+  stays in the box.
 - **Pictures.** An image pasted into the box, or several, uploads at once
   and shows inside the box above the text as a small thumbnail, with a
   spinner until it is uploaded and an x that takes it out. Send adds each
