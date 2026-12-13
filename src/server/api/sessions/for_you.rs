@@ -12,14 +12,13 @@ pub struct CloseRequest {
 
 /// The open items, each with the reply that ended its turn once that is found.
 pub async fn get_global_for_you(State(state): State<Arc<AppState>>) -> axum::response::Response {
+    let profile = crate::session::config::effective_profile(&state.profile);
     let owners: Vec<_> = state
         .instances
         .read()
         .await
         .iter()
-        .filter(|i| {
-            i.source_profile == state.profile && (!state.cityhall_mode || i.is_structured())
-        })
+        .filter(|i| i.source_profile == profile && (!state.cityhall_mode || i.is_structured()))
         .cloned()
         .collect();
     let read =
@@ -311,12 +310,14 @@ mod tests {
 
     #[tokio::test]
     #[serial_test::serial]
-    async fn global_only_shows_authorized_owners_in_the_served_profile() {
+    async fn plain_serve_global_shows_local_cards_in_the_default_profile_and_respects_explicit_scope(
+    ) {
         let _app = crate::session::test_support::isolate_app_dir();
         let root = for_you::root().unwrap();
         let mut owners = Vec::new();
         std::fs::create_dir_all(&root).unwrap();
-        for profile in ["test", "foreign"] {
+        let default = crate::session::config::effective_profile("");
+        for profile in ["test", default.as_str(), "foreign"] {
             let mut inst = Instance::new(profile, "/tmp");
             inst.source_profile = profile.into();
             let queue = root.join(format!("{}.json", inst.id));
@@ -325,16 +326,25 @@ mod tests {
             owners.push(inst);
         }
         use crate::server::test_support::{build_test_app_state, build_test_app_state_cityhall};
+        let mut plain = build_test_app_state(owners.clone());
+        Arc::get_mut(&mut plain).unwrap().profile.clear();
         for (state, expected) in [
-            (build_test_app_state(owners.clone()), 1),
-            (build_test_app_state_cityhall(owners), 0),
+            (plain, vec![default.as_str()]),
+            (build_test_app_state(owners.clone()), vec!["test"]),
+            (build_test_app_state_cityhall(owners), vec![]),
         ] {
             let response = get_global_for_you(State(state)).await;
             let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
                 .await
                 .unwrap();
             let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-            assert_eq!(json["items"].as_array().unwrap().len(), expected);
+            let profiles: Vec<_> = json["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|card| card["session_title"].as_str().unwrap())
+                .collect();
+            assert_eq!(profiles, expected);
         }
     }
 

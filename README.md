@@ -135,4 +135,4 @@ Use [`aoe central`](docs/guides/central-pause.md) to check Central while its sid
 
 [Task info](docs/guides/web/dashboard.md#task-info) shows the session task, linked work, required subtasks and the full Utility forecast.
 
-[For you](docs/guides/session-for-you.md#global-and-this-session) shows the same cards across the profile or in one session. Daily goals can rank them separately in Global.
+[For you](docs/guides/session-for-you.md#global-and-this-session) shows the same cards across the served profile or in one session. Plain `aoe serve` follows the default profile. Daily goals can rank them separately in Global.

@@ -12,7 +12,9 @@ queu style just like in vcihal.com/io".
 ## Global and This session
 
 Global shows every open card in the current profile once, including older
-cards and hidden or inactive sessions. The same access rules apply as in
+cards and hidden or inactive sessions. Global follows the profile reported
+by `/api/about`. Plain `aoe serve` follows the current default profile.
+An explicit `-p` selects that profile instead. The same access rules apply as in
 This session. Both lanes use the original session ID and posting time for
 drafts, replies, attachments and closing. A change in one applies to both.
 
