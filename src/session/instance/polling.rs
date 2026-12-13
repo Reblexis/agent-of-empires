@@ -195,6 +195,41 @@ impl Instance {
         }
     }
 
+    /// A deferred thread must not outlast the freshness window of a busy pane's
+    /// only publication. Read just its own hook, never a shared store.
+    pub(crate) fn deferred_codex_observation(
+        &self,
+        live: &crate::tmux::LiveSessionSnapshot,
+    ) -> Option<crate::session::poller::SessionIdObservation> {
+        if self.session_id_poller.is_some()
+            || self.poller_repair.deferrals() == 0
+            || self.tool != "codex"
+            || self.is_structured()
+            || self.is_sandboxed()
+            || self.is_trashed()
+            || self.is_archived()
+            || !matches!(
+                self.status,
+                Status::Running | Status::Waiting | Status::Idle
+            )
+            || !self.capture_reads_hook_sidecar()
+        {
+            return None;
+        }
+        let observation = super::execution::hook_session_observation(
+            &self.id,
+            self.active_execution.as_ref(),
+            Some(crate::hooks::SESSION_ID_SIDECAR_MAX_AGE),
+        )?;
+        if self.agent_session_id.as_ref() == Some(&observation.sid)
+            || uuid::Uuid::parse_str(&observation.sid).is_err()
+            || !self.has_live_agent_pane_in(live)
+        {
+            return None;
+        }
+        Some(observation)
+    }
+
     pub fn supports_session_poller(&self) -> bool {
         let Some((capture, context)) = self.source_session_support() else {
             return false;
@@ -538,7 +573,7 @@ impl Instance {
                 let sidecar = super::execution::hook_session_observation(
                     &sidecar_id,
                     active.as_ref(),
-                    Some(std::time::Duration::from_secs(300)),
+                    Some(crate::hooks::SESSION_ID_SIDECAR_MAX_AGE),
                 );
                 match &reserved {
                     Some(reserved) => reserved.observe(sidecar, || {

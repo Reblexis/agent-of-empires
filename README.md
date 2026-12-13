@@ -126,3 +126,5 @@ The web dashboard starts with active sessions; select **All** in the sidebar to 
 [By task](docs/guides/session-tasks.md#the-list-by-task) shows session roles, progress and shared windows in the Sessions sidebar.
 
 [For you cards](docs/guides/session-for-you.md#interactive-html) support self-contained interactive HTML alongside their text.
+
+The daemon keeps recording live Codex thread IDs when all [session pollers](docs/guides/configuration.md#session) are busy.
