@@ -121,6 +121,8 @@ One file, `src/tui/hyperlink.rs`, contains code derived from
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and
 [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt).
 
+In the By task sidebar, arrows expand child rows and task numbers open details.
+
 The web dashboard starts with active sessions; select **All** in the sidebar to recover idle and stopped rows without changing their lifecycle. See [sidebar activity view](docs/guides/web/dashboard.md#sidebar-activity-view).
 
 [By task](docs/guides/session-tasks.md#the-list-by-task) shows session roles, progress and shared windows in the Sessions sidebar.
