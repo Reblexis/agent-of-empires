@@ -50,6 +50,8 @@ pub struct Item {
     #[serde(default)]
     pub body: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub html_revision: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed: Option<Closed>,
 }
 
@@ -283,7 +285,7 @@ pub fn listing(items: &[Item]) -> String {
     let mut out = format!(
         "For you: {} open item(s). Each stays until he answers or clears it, or you take it out as addressed. Nothing new: add no line. \
          Numbers never change. Addressed or no longer matters: `aoe session for-you addressed <n>...`; facts changed: \
-         `aoe session for-you update <n> [\"<line>\"] [--body-file <md>] [--state ..] [--score ..]`; `aoe session for-you score <n> <0-10>`:",
+         `aoe session for-you update <n> [\"<line>\"] [--body-file <md>] [--html-file <html>] [--state ..] [--score ..]`; `aoe session for-you score <n> <0-10>`:",
         open.len()
     );
     for item in open {
@@ -325,6 +327,44 @@ pub fn load_in(root: &Path, id: &str) -> Result<Vec<Item>> {
     }
 }
 
+pub const HTML_LIMIT: usize = 2 * 1024 * 1024;
+
+fn html_path(root: &Path, id: &str, revision: &str) -> Result<PathBuf> {
+    super::validate_instance_id(id)?;
+    let key = uuid::Uuid::parse_str(revision)?;
+    Ok(root.join(id).join(format!("{key}.html")))
+}
+
+/// Under the queue lock, publish a complete file before switching the item to it.
+pub fn edit_html(root: &Path, id: &str, items: &mut [Item], n: u32, html: &str) -> Result<()> {
+    let item = numbered(items, n)?;
+    anyhow::ensure!(html.len() <= HTML_LIMIT, "HTML must be at most 2 MiB");
+    if html.is_empty() {
+        item.html_revision = None;
+    } else {
+        let revision = uuid::Uuid::new_v4().to_string();
+        let path = html_path(root, id, &revision)?;
+        let dir = root.join(id);
+        std::fs::create_dir_all(&dir)?;
+        let mut file = tempfile::NamedTempFile::new_in(&dir)?;
+        std::io::Write::write_all(&mut file, html.as_bytes())?;
+        file.persist_noclobber(path)?;
+        item.html_revision = Some(revision);
+    }
+    Ok(())
+}
+
+pub fn read_html(root: &Path, id: &str, revision: &str) -> Result<String> {
+    let path = html_path(root, id, revision)?;
+    anyhow::ensure!(
+        load_in(root, id)?
+            .iter()
+            .any(|i| i.is_open() && i.html_revision.as_deref() == Some(revision)),
+        "no open item with that HTML"
+    );
+    Ok(std::fs::read_to_string(path)?)
+}
+
 /// Read, change and write one session's items under an exclusive lock, so the
 /// CLI and the server never lose each other's writes.
 pub fn update_in<T>(root: &Path, id: &str, f: impl FnOnce(&mut Vec<Item>) -> T) -> Result<T> {
@@ -339,6 +379,15 @@ pub fn update_in<T>(root: &Path, id: &str, f: impl FnOnce(&mut Vec<Item>) -> T) 
         let tmp = root.join(format!(".{id}.json.tmp"));
         std::fs::write(&tmp, serde_json::to_vec(&items)?)?;
         std::fs::rename(&tmp, &path)?;
+        // Keep closed cards restorable. Only retire superseded or evicted files.
+        for old in before.iter().filter_map(|i| i.html_revision.as_ref()) {
+            if items.iter().any(|i| i.html_revision.as_ref() == Some(old)) {
+                continue;
+            }
+            if let Ok(path) = html_path(root, id, old) {
+                let _ = std::fs::remove_file(path);
+            }
+        }
     }
     Ok(out)
 }
@@ -385,6 +434,7 @@ mod tests {
             line: line.into(),
             options: Vec::new(),
             body: None,
+            html_revision: None,
             closed: None,
             n: 0,
         }
@@ -572,6 +622,42 @@ mod tests {
             "{written}"
         );
         assert!(!listing(&items).contains("outdated"));
+    }
+
+    #[test]
+    fn attaching_large_html_keeps_the_card_and_draft_identity_and_queue_small() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let id = "1111111111111111";
+        let mut card = item(1, SessionState::Info, 3, "Summary");
+        card.body = Some("Fallback".into());
+        update_in(root, id, |items| add(items, card))?;
+        let attach = |html: &str| update_in(root, id, |items| edit_html(root, id, items, 1, html))?;
+        let large = "x".repeat(420137);
+        attach(&large)?;
+        let saved = load_in(root, id)?.remove(0);
+        let rev = saved.html_revision.unwrap();
+        assert_eq!(read_html(root, id, &rev)?, large);
+        assert!(std::fs::metadata(file_of(root, id)?)?.len() < 1024);
+        assert_eq!(
+            (saved.n, saved.posted_at, saved.body.as_deref()),
+            (1, t(1), Some("Fallback"))
+        );
+        assert!(attach(&"x".repeat(2 * 1024 * 1024 + 1)).is_err());
+        update_in(root, id, |items| address(items, &[1], t(2)))??;
+        assert!(read_html(root, id, &rev).is_err());
+        assert!(attach("closed").is_err());
+        update_in(root, id, |items| restore(items, 1))??;
+        assert_eq!(read_html(root, id, &rev)?, large);
+        attach("<canvas/>")?;
+        assert!(!html_path(root, id, &rev)?.exists());
+        assert!(read_html(root, id, &rev).is_err());
+        let next = load_in(root, id)?.remove(0).html_revision.unwrap();
+        assert_eq!(read_html(root, id, &next)?, "<canvas/>");
+        attach("")?;
+        assert!(load_in(root, id)?[0].html_revision.is_none());
+        assert!(read_html(root, id, &next).is_err());
+        Ok(())
     }
 
     #[test]

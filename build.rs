@@ -129,6 +129,7 @@ fn build_frontend() {
     use std::process::Command;
 
     println!("cargo:rerun-if-changed=web/src");
+    println!("cargo:rerun-if-changed=web/public/assets/for-you.html");
     println!("cargo:rerun-if-changed=web/index.html");
     println!("cargo:rerun-if-changed=web/package.json");
     println!("cargo:rerun-if-changed=web/package-lock.json");

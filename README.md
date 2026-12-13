@@ -124,3 +124,5 @@ One file, `src/tui/hyperlink.rs`, contains code derived from
 The web dashboard starts with active sessions; select **All** in the sidebar to recover idle and stopped rows without changing their lifecycle. See [sidebar activity view](docs/guides/web/dashboard.md#sidebar-activity-view).
 
 [By task](docs/guides/session-tasks.md#the-list-by-task) shows session roles, progress and shared windows in the Sessions sidebar.
+
+[For you cards](docs/guides/session-for-you.md#interactive-html) support self-contained interactive HTML alongside their text.

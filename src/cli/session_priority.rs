@@ -216,6 +216,7 @@ fn add_for_you(
         line,
         options,
         body: None,
+        html_revision: None,
         closed: None,
         n: 0,
     };
@@ -1221,6 +1222,9 @@ pub enum ForYouCommands {
         /// Read the card's new body from this file (`-` for stdin)
         #[arg(long)]
         body_file: Option<std::path::PathBuf>,
+        /// Attach or replace a self-contained UTF-8 HTML file up to 2 MiB. An empty file removes it
+        #[arg(long)]
+        html_file: Option<std::path::PathBuf>,
         /// The new kind: answer (Needs you), info (For you) or done
         #[arg(long, value_enum)]
         state: Option<crate::session::priority::SessionState>,
@@ -1280,6 +1284,7 @@ pub fn run_for_you(profile: &str, args: ForYouArgs) -> Result<()> {
             line,
             body,
             body_file,
+            html_file,
             state,
             score,
             options,
@@ -1315,14 +1320,30 @@ pub fn run_for_you(profile: &str, args: ForYouArgs) -> Result<()> {
             };
             if change.line.is_none()
                 && change.body.is_none()
+                && html_file.is_none()
                 && change.state.is_none()
                 && change.score.is_none()
                 && change.options.is_none()
             {
-                anyhow::bail!("name what to change: a line, --body, --body-file, --state, --score or --option");
+                anyhow::bail!("name what to change: a line, --body, --body-file, --html-file, --state, --score or --option");
             }
-            let before =
-                for_you::update_in(&root, &id, |items| for_you::edit(items, number, change))??;
+            let html = html_file
+                .map(|path| -> Result<_> {
+                    use std::io::Read;
+                    let mut html = String::new();
+                    std::fs::File::open(&path)?
+                        .take(for_you::HTML_LIMIT as u64 + 1)
+                        .read_to_string(&mut html)
+                        .with_context(|| format!("cannot read {} as UTF-8", path.display()))?;
+                    Ok(html)
+                })
+                .transpose()?;
+            let before = for_you::update_in(&root, &id, |items| {
+                if let Some(html) = html {
+                    for_you::edit_html(&root, &id, items, number, &html)?;
+                }
+                for_you::edit(items, number, change)
+            })??;
             println!("Updated: {before}");
         }
         Some(ForYouCommands::Score { number, score }) => {

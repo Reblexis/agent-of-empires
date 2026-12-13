@@ -1081,6 +1081,7 @@ Edit any part of one open item in place; its number and time stay
 
 * `--body <BODY>` — The card's new body (markdown), replacing the reply shown under the line
 * `--body-file <BODY_FILE>` — Read the card's new body from this file (`-` for stdin)
+* `--html-file <HTML_FILE>` — Attach or replace a self-contained UTF-8 HTML file up to 2 MiB. An empty file removes it
 * `--state <STATE>` — The new kind: answer (Needs you), info (For you) or done
 
   Possible values:

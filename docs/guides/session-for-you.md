@@ -106,6 +106,22 @@ correspondingly", and "all the cards should be editable fully".
 Items are kept in `<app_dir>/for-you/<session id>.json`, the newest 50 per
 session.
 
+## Interactive HTML
+
+`aoe session for-you update 12 --html-file preview.html` attaches or replaces a
+self-contained UTF-8 document up to 2 MiB. An empty file removes it. The
+line and markdown must stand alone. They stay unless explicitly edited.
+The item keeps its number, time, choices, draft and attachment across
+unrelated edits and restore. Only the revision is in queue JSON and drafts.
+The file lives separately under `for-you/<session id>/` until replaced,
+removed or evicted with the item.
+
+On desktop and phone the document opens below the text. Hide and Show
+preserve its state. Replies and card actions remain outside it, usable even
+when the document fails. Inline styles, scripts, SVG, canvas and embedded
+data work in a sandbox without dashboard access, persistent browser
+storage, network resources, form submission, popups or outer navigation.
+
 ## Pictures in an item
 
 The body is markdown, and the queue draws what a session wants to show:
@@ -207,6 +223,8 @@ across sessions and keeps its own rules.
 - `GET /api/sessions/{id}/for-you`: `{"items": [{"posted_at", "n", "state",
   "score", "line", "options", "body"}]}`, the open items in order; `body` is
   `null` until the turn's reply is found.
+- An attached item includes `html_revision`. `GET /api/sessions/{id}/for-you/html/{revision}`
+  returns the current attachment as plain text, or 404 if unavailable.
 - `POST /api/sessions/{id}/for-you/answer` with `{"posted_at", "message"}`:
   delivers the message as above and closes that item as answered if it is
   still open; `{"sent": true, "queued": <held for an empty input>}`; `400` for

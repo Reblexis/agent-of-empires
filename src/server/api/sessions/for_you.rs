@@ -57,7 +57,7 @@ pub async fn get_for_you(
     .await;
     match read {
         Ok(Ok(items)) => Json(serde_json::json!({ "items": items.iter().map(|i| serde_json::json!({
-            "posted_at": i.posted_at, "n": i.n, "state": i.state, "score": i.score, "line": i.line, "options": i.options, "body": i.body
+            "posted_at": i.posted_at, "n": i.n, "state": i.state, "score": i.score, "line": i.line, "options": i.options, "body": i.body, "html_revision": i.html_revision
         })).collect::<Vec<_>>() }))
         .into_response(),
         Ok(Err(e)) => {
@@ -68,6 +68,25 @@ pub async fn get_for_you(
             tracing::warn!(target: "http.api.sessions", "For you task failed: {e}");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
+    }
+}
+
+pub async fn get_for_you_html(
+    State(state): State<Arc<AppState>>,
+    Path((id, revision)): Path<(String, String)>,
+) -> axum::response::Response {
+    if let Some(resp) = cityhall_block_non_structured(&state, &id).await {
+        return resp;
+    }
+    if !state.instances.read().await.iter().any(|i| i.id == id) {
+        return session_not_found();
+    }
+    // Only the isolated viewer interprets this text as HTML.
+    match tokio::task::spawn_blocking(move || for_you::read_html(&for_you::root()?, &id, &revision))
+        .await
+    {
+        Ok(Ok(html)) => ([(axum::http::header::CACHE_CONTROL, "no-store")], html).into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
     }
 }
 
@@ -370,6 +389,7 @@ else console.log(JSON.stringify({deliveryId:p.deliveryId,textSha256:crypto.creat
                     line: "synthetic card".into(),
                     options: Vec::new(),
                     body: None,
+                    html_revision: None,
                     closed: None,
                 },
             )

@@ -25,7 +25,21 @@ pub(super) async fn serve_asset(
     axum::extract::Path(path): axum::extract::Path<String>,
     headers: axum::http::HeaderMap,
 ) -> impl axum::response::IntoResponse {
-    serve_embedded_file(&format!("assets/{}", path), &headers)
+    let mut response = serve_embedded_file(&format!("assets/{}", path), &headers);
+    if path == "for-you.html" {
+        // This fixed, data-free viewer supplies its own restrictive meta policy.
+        // Only this endpoint may run inline scripts, always in an opaque sandbox.
+        let headers = response.headers_mut();
+        headers.insert("x-frame-options", "SAMEORIGIN".parse().unwrap());
+        headers.insert(
+            "content-security-policy",
+            "sandbox allow-scripts; frame-ancestors 'self'; frame-src 'none'; connect-src 'none'"
+                .parse()
+                .unwrap(),
+        );
+        headers.insert("x-dns-prefetch-control", "off".parse().unwrap());
+    }
+    response
 }
 
 pub(super) async fn serve_public_file(

@@ -3,6 +3,14 @@
   "description": "Surface/flow coverage matrix for the agent-of-empires web dashboard. Every component file under web/src/components/** must appear in at least one entry's `components` list (covered, deferred, or out-of-scope), or in coverage-matrix.exempt.json. CI validates this on every PR via tests/validate-coverage-matrix.mjs.",
   "surfaces": [
     {
+      "id": "sessions.for-you-html",
+      "kind": "mocked-playwright",
+      "risk": "high",
+      "specs": ["tests/for-you-html.spec.ts"],
+      "components": ["web/src/components/ForYouPane.tsx", "web/src/components/PhoneViewSwitch.tsx"],
+      "notes": "Inline sandbox isolation, touch, saved replies, replacement and text fallback."
+    },
+    {
       "id": "right-panel.remember-current-tab",
       "kind": "mocked-playwright",
       "risk": "medium",
