@@ -217,6 +217,7 @@ fn add_for_you(
         options,
         body: None,
         html_revision: None,
+        global_override: None,
         closed: None,
         n: 0,
     };
@@ -1199,6 +1200,17 @@ mod tests {
 
 #[derive(clap::Subcommand)]
 pub enum ForYouCommands {
+    /// List this profile's open cards in Global order as JSON (Daily goals only)
+    Global,
+    /// Set a Global score without changing the local score (Daily goals only)
+    Rank {
+        /// Full session ID of the card's owner
+        owner: String,
+        /// Open item number
+        number: u32,
+        /// Global score from 0 to 10, or reset to follow the local score
+        score: String,
+    },
     /// Take open items out of the queue as addressed; kept in history, `restore` puts one back
     Addressed {
         /// Item numbers, as `aoe session for-you` lists them (`#n`)
@@ -1263,10 +1275,40 @@ pub fn run_for_you(profile: &str, args: ForYouArgs) -> Result<()> {
     use crate::session::for_you;
     use anyhow::Context;
     let env_id = std::env::var(crate::tmux::env::AOE_INSTANCE_ID_KEY).ok();
-    let (_, id) = resolve_home(profile, args.session.as_deref(), env_id.as_deref())?;
     let root = for_you::root()?;
+    let command = match args.command {
+        Some(cmd @ (ForYouCommands::Global | ForYouCommands::Rank { .. })) => {
+            anyhow::ensure!(
+                args.session.is_none(),
+                "Global commands do not accept --session"
+            );
+            let owners = Storage::open_unwatched(profile)?.load_instances_readonly()?;
+            for_you::authorize_global(env_id.as_deref(), &owners)?;
+            if let ForYouCommands::Rank {
+                owner,
+                number,
+                score,
+            } = cmd
+            {
+                let score = if score == "reset" {
+                    None
+                } else {
+                    Some(score.parse::<u8>().context("expected 0 to 10 or reset")?)
+                };
+                return for_you::rank_in(&root, &owners, &owner, number, score);
+            }
+            println!(
+                "{}",
+                serde_json::json!({"items": for_you::global_in(&root, &owners)?})
+            );
+            return Ok(());
+        }
+        local => local,
+    };
+    let (_, id) = resolve_home(profile, args.session.as_deref(), env_id.as_deref())?;
     let now = chrono::Utc::now();
-    match args.command {
+    match command {
+        Some(ForYouCommands::Global | ForYouCommands::Rank { .. }) => unreachable!(),
         None => {}
         Some(ForYouCommands::Addressed { numbers }) => {
             for line in

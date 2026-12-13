@@ -55,6 +55,8 @@ This document contains the help content for the `aoe` command-line program.
 * [`aoe session priority`↴](#aoe-session-priority)
 * [`aoe session rank`↴](#aoe-session-rank)
 * [`aoe session for-you`↴](#aoe-session-for-you)
+* [`aoe session for-you global`↴](#aoe-session-for-you-global)
+* [`aoe session for-you rank`↴](#aoe-session-for-you-rank)
 * [`aoe session for-you addressed`↴](#aoe-session-for-you-addressed)
 * [`aoe session for-you restore`↴](#aoe-session-for-you-restore)
 * [`aoe session for-you update`↴](#aoe-session-for-you-update)
@@ -1031,6 +1033,8 @@ List the session's open For you items, numbered, or drop or re-score them. See d
 
 ###### **Subcommands:**
 
+* `global` — List this profile's open cards in Global order as JSON (Daily goals only)
+* `rank` — Set a Global score without changing the local score (Daily goals only)
 * `addressed` — Take open items out of the queue as addressed; kept in history, `restore` puts one back
 * `restore` — Put an item taken out as addressed back in the queue, as it was
 * `update` — Edit any part of one open item in place; its number and time stay
@@ -1039,6 +1043,28 @@ List the session's open For you items, numbered, or drop or re-score them. See d
 ###### **Options:**
 
 * `--session <SESSION>` — Session ID or title. Defaults to `$AOE_INSTANCE_ID`
+
+
+
+## `aoe session for-you global`
+
+List this profile's open cards in Global order as JSON (Daily goals only)
+
+**Usage:** `aoe session for-you global`
+
+
+
+## `aoe session for-you rank`
+
+Set a Global score without changing the local score (Daily goals only)
+
+**Usage:** `aoe session for-you rank <OWNER> <NUMBER> <SCORE>`
+
+###### **Arguments:**
+
+* `<OWNER>` — Full session ID of the card's owner
+* `<NUMBER>` — Open item number
+* `<SCORE>` — Global score from 0 to 10, or reset to follow the local score
 
 
 

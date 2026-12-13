@@ -2,10 +2,29 @@
 //! an agent's own transcript. Spec: docs/guides/web/terminal.md, "Read view".
 
 use std::io::{Read, Seek, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::Value;
+
+/// Where the session's conversation transcript is, when aoe can read it: the
+/// path its hook published, else the agent's own store by conversation id.
+pub(crate) fn transcript_of(inst: &super::Instance) -> Option<PathBuf> {
+    if inst.is_sandboxed() {
+        return None;
+    }
+    if let Some(path) = crate::hooks::read_hook_session_path(&inst.id).map(PathBuf::from) {
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    let id = inst.agent_session_id.as_deref()?.trim();
+    if id.is_empty() {
+        return None;
+    }
+    let home = dirs::home_dir()?;
+    crate::session::handoff::locate_transcript(&inst.tool, id, &inst.project_path, &home)
+}
 
 /// How many messages a reading returns unless asked for more.
 pub const DEFAULT_MESSAGES: usize = 60;

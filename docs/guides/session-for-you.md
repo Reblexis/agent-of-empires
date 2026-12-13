@@ -9,6 +9,30 @@ Viktor, 2026-12-06: "each session should be split into it's work.. so what its'
 doing tand then what it wants to tell me/ have an answer from me on.. in thsi
 queu style just like in vcihal.com/io".
 
+## Global and This session
+
+Global shows every open card in the current profile once, including older
+cards and hidden or inactive sessions. The same access rules apply as in
+This session. Both lanes use the original session ID and posting time for
+drafts, replies, attachments and closing. A change in one applies to both.
+
+Global sorts by descending effective score, then newest first, then session
+ID and descending item number. The local score applies unless Daily goals
+sets a Global score. A local edit leaves that override intact. Reset uses
+the latest local score. Ranking never posts a card or changes the local order.
+
+Only Daily goals (`4de934002dfa4308` in the selected profile, identified by
+`AOE_INSTANCE_ID`) runs these commands. Neither accepts a session selector.
+
+```sh
+aoe session for-you global
+aoe session for-you rank <full-session-id> 12 9
+aoe session for-you rank <full-session-id> 12 reset
+```
+
+The first prints the Global response as JSON. Ranking names an open item by
+its owner's full ID and item number and accepts 0 to 10 or `reset`.
+
 ## The rules
 
 1. **An open item is yours.** It stays exactly as it is, the same card in the
@@ -204,7 +228,7 @@ a message from you naming the item: `Re "<line>": <answer>`.
 - **Phone**: a **For you N** button beside Read and Terminal at the top of
   every terminal session opens the queue full screen.
 - **Session list**: a row whose session has open items shows their number.
-- **Order**: Needs you items first, then For you and Done items, each group
+- **This session order**: Needs you items first, then For you and Done items, each group
   under its heading with its count; within each, highest score first, then
   newest. An item shows its score as a ten-cell meter, how long ago it
   came, its line and its body. A long For you or Done body folds with **Show
@@ -213,10 +237,13 @@ a message from you naming the item: `Re "<line>": <answer>`.
   Seen. They are hidden in read-only
   mode.
 
-The queue belongs to the session. The [Inbox](session-inbox.md) is the list
-across sessions and keeps its own rules.
+The [Inbox](session-inbox.md) keeps its own rules.
 
 ## API
+
+- `GET /api/for-you` returns the open `items` in Global order with the same
+  fields as the local read plus `session_id`, `session_title` and effective
+  `global_score`. All actions use the owner's existing routes.
 
 - `GET /api/sessions` carries `for_you` on each session: its number of open
   items.

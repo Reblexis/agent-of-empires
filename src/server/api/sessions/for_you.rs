@@ -3,7 +3,6 @@
 use super::*;
 use crate::session::for_you::{self, How};
 use crate::session::send_queue::{self, InputBox, Queued};
-use crate::session::Status;
 
 #[derive(serde::Deserialize)]
 pub struct CloseRequest {
@@ -12,6 +11,22 @@ pub struct CloseRequest {
 }
 
 /// The open items, each with the reply that ended its turn once that is found.
+pub async fn get_global_for_you(State(state): State<Arc<AppState>>) -> axum::response::Response {
+    let owners: Vec<_> = state
+        .instances
+        .read()
+        .await
+        .iter()
+        .filter(|i| {
+            i.source_profile == state.profile && (!state.cityhall_mode || i.is_structured())
+        })
+        .cloned()
+        .collect();
+    let read =
+        tokio::task::spawn_blocking(move || for_you::global_in(&for_you::root()?, &owners)).await;
+    for_you_response(read)
+}
+
 pub async fn get_for_you(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
@@ -19,47 +34,36 @@ pub async fn get_for_you(
     if let Some(resp) = cityhall_block_non_structured(&state, &id).await {
         return resp;
     }
-    let found = {
-        let instances = state.instances.read().await;
-        let Some(inst) = instances.iter().find(|i| i.id == id) else {
-            return session_not_found();
-        };
-        let turn_over = !matches!(
-            inst.status,
-            Status::Running | Status::Starting | Status::Creating
-        );
-        (inst.tool.clone(), reading::transcript_of(inst), turn_over)
+    let Some(owner) = state
+        .instances
+        .read()
+        .await
+        .iter()
+        .find(|i| i.id == id)
+        .cloned()
+    else {
+        return session_not_found();
     };
-    let read = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<for_you::Item>> {
-        let (tool, transcript, turn_over) = found;
-        let root = for_you::root()?;
-        let needs_body = for_you::load_in(&root, &id)?
-            .iter()
-            .any(|i| i.is_open() && i.body.is_none());
-        if let (true, Some(path)) = (needs_body, transcript) {
-            let text = crate::session::reading::tail_text(&path);
-            for_you::update_in(&root, &id, |items| {
-                for item in items.iter_mut().filter(|i| i.is_open() && i.body.is_none()) {
-                    item.body = crate::session::reading::reply_after(
-                        &tool,
-                        &text,
-                        item.posted_at,
-                        turn_over,
-                    );
-                }
-            })?;
-        }
-        Ok(for_you::open_in_order(&for_you::load_in(&root, &id)?)
+    let read = tokio::task::spawn_blocking(move || {
+        let cards = for_you::open_cards(&for_you::root()?, &owner)?;
+        Ok(for_you::open_in_order(&cards)
             .into_iter()
-            .cloned()
+            .map(for_you::Item::card_json)
             .collect())
     })
     .await;
+    for_you_response(read)
+}
+
+fn for_you_response(
+    read: Result<anyhow::Result<Vec<serde_json::Value>>, tokio::task::JoinError>,
+) -> axum::response::Response {
     match read {
-        Ok(Ok(items)) => Json(serde_json::json!({ "items": items.iter().map(|i| serde_json::json!({
-            "posted_at": i.posted_at, "n": i.n, "state": i.state, "score": i.score, "line": i.line, "options": i.options, "body": i.body, "html_revision": i.html_revision
-        })).collect::<Vec<_>>() }))
-        .into_response(),
+        Ok(Ok(items)) => (
+            [(axum::http::header::CACHE_CONTROL, "no-store")],
+            Json(serde_json::json!({"items":items})),
+        )
+            .into_response(),
         Ok(Err(e)) => {
             tracing::warn!(target: "http.api.sessions", "For you not read: {e:#}");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
@@ -305,6 +309,35 @@ pub async fn post_for_you_close(
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn global_only_shows_authorized_owners_in_the_served_profile() {
+        let _app = crate::session::test_support::isolate_app_dir();
+        let root = for_you::root().unwrap();
+        let mut owners = Vec::new();
+        std::fs::create_dir_all(&root).unwrap();
+        for profile in ["test", "foreign"] {
+            let mut inst = Instance::new(profile, "/tmp");
+            inst.source_profile = profile.into();
+            let queue = root.join(format!("{}.json", inst.id));
+            let data = r#"[{"posted_at":"2026-12-01T00:00:00Z","score":5,"state":"info","line":"private","body":"text"}]"#;
+            std::fs::write(queue, data).unwrap();
+            owners.push(inst);
+        }
+        use crate::server::test_support::{build_test_app_state, build_test_app_state_cityhall};
+        for (state, expected) in [
+            (build_test_app_state(owners.clone()), 1),
+            (build_test_app_state_cityhall(owners), 0),
+        ] {
+            let response = get_global_for_you(State(state)).await;
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(json["items"].as_array().unwrap().len(), expected);
+        }
+    }
+
     #[test]
     fn an_answer_never_waits_on_or_types_into_a_terminal_draft() {
         use AnswerRoute::*;
@@ -390,6 +423,7 @@ else console.log(JSON.stringify({deliveryId:p.deliveryId,textSha256:crypto.creat
                     options: Vec::new(),
                     body: None,
                     html_revision: None,
+                    global_override: None,
                     closed: None,
                 },
             )

@@ -161,6 +161,7 @@ pub(super) fn build_router(state: Arc<AppState>) -> Router {
                 .layer(axum::extract::DefaultBodyLimit::max(72 * 1024 * 1024)),
         )
         .route("/api/sessions/{id}/reading", get(api::get_session_reading))
+        .route("/api/for-you", get(api::get_global_for_you))
         .route("/api/sessions/{id}/for-you", get(api::get_for_you))
         .route(
             "/api/sessions/{id}/for-you/html/{revision}",

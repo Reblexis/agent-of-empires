@@ -1,27 +1,8 @@
-use std::path::PathBuf;
+use crate::session::reading::transcript_of;
 
 use axum::extract::Query;
 
 use super::*;
-
-/// Where the session's conversation transcript is, when aoe can read it: the
-/// path its hook published, else the agent's own store by conversation id.
-pub(super) fn transcript_of(inst: &Instance) -> Option<PathBuf> {
-    if inst.is_sandboxed() {
-        return None;
-    }
-    if let Some(path) = crate::hooks::read_hook_session_path(&inst.id).map(PathBuf::from) {
-        if path.is_file() {
-            return Some(path);
-        }
-    }
-    let id = inst.agent_session_id.as_deref()?.trim();
-    if id.is_empty() {
-        return None;
-    }
-    let home = dirs::home_dir()?;
-    crate::session::handoff::locate_transcript(&inst.tool, id, &inst.project_path, &home)
-}
 
 #[derive(serde::Deserialize)]
 pub struct ReadingQuery {

@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 
-use super::priority::SessionState;
+use super::{priority::SessionState, Instance};
 
 const DIR_NAME: &str = "for-you";
 pub const MAX_ITEMS: usize = 50;
@@ -43,6 +43,8 @@ pub struct Item {
     pub n: u32,
     pub state: SessionState,
     pub score: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub global_override: Option<u8>,
     pub line: String,
     /// The choices of a `decide` ask, each a whole answer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -392,6 +394,97 @@ pub fn update_in<T>(root: &Path, id: &str, f: impl FnOnce(&mut Vec<Item>) -> T) 
     Ok(out)
 }
 
+pub(crate) fn authorize_global(caller: Option<&str>, profile: &[Instance]) -> Result<()> {
+    const DAILY: &str = "4de934002dfa4308";
+    anyhow::ensure!(
+        caller == Some(DAILY) && profile.iter().any(|i| i.id == DAILY),
+        "Global commands require Daily goals in the current profile"
+    );
+    Ok(())
+}
+
+pub(crate) fn rank_in(
+    root: &Path,
+    profile: &[Instance],
+    id: &str,
+    n: u32,
+    score: Option<u8>,
+) -> Result<()> {
+    anyhow::ensure!(
+        profile.iter().any(|i| i.id == id),
+        "unknown owner in this profile"
+    );
+    anyhow::ensure!(score.is_none_or(|s| s <= 10), "expected 0 to 10 or reset");
+    update_in(root, id, |items| {
+        numbered(items, n)?.global_override = score;
+        Ok(())
+    })?
+}
+
+pub(crate) fn open_cards(root: &Path, owner: &Instance) -> Result<Vec<Item>> {
+    use super::{reading, Status};
+    let mut cards = load_in(root, &owner.id)?;
+    cards.retain(Item::is_open);
+    if cards.iter().any(|i| i.body.is_none()) {
+        if let Some(path) = reading::transcript_of(owner) {
+            let text = reading::tail_text(&path);
+            let turn_over = !matches!(
+                owner.status,
+                Status::Running | Status::Starting | Status::Creating
+            );
+            cards = update_in(root, &owner.id, |items| {
+                for item in items.iter_mut().filter(|i| i.is_open() && i.body.is_none()) {
+                    item.body = reading::reply_after(&owner.tool, &text, item.posted_at, turn_over);
+                }
+                items.iter().filter(|i| i.is_open()).cloned().collect()
+            })?;
+        }
+    }
+    Ok(cards)
+}
+
+impl Item {
+    pub(crate) fn card_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "posted_at": self.posted_at, "n": self.n, "state": self.state, "score": self.score,
+            "line": self.line, "options": self.options, "body": self.body, "html_revision": self.html_revision
+        })
+    }
+}
+
+/// Read only queues owned by this profile. A repeated session row cannot duplicate a card.
+pub(crate) fn global_in(root: &Path, profile: &[Instance]) -> Result<Vec<serde_json::Value>> {
+    use std::cmp::Reverse;
+    let mut seen = std::collections::HashSet::new();
+    let mut rows = Vec::new();
+    for owner in profile.iter().filter(|i| seen.insert(&i.id)) {
+        for item in open_cards(root, owner)? {
+            let score = item.global_override.unwrap_or(item.score);
+            rows.push((
+                (
+                    Reverse(score),
+                    Reverse(item.posted_at),
+                    &owner.id,
+                    Reverse(item.n),
+                ),
+                owner,
+                item,
+            ));
+        }
+    }
+    rows.sort_unstable_by_key(|row| row.0);
+    Ok(rows
+        .into_iter()
+        .map(|(_, owner, item)| {
+            let mut card = item.card_json();
+            card["session_id"] = owner.id.clone().into();
+            card["session_title"] = owner.title.clone().into();
+            card["global_score"] = item.global_override.unwrap_or(item.score).into();
+            card
+        })
+        .collect())
+}
+
 /// Open items per session, for the session list's badge.
 pub fn counts_in(root: &Path) -> std::collections::HashMap<String, usize> {
     let Ok(entries) = std::fs::read_dir(root) else {
@@ -435,9 +528,64 @@ mod tests {
             options: Vec::new(),
             body: None,
             html_revision: None,
+            global_override: None,
             closed: None,
             n: 0,
         }
+    }
+
+    #[test]
+    fn global_keeps_one_original_card_per_owner_and_only_daily_goals_ranks_in_profile() -> Result<()>
+    {
+        use crate::session::{Instance, Status};
+        use SessionState::{Answer, Info};
+        let tmp = tempfile::tempdir()?;
+        let root = tmp.path();
+        let mut daily = Instance::new("Daily goals", "/tmp");
+        daily.id = "4de934002dfa4308".into();
+        let mut other = Instance::new("Hidden", "/tmp");
+        other.hidden_at = Some(t(1));
+        other.status = Status::Stopped;
+        for id in [&*daily.id, &other.id, "foreign"] {
+            update_in(root, id, |items| {
+                let mut card = item(1, Answer, 5, "same");
+                card.body = Some("original".into());
+                add(items, card);
+            })?;
+        }
+        update_in(root, &daily.id, |items| {
+            add(
+                items,
+                Item {
+                    body: Some("latest".into()),
+                    ..item(90000, Info, 6, "new")
+                },
+            )
+        })?;
+        let profile = [daily.clone(), other.clone(), other.clone()];
+        let read = || global_in(root, &profile);
+        let before = read()?;
+        assert_eq!(before.len(), 3);
+        assert_eq!(before[0]["line"], "new");
+        assert!(authorize_global(Some(&other.id), &profile).is_err());
+        assert!(authorize_global(Some(&daily.id), &profile[1..]).is_err());
+        authorize_global(Some(&daily.id), &profile)?;
+        assert!(rank_in(root, &profile, "foreign", 1, Some(10)).is_err());
+        assert!(rank_in(root, &profile, &other.id, 1, Some(11)).is_err());
+        rank_in(root, &profile, &other.id, 1, Some(10))?;
+        update_in(root, &other.id, |items| rescore(items, 1, 0))??;
+        let after = read()?;
+        assert_eq!(after[0]["session_id"], other.id);
+        assert_eq!(after[0]["global_score"], 10);
+        assert_eq!(after[0]["score"], 0);
+        assert_eq!(after[0]["body"], "original");
+        assert_eq!(after[0]["posted_at"], before[1]["posted_at"]);
+        rank_in(root, &profile, &other.id, 1, None)?;
+        assert_eq!(read()?[2]["global_score"], 0);
+        update_in(root, &other.id, |items| close(items, t(1), How::Seen, t(2)))?;
+        assert_eq!(read()?.len(), 2);
+        assert!(rank_in(root, &profile, &other.id, 1, Some(1)).is_err());
+        Ok(())
     }
 
     fn open_lines(items: &[Item]) -> Vec<String> {
