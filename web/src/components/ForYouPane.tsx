@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { answerForYou, closeForYou, getForYou, type ForYouItem } from "../lib/api";
+import { useCallback, useId, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CodeXml, ChevronDown } from "lucide-react";
+import { getForYouHtml, answerForYou, closeForYou, getForYou, type ForYouItem } from "../lib/api";
 import { usePastedImages, withImagePaths } from "../lib/usePastedImages";
 import { PastedImageChips } from "./PastedImageChips";
 import { answerMessage } from "../lib/forYou";
@@ -76,6 +77,52 @@ function Body({ text, foldable }: { text: string; foldable: boolean }) {
         </button>
       )}
     </div>
+  );
+}
+
+function Interactive({ sessionId, revision, title }: { sessionId: string; revision: string; title: string }) {
+  const id = useId();
+  const [html, setHtml] = useState<string | null>(null);
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    const controller = new AbortController();
+    void getForYouHtml(sessionId, revision, controller.signal).then((text) => {
+      if (!controller.signal.aborted) setHtml(text);
+    });
+    return () => controller.abort();
+  }, [sessionId, revision]);
+  if (!html) return null;
+  return (
+    <section className="my-px overflow-hidden rounded-md border border-surface-700 bg-surface-900">
+      <button
+        type="button"
+        aria-controls={id}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="flex min-h-[38px] w-full cursor-pointer items-center gap-2 bg-white/[.02] px-2.5 text-xs font-medium text-text-secondary hover:bg-surface-800 md:min-h-[34px] md:px-3"
+      >
+        <CodeXml size={15} aria-hidden />
+        Interactive
+        <span className="ml-auto font-normal">{open ? "Hide" : "Show"}</span>
+        <ChevronDown size={14} aria-hidden className={`motion-safe:transition-transform ${open ? "" : "-rotate-90"}`} />
+      </button>
+      <div
+        id={id}
+        inert={!open}
+        className={`grid motion-safe:transition-[grid-template-rows] motion-safe:duration-[240ms] motion-safe:ease-out ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <iframe
+            title={title}
+            src="/assets/for-you.html"
+            sandbox="allow-scripts"
+            referrerPolicy="no-referrer"
+            className={`block h-[260px] w-full border-0 border-t border-surface-700 ${open ? "" : "invisible"}`}
+            onLoad={(event) => event.currentTarget.contentWindow?.postMessage(html, "*")}
+          />
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -163,6 +210,9 @@ function Item({
       </div>
       <div className="break-words text-[14px] font-semibold leading-snug text-text-primary">{item.line}</div>
       {item.body && <Body text={item.body} foldable={!needs} />}
+      {!gone && item.html_revision && (
+        <Interactive key={item.html_revision} sessionId={sessionId} revision={item.html_revision} title={item.line} />
+      )}
       {answers && !readOnly && (
         <div className="mt-1 flex flex-col gap-1.5">
           {(item.options ?? []).map((option) => (

@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta
+  http-equiv="Content-Security-Policy"
+  content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; media-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'"
+/>
+<meta name="referrer" content="no-referrer" />
+<style>
+  body {
+    margin: 0;
+  }
+  iframe {
+    display: block;
+    width: 100%;
+    height: 100vh;
+    border: 0;
+  }
+</style>
+<iframe title="Interactive document" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+<script>
+  // srcdoc inherits this viewer's policy. The viewer's frame-src also blocks
+  // navigation of the inner frame to a remote document, even by its own script.
+  function show(event) {
+    if (event.source !== parent || parent === window || typeof event.data !== "string") return;
+    removeEventListener("message", show);
+    document.querySelector("iframe").srcdoc = event.data;
+  }
+  addEventListener("message", show);
+</script>

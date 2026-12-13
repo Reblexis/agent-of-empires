@@ -2321,7 +2321,18 @@ export function getSessionReading(
   return fetchJson(`/api/sessions/${encodeURIComponent(id)}/reading${query}`, { signal, cache: "no-store" });
 }
 
+export async function getForYouHtml(id: string, revision: string, signal: AbortSignal): Promise<string | null> {
+  const url = `/api/sessions/${encodeURIComponent(id)}/for-you/html/${encodeURIComponent(revision)}`;
+  try {
+    const response = await fetch(url, { signal, cache: "no-store" });
+    return response.ok && response.headers.get("content-type")?.startsWith("text/plain") ? await response.text() : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface ForYouItem {
+  html_revision?: string | null;
   posted_at: string;
   state: "answer" | "info" | "done";
   score: number;

@@ -122,3 +122,5 @@ One file, `src/tui/hyperlink.rs`, contains code derived from
 [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt).
 
 The web dashboard starts with active sessions; select **All** in the sidebar to recover idle and stopped rows without changing their lifecycle. See [sidebar activity view](docs/guides/web/dashboard.md#sidebar-activity-view).
+
+[For you cards](docs/guides/session-for-you.md#interactive-html) support self-contained interactive HTML alongside their text.
