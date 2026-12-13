@@ -73,28 +73,29 @@ with is still stored, and rule 3 still reads it.
 
 The sidebar's grouping axis **By task** is the default. It draws the task tree:
 each task that has a live session, or a part that has one, is a **task row**,
-and the task's parts are task rows under it, indented one step on a rail, to
-any depth. Every level is drawn alike: aoe has no kind of task drawn apart
-from the others, and a block of the day is a task like any other. Clicking a
+and the task's parts are task rows under it, joined by elbow branches. Titles step down
+twice, from 18 to 14 to 13 pixels on desktop and 19 to 15 to 14 on phones.
+Deeper levels compress the indent and keep the smallest size. Clicking a
 task's name opens its main session, the one responsible for it, and its menu
 is that session's menu, **New subsession** included. The main session is the
 task's oldest session that has no parent on the same task.
 
-A task row is one line, the title wrapping to as many lines as it needs and
-never cut. It shows:
+The active, explicitly assigned controller slot identifies its main session
+as **Controller**, with a branching icon and a prominent title even when
+nested. A contained controller slot takes over for its duration. Ambiguous
+slots have no controller label. The main session assigned to a worker task
+says **Worker**, even with children. Other sessions without an assignment
+have no role label. Neither nesting nor selection assigns roles. The accent
+edge follows the open session.
 
-- its toggle, which hides or shows what is under it; a task with nothing under
-  it has one only when it has details to show, and starts closed;
-- its **ring**: a small circle filled to its percent done, a check when done,
-  green while a session on it or inside it is running, with a red mark while
-  one of them needs his answer;
-- its number, on a top task row only (a part shows it on hover);
-- its title, when the planner timeline knows it, otherwise the main
-  session's title;
-- its percent done, at the right, when it has one;
-- on the task on now only (its slot is `now`): under the title, a bar of how
-  much of its window is gone and the time left (`16m left`); the row is
-  tinted, with a brand mark at its left edge.
+A row shows its number, full wrapping title, progress ring and available
+percent. Only a task marked done gets a check. An open task at 100% still
+shows its ring and says Open. A green dot means running. A red mark means
+an answer is needed. A toggle reveals the sessions, parts and details below
+it. A leaf with details starts closed.
+
+A shared window has one clock and one elapsed bar with time left on the
+task on now. A different child deadline remains visible on its row.
 
 Opened, a task row shows first one small line of facts (how many of its parts
 are done, one word on where it stands: `1 needs you`, `2 working`, `1 to
@@ -107,8 +108,7 @@ its description. Hovering over a task's name shows a card with its number,
 title, ring and percent, done criteria in two lines, window, own and clock
 time and main session, open or not (on the phone, only opened).
 
-Each level is indented one small step on a rail, so a part deep in the tree
-keeps most of the width for its title. Under the facts come the task's other sessions, the most pressing first, each with
+Under the facts come the task's other sessions, the most pressing first, each with
 its dot, priority and close icon, then its parts. A session title wraps to two
 lines and drops the task number it starts with. A session with subsessions
 has them under it on the same rail, to any depth; its toggle hides them, and
@@ -148,7 +148,7 @@ tasks edit 2112 --parent ''        # on its own again
 
 The sidebar's cards and the Timeline's task list draw one tree, built once from
 the planner snapshot and the session list. aoe knows tasks only: a block of
-the day is a task like any other, and every level of the tree is drawn alike.
+the day is a task like any other, and every level follows the same task rules.
 
 - **Parts.** A task's parts are the tasks whose `parent` it is. A task whose
   parent the snapshot does not hold, or whose chain of parents is a circle, is
@@ -186,7 +186,7 @@ is on, by the Timeline's own reading of them:
 
 - **on now**: a task whose timed window (a start or a due with a time of day)
   holds the current time, or a timed task started today and still open. Its
-  row carries a `now` mark and an outline, and comes first in the list. The
+  row carries a `now` mark and comes first in the list. The
   tasks it is part of and the tasks inside it are on with it.
 - **coming up**: a timed window that starts later. The row says when
   (`at 15:30`, with the date when it is not today).

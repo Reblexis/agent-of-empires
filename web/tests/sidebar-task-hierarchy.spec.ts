@@ -1,0 +1,88 @@
+import { test, expect } from "./helpers/mockedTest";
+import { installSidebarMocks } from "./helpers/sidebarMocks";
+import { openMobileSidebar } from "./helpers/sidebar";
+for (const width of [1280, 390, 320])
+  test("By task keeps the hierarchy and session links at width " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.addInitScript(() => {
+      localStorage.setItem("aoe-sidebar-width", "371");
+      localStorage.setItem("aoe-sidebar-axis-v2", "task");
+    });
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const now = Date.now();
+    const date = (n: number) => new Date(now + n * 60000).toISOString().slice(0, 16);
+    const tasks = [
+      "Plan an example release",
+      "Review the release schedule and open questions",
+      "Check the release notes",
+      "Test layout at narrower widths",
+      "Update the help pages",
+      "Verify links in the new release",
+    ].map((title, i) => ({
+      title,
+      number: i + 1,
+      id: "t" + i,
+      parent: [null, 1, 2, 1, 1, 1][i],
+      status: i === 2 ? "done" : "open",
+      type: i ? "worker" : "controller",
+      progress: [55, 20, 100, 100, 45, 75][i],
+      startDate: date(-48),
+      dueDate: date(42),
+      ownMinutes: i ? 0 : 28,
+      doneWhen: "Check the layout. All details are visible.",
+      description: "A test description.",
+    }));
+    await installSidebarMocks(page, {
+      sessions: tasks.map((t, i) => ({
+        id: "s" + i,
+        title: "Session " + i,
+        project_path: "/tmp/s" + i,
+        branch: null,
+        fields: { task: t.number, status: i === 1 ? "Running" : "Idle", parent_session_id: i ? "s0" : null },
+      })),
+    });
+    await page.route("**/api/planner/timeline*", (r) =>
+      r.fulfill({ json: { tasks, timeZone: "UTC", fetchedAt: new Date().toISOString(), truncated: false } }),
+    );
+    await page.goto("/session/s0");
+    if (width < 768) await openMobileSidebar(page);
+
+    const list = page.getByTestId("task-card-list");
+    await expect(list.getByText("Controller")).toBeVisible({ timeout: 8000 });
+    const titles = list.getByTestId("task-card-title");
+    await expect(titles).toHaveCount(tasks.length);
+    await expect.poll(() => list.evaluate((el) => el.getBoundingClientRect().left)).toBe(0);
+    const geometry = await titles.evaluateAll((nodes) =>
+      nodes.slice(0, 3).map((el) => [Math.round(el.getBoundingClientRect().left), getComputedStyle(el).fontSize]),
+    );
+    expect(geometry).toEqual(
+      width >= 768
+        ? [
+            [49, "18px"],
+            [74, "14px"],
+            [99, "13px"],
+          ]
+        : [
+            [52, "19px"],
+            [81, "15px"],
+            [106, "14px"],
+          ],
+    );
+    expect(
+      await list.evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth),
+    ).toBe(true);
+    await expect(list.getByTestId("task-window-bar")).toHaveCount(1);
+    await list.getByTestId("task-card-done-when").first().click();
+    await expect(list.getByText(/A test description/).first()).toBeVisible();
+    const toggle = list.getByTestId("task-card-toggle").first();
+    await toggle.click();
+    await expect(list.getByText("Worker")).toHaveCount(0);
+    await toggle.click();
+    await titles.nth(1).click();
+    await expect(page).toHaveURL(/session\/s1/);
+    if (width < 768) await openMobileSidebar(page);
+    await expect(list.locator("[data-active-session-row]")).toContainText("Worker");
+    await expect(list.getByText("Controller")).toBeVisible();
+    expect(errors).toEqual([]);
+  });

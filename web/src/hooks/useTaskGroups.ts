@@ -131,6 +131,9 @@ export function usePlannerTree(
       tasks.set(number, {
         ...info,
         progress: node.percent,
+        done: node.done,
+        type: node.task.type,
+        mainId: node.main?.id,
         ownMinutes: node.ownSeconds == null ? null : Math.round(node.ownSeconds / 60),
         timeIn,
         windowMinutes: windowMinutes(node.task.startDate, node.task.dueDate),

@@ -1080,11 +1080,27 @@
       "components": ["web/src/components/sidebar/HiddenSection.tsx", "web/src/lib/sessionFocus.ts"]
     },
     {
+      "id": "sidebar.task-hierarchy",
+      "kind": "mocked-playwright",
+      "risk": "medium",
+      "specs": ["tests/sidebar-task-hierarchy.spec.ts"],
+      "components": [
+        "web/src/components/WorkspaceSidebar.tsx",
+        "web/src/components/sidebar/TaskCardList.tsx",
+        "web/src/components/sidebar/SessionRow.tsx",
+        "web/src/hooks/useTaskGroups.ts"
+      ]
+    },
+    {
       "id": "sidebar.task-cards",
       "kind": "vitest",
       "risk": "medium",
       "specs": ["src/components/__tests__/TaskCardList.test.tsx"],
-      "components": ["web/src/components/sidebar/TaskCardList.tsx"]
+      "components": [
+        "web/src/components/sidebar/TaskCardList.tsx",
+        "web/src/components/sidebar/SessionRow.tsx",
+        "web/src/lib/sidebarGroups.ts"
+      ]
     },
     {
       "id": "sidebar.list-by-task",

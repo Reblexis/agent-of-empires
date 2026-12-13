@@ -20,6 +20,9 @@ export function sessionTask(s: TaskLink, byId: ReadonlyMap<string, TaskLink>): n
 
 /** What the planner timeline knows of a task. */
 export interface TaskInfo {
+  done?: boolean;
+  type?: "controller" | "worker" | null;
+  mainId?: string;
   title: string;
   /** Percent done, when the planner has one. */
   progress: number | null;

@@ -1,3 +1,4 @@
+import { bound } from "./plannerTimeline";
 import { slotHolds, taskSlots, type TaskSlot } from "./taskSlot";
 import type { RepoColor } from "./repoAppearance";
 import type { ProjectInfo, RepoGroup, SessionResponse, Workspace, WorkspaceStatus } from "./types";
@@ -35,6 +36,7 @@ export interface SidebarWorkspaceView {
   depth?: number;
   /** By-task axis: the task's main session, drawn as the top of its card. */
   isMain?: boolean;
+  role?: "Controller" | "Worker";
   /** By-task axis: how many subsession rows follow this parent. */
   subsessionCount?: number;
   /** By-task axis: the parent's subsessions are hidden. */
@@ -69,6 +71,8 @@ export interface SidebarGroup {
     number: number | null;
     title: string | null;
     progress: number | null;
+    done?: boolean;
+    open?: boolean;
     ownMinutes?: number | null;
     timeIn?: number | null;
     windowMinutes?: number | null;
@@ -260,6 +264,27 @@ export function buildTaskGroups(
     const task = sessionTask(s, byId);
     if (task != null && s.archived_at == null && s.trashed_at == null) withSession.add(task);
   }
+  // Attention slots include started tasks after their deadline. Role assignments end with the actual window.
+  const active = [...opts.tasks.values()].filter(
+    (t) =>
+      opts.now &&
+      t.type === "controller" &&
+      !t.finished &&
+      !t.closed &&
+      !t.done &&
+      t.startDate?.includes("T") &&
+      t.dueDate?.includes("T") &&
+      bound(t.startDate, false)! <= opts.now &&
+      opts.now <= bound(t.dueDate, true)!,
+  );
+  const contained = active.filter((t) =>
+    active.every(
+      (other) =>
+        bound(t.startDate, false)! >= bound(other.startDate, false)! &&
+        bound(t.dueDate, true)! <= bound(other.dueDate, true)!,
+    ),
+  );
+  const controller = contained.length === 1 ? contained[0] : undefined;
   const slots = opts.now ? taskSlots(opts.tasks, opts.now, withSession) : new Map<number, TaskSlot>();
   // In a card that is not on now an answer waits, unless something is losing (priority 9 or 10).
   const held = (task: number | null, s: SessionResponse): SessionResponse =>
@@ -312,6 +337,8 @@ export function buildTaskGroups(
         number: task,
         title: info?.title ?? null,
         progress: info?.progress ?? null,
+        done: info?.done,
+        open: !!info && !info.done && !info.finished && !info.closed,
         ownMinutes: info?.ownMinutes,
         timeIn: info?.timeIn,
         windowMinutes: info?.windowMinutes,
@@ -362,6 +389,9 @@ export function buildTaskGroups(
     // The task's main session is its oldest top session; the other top sessions are listed under it.
     const created = (v: SidebarWorkspaceView) => v.workspace.sessions[0]?.created_at ?? "";
     const main = task == null || tops.length === 0 ? null : tops.reduce((a, b) => (created(b) < created(a) ? b : a));
+    const assignment = task == null ? undefined : opts.tasks.get(task);
+    const role =
+      assignment?.type === "worker" ? "Worker" : assignment && assignment === controller ? "Controller" : undefined;
     const kidsOf = (v: SidebarWorkspaceView) =>
       v === main ? [...tops.filter((t) => t !== main), ...(children.get(v) ?? [])] : (children.get(v) ?? []);
     const ordered: SidebarWorkspaceView[] = [];
@@ -390,6 +420,10 @@ export function buildTaskGroups(
         depth,
         isSubsession: depth > 0,
         isMain: v === main,
+        role:
+          v === main && assignment?.mainId === v.workspace.sessions[0]?.id && v.workspace.sessions.length === 1
+            ? role
+            : undefined,
         subsessionCount: kids.length || undefined,
         subsessionsHidden: kids.length ? hidden : undefined,
         subtree: hidden ? descendants(v) : undefined,

@@ -1,3 +1,4 @@
+import { CornerDownRight, Network } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { sidebarGroupShouldRender, type SidebarGroup, type SidebarWorkspaceView } from "../../lib/sidebarGroups";
 import { standingColor, standingSummary } from "../../lib/sessionSignal";
@@ -9,8 +10,17 @@ import type { SessionResponse } from "../../lib/types";
 import type { ListContext } from "./GroupLists";
 import { SessionRow } from "./SessionRow";
 
-/** What sits under a row: one small step in, on a rail, so a deep part keeps the width. Every level is drawn alike. */
-const RAIL = "ml-2 border-l border-surface-800 pl-0.5";
+function branch(level: number) {
+  if (!level) return "mb-2";
+  if (level > 4) return "border-t border-surface-800";
+  const indent =
+    level === 1
+      ? "pl-[34px] [--rail:17px] @max-[230px]:pl-3 @max-[230px]:[--rail:6px]"
+      : level === 2
+        ? "pl-[25px] [--rail:10px] @max-[230px]:pl-2 @max-[230px]:[--rail:4px]"
+        : "pl-2 [--rail:3px]";
+  return `relative ${indent} [&+section]:border-t [&+section]:border-surface-700/60 before:absolute before:left-(--rail) before:top-0 before:h-5 before:w-(--rail) before:rounded-bl-md before:border-b before:border-l before:border-surface-600 after:absolute after:inset-y-0 after:left-(--rail) after:border-l after:border-surface-600 last:after:hidden`;
+}
 
 /** One word on where the card's sessions stand, in their color. */
 function Standing({ sessions }: { sessions: SessionResponse[] }) {
@@ -94,7 +104,7 @@ export function TaskCardList({
   const [full, setFull] = useState<ReadonlySet<string>>(() => new Set());
   // A task with nothing under it starts closed; these are the ones he opened.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
-  const drawCard = (card: Card, cardLevel: number): ReactNode => {
+  const drawCard = (card: Card, cardLevel: number, parent?: SidebarGroup["task"]): ReactNode => {
     const { group } = card;
     const live = liveOf(group);
     const rows = rowsOf(card);
@@ -107,15 +117,25 @@ export function TaskCardList({
     );
     // A session with subsessions is a card: itself on top, its subsessions inside, one step smaller.
     const draw = (node: Tree, level: number): ReactNode => {
-      if (node.kids.length === 0) return row(node.view);
       return (
-        <div key={`card-${node.view.key}`} data-testid="subsession-card" data-level={level}>
+        <div
+          key={node.view.key}
+          className={branch(cardLevel + level)}
+          data-testid={node.kids.length ? "subsession-card" : undefined}
+          data-level={level}
+        >
           {row(node.view)}
-          <div className={RAIL}>{node.kids.map((kid) => draw(kid, level + 1))}</div>
+          {node.kids.map((kid) => draw(kid, level + 1))}
         </div>
       );
     };
 
+    const shared =
+      !!parent &&
+      !!(task.startDate || task.dueDate) &&
+      task.startDate === parent.startDate &&
+      task.dueDate === parent.dueDate;
+    const deadline = parent && task.dueDate && task.dueDate !== parent.dueDate ? windowLabel(null, task.dueDate) : null;
     const time = taskTimeLine(task);
     const mainTitle = live[0]?.isMain ? live[0].workspace.sessions[0]?.title : undefined;
     const criteria = task.doneWhen ? `Done when: ${task.doneWhen}` : "";
@@ -131,14 +151,19 @@ export function TaskCardList({
     const ring = (
       <TaskRing
         percent={task.progress ?? 0}
-        done={task.progress === 100}
+        done={!!task.done}
         running={sessions.some((s) => s.status === "Running")}
         needsYou={standing.kind === "answer"}
       />
     );
     const now = task.slot?.kind === "now";
     const left =
-      now && task.timeIn != null && task.windowMinutes != null
+      now &&
+      !shared &&
+      task.timeIn != null &&
+      task.windowMinutes != null &&
+      task.windowMinutes > 0 &&
+      task.timeIn <= task.windowMinutes
         ? { share: task.timeIn / task.windowMinutes, text: `${formatMinutes(task.windowMinutes - task.timeIn)} left` }
         : null;
     const main = live[0]?.isMain ? live[0] : null;
@@ -146,6 +171,9 @@ export function TaskCardList({
     const hasUnder = under.length > 0 || inside.length > 0;
     const hasDetails = task.number != null && (!!criteria || rest.length > 0);
     const open = hasUnder ? expanded : opened.has(group.id);
+    const role = main?.role;
+    const prominent = !cardLevel || role === "Controller";
+    const gutter = !cardLevel ? "w-[38px] md:w-[37px]" : "w-[33px] md:w-7";
     const toggle =
       hasUnder || hasDetails ? (
         <button
@@ -164,12 +192,12 @@ export function TaskCardList({
               });
             else if (!ctx.hasFilter) onToggleGroup(group.id);
           }}
-          className="flex h-[18px] w-3.5 shrink-0 cursor-pointer items-center justify-center text-text-dim hover:text-text-primary"
+          className={`flex ${gutter} -my-2 h-9 shrink-0 cursor-pointer items-center justify-center text-text-secondary hover:text-text-primary`}
         >
           <svg
             aria-hidden
-            width="10"
-            height="10"
+            width="14"
+            height="14"
             viewBox="0 0 10 10"
             className={`transition-transform duration-200 ease-out ${open ? "rotate-90" : ""}`}
           >
@@ -177,8 +205,35 @@ export function TaskCardList({
           </svg>
         </button>
       ) : (
-        <span className="w-3.5 shrink-0" />
+        <span className={`${gutter} shrink-0`} />
       );
+    const running = sessions.filter((s) => s.status === "Running").length;
+    const meta = task.number != null && (
+      <span className="flex flex-wrap items-center min-w-0 [overflow-wrap:anywhere] gap-x-1.5 gap-y-1 font-mono text-[11px] leading-4 text-text-secondary max-md:text-xs">
+        {role && (
+          <span
+            className={`inline-flex items-center gap-1 font-sans text-xs ${role === "Controller" ? "font-semibold text-brand-400" : "font-medium"}`}
+          >
+            {role === "Controller" ? <Network size={15} aria-hidden /> : <CornerDownRight size={13} aria-hidden />}
+            {role}
+          </span>
+        )}
+        <span>#{task.number}</span>
+        {task.progress === 100 && task.open && <span>Open</span>}
+        {deadline && <span>Due {deadline}</span>}
+        {live.length > 1 && !prominent && <span>{live.length} sessions</span>}
+        {!prominent && running > 0 && <span className="text-status-running">● Working</span>}
+      </span>
+    );
+    const progress = (
+      <span
+        className="ml-auto inline-flex shrink-0 items-center gap-1 font-mono text-[11px] leading-[18px] text-text-secondary max-md:text-xs"
+        aria-label={task.done ? "Done" : undefined}
+      >
+        {ring}
+        {task.progress != null && <span data-testid="task-card-meta">{task.progress}%</span>}
+      </span>
+    );
     const top = (
       <HoverCardHost
         testId="task-card-top"
@@ -205,20 +260,22 @@ export function TaskCardList({
         <span
           data-testid="task-card-row"
           data-now={now || undefined}
-          className={`relative flex items-start gap-1.5 rounded-md ${now ? "-mx-1 -my-0.5 bg-brand-400/10 px-1 py-0.5 before:absolute before:-left-1 before:top-1 before:h-5 before:w-0.5 before:rounded-sm before:bg-brand-400" : ""}`}
+          className={`flex items-start ${!cardLevel ? "rounded-lg py-3 pr-3" : "pr-1 py-3 md:py-2.5"}`}
         >
           {toggle}
           {task.number == null ? (
             <span className="text-[13px] font-semibold leading-[18px] text-text-secondary">No task</span>
           ) : (
-            <>
-              {ring}
-              {cardLevel === 0 && (
-                <span className="shrink-0 font-mono text-[11px] leading-[18px] text-text-dim">{task.number}</span>
+            <span className="min-w-0 flex-1">
+              {prominent && (
+                <span className="flex items-start gap-1 @max-[230px]:flex-wrap">
+                  {meta}
+                  {progress}
+                </span>
               )}
-              <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex items-start gap-1.5 @max-[230px]:flex-wrap">
                 <span
-                  className={`break-words text-[13px] leading-[18px] ${task.progress === 100 ? "text-text-dim" : "text-text-primary"} ${cardLevel === 0 ? "font-semibold" : ""}`}
+                  className={`min-w-0 flex-1 @max-[230px]:basis-full [overflow-wrap:anywhere] ${prominent ? "mt-1.5 text-[19px] leading-6 font-semibold tracking-tight md:text-[18px] md:leading-[23px]" : cardLevel === 1 ? "text-[15px] font-medium leading-5 md:text-[14px] md:leading-[19px]" : "text-[14px] font-medium leading-[19px] md:text-[13px] md:leading-[18px]"} ${task.done ? "text-text-secondary font-normal!" : "text-text-primary"}`}
                 >
                   {task.title ? (
                     <span data-testid="task-card-title">{task.title}</span>
@@ -226,16 +283,16 @@ export function TaskCardList({
                     (mainTitle ?? `#${task.number}`)
                   )}
                 </span>
-                {left && <WindowBar share={left.share} left={left.text} />}
+                {!prominent && progress}
               </span>
-            </>
-          )}
-          {task.progress != null && (
-            <span
-              className="ml-auto shrink-0 font-mono text-[11px] leading-[18px] text-text-dim"
-              data-testid="task-card-meta"
-            >
-              {`${task.progress}%`}
+              {!prominent && <span className="mt-1 block">{meta}</span>}
+              {left && <WindowBar share={left.share} left={left.text} />}
+              {prominent && (left || running > 0) && (
+                <span className="mt-1 flex flex-wrap justify-between gap-1 font-mono text-[11px] text-text-secondary max-md:text-xs">
+                  {left && <span data-testid="task-card-time">{time}</span>}
+                  {running > 0 && <span className="text-status-running">● {running} working</span>}
+                </span>
+              )}
             </span>
           )}
         </span>
@@ -244,17 +301,20 @@ export function TaskCardList({
     // Opened: one small line of facts, then the criteria in two lines; a tap shows the rest.
     const facts = (
       <span className="flex flex-wrap items-center gap-x-2 font-mono text-[11px] leading-4 text-text-dim">
-        {task.slot && (
+        {task.slot && !shared && (
           <span data-testid="task-card-slot" data-slot={task.slot.kind} className={now ? "text-brand-400" : ""}>
             {task.slot.label}
           </span>
         )}
-        <Standing sessions={sessions} />
-        {time && <span data-testid="task-card-time">{time}</span>}
+        {standing.kind !== "working" || !running ? <Standing sessions={sessions} /> : null}
+        {time && !shared && !(prominent && left) && <span data-testid="task-card-time">{time}</span>}
       </span>
     );
     const details = open && task.number != null && (
-      <div className="pb-1 pl-5 pr-1 text-xs leading-[17px] text-text-secondary" data-testid="task-card-facts">
+      <div
+        className={`pb-1 pr-1 text-xs leading-[17px] text-text-secondary ${cardLevel ? "pl-[33px] md:pl-7" : "pl-[38px] md:pl-[37px]"}`}
+        data-testid="task-card-facts"
+      >
         {facts}
         {criteria && (
           <button
@@ -287,29 +347,29 @@ export function TaskCardList({
         data-testid="task-card"
         data-task={task.number ?? "none"}
         data-level={cardLevel}
-        className="rounded-md py-0.5"
+        className={branch(cardLevel)}
       >
         {main ? (
           // The top of the card is the main session itself: its link, its menu, and the card's toggle.
           row(main, { cardTop: top })
         ) : (
-          <div data-testid="task-card-header" className="rounded-md px-1.5 py-2">
+          <div data-testid="task-card-header" className="rounded-md">
             {top}
           </div>
         )}
         {details}
         {expanded && hasUnder && (
-          <div className={RAIL}>
+          <>
             {under.map((node) => draw(node, 1))}
-            {inside.map((kid) => drawCard(kid, cardLevel + 1))}
-          </div>
+            {inside.map((kid) => drawCard(kid, cardLevel + 1, task.startDate || task.dueDate ? task : parent))}
+          </>
         )}
       </section>
     );
   };
 
   return (
-    <div className="flex flex-col gap-0.5 px-1.5 py-2" data-testid="task-card-list">
+    <div className="flex flex-col px-[14px] md:px-3 py-2 @container" data-testid="task-card-list">
       {cardsOf(groups)
         .filter(cardShows)
         .map((card) => drawCard(card, 0))}

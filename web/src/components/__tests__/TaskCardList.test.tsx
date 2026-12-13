@@ -245,29 +245,61 @@ describe("the task cards", () => {
 });
 
 describe("Viktor 6 Dec: the hierarchy is not communicated, time takes too much space", () => {
-  it("every level of the task tree is drawn alike, with no shrinking and no nested card boxes", () => {
-    renderCards(
+  it("a nested controller takes the active slot while a worker with children stays a worker", () => {
+    const window = { startDate: "2026-01-01T10:00", dueDate: "2026-01-01T12:00", timeIn: 30, windowMinutes: 120 };
+    const tasks = new Map([
+      [1, { ...window, title: "Outer", progress: 10, type: "controller", mainId: "outer" }],
+      [2, { ...window, title: "Middle", progress: 100, type: "worker", mainId: "middle", parent: 1 }],
       [
-        s("top", { task: 2037, signal: "answer", priority: 6 }),
-        s("block", { task: 2295, signal: "answer", priority: 7 }),
-        s("part", { task: 2275, status: "Running", signal: null }),
+        3,
+        {
+          ...window,
+          title: "Inner",
+          progress: 30,
+          type: "controller",
+          mainId: "inner",
+          parent: 2,
+          startDate: "2026-01-01T10:30",
+          dueDate: "2026-01-01T11:00",
+        },
       ],
-      [],
-      [
-        [2037, null],
-        [2295, 2037],
-        [2275, 2295],
-      ],
+      [4, { title: "Other", progress: 100, done: true, parent: 3 }],
+    ] as const);
+    const sessions = [
+      s("outer", { task: 1 }),
+      s("middle", { task: 2 }),
+      s("inner", { task: 3 }),
+      s("other", { task: 4 }),
+      s("helper", { task: 3, parent_session_id: "inner" }),
+    ];
+    const ctx = { hasFilter: false, rowProps: (v: unknown) => v } as unknown as ListContext;
+    const list = (at: string) => (
+      <TaskCardList
+        ctx={ctx}
+        groups={buildTaskGroups(sessions.map(ws), {
+          tasks,
+          now: "2026-01-01T" + at + ":00",
+          idleDecayWindowMs: 0,
+          sortMode: "attention",
+          isCollapsed: () => false,
+          areSubsessionsHidden: () => false,
+        })}
+        onToggleGroup={vi.fn()}
+      />
     );
-    const rows = screen.getAllByTestId("task-card");
-    expect(rows.map((r) => [r.getAttribute("data-task"), r.getAttribute("data-level")])).toEqual([
-      ["2037", "0"],
-      ["2295", "1"],
-      ["2275", "2"],
-    ]);
-    // One look at every depth: same classes, no zoom anywhere.
-    expect(new Set(rows.map((r) => r.className)).size).toBe(1);
-    expect(document.querySelector('[style*="zoom"]')).toBeNull();
+    const { rerender } = render(list("10:45"));
+    const roleTask = (name: string) => screen.getByText(name).closest("section")?.dataset.task;
+    expect(roleTask("Controller")).toBe("3");
+    expect(roleTask("Worker")).toBe("2");
+    expect(screen.getAllByTestId("task-window-bar")).toHaveLength(2);
+    expect(screen.getByText("Open").closest("section")).toBe(card("2"));
+    expect(screen.getByLabelText("Done").closest("section")).toBe(card("4"));
+    expect(within(card("4")).queryByText(/Worker|Controller/)).toBeNull();
+    rerender(list("11:30"));
+    expect(roleTask("Controller")).toBe("1");
+    expect(roleTask("Worker")).toBe("2");
+    expect(screen.getAllByTestId("task-window-bar")).toHaveLength(1);
+    expect(screen.getByText(/11:00/).closest("section")).toBe(card("3"));
   });
 
   it("own time and clock time sit on the opened task's line of facts; percent stays on the right", () => {
@@ -384,7 +416,7 @@ describe("Viktor 6 Dec live: the descriptions are way too long", () => {
 });
 
 describe("Viktor 6 Dec on the redesign: the subtask text gets so squished", () => {
-  it("a part keeps the width: no number, title in full, one small step in per level", () => {
+  it("a part keeps the full title and shows its number below", () => {
     renderCards(
       [
         s("block", { task: 2295, signal: "answer", priority: 7 }),
@@ -398,8 +430,9 @@ describe("Viktor 6 Dec on the redesign: the subtask text gets so squished", () =
     );
     const top = within(card("2295")).getAllByTestId("task-card-top")[0]!;
     const part = within(card("2275")).getByTestId("task-card-top");
-    // The number is on the top row only; a part shows it in its hover card.
-    expect(top.textContent!.startsWith("2295")).toBe(true);
+
+    expect(top.textContent).toContain("#2295");
+    expect(part.textContent).toContain("#2275");
     expect(part.textContent!.startsWith("Task 2275")).toBe(true);
     expect(hoverCard(part).textContent!.startsWith("2275")).toBe(true);
     // Wrapped in full, never cut.
@@ -433,8 +466,8 @@ describe("Viktor 6 Dec on the redesign: the subtask text gets so squished", () =
     const ctx = { hasFilter: false, rowProps: (v: unknown) => v } as unknown as ListContext;
     render(<TaskCardList ctx={ctx} groups={groups} onToggleGroup={() => {}} />);
     expect(within(card("1")).getByTestId("task-window-bar").textContent).toBe("1h 06m left");
-    // On the 6 Dec live build the whole block under the task on now was amber; only its own row is tinted.
+
     expect(card("1").className).not.toContain("bg-brand");
-    expect(within(card("1")).getByTestId("task-card-row").className).toContain("bg-brand-400/10");
+    expect(within(card("1")).getByTestId("task-card-row").className).not.toContain("bg-brand-400/10");
   });
 });
