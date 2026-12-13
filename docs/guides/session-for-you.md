@@ -223,6 +223,15 @@ a message from you naming the item: `Re "<line>": <answer>`.
 
 ## Where it shows
 
+On desktop and phone, Global opens first. Both lane buttons show their open
+counts. Switching sessions keeps the lane. Each lane remembers its scroll
+position. Global is one list without group headings. Each card links to its
+source session and shows the stable item number, numeric priority and time. A compact meter accompanies the score where it fits.
+An adjustment icon identifies a changed Global score. Switching lanes keeps
+the same reply, pasted images, delivery error and interactive document.
+Only successful actions remove an open card from both counts. Global only
+shows saved drafts belonging to sessions in the current profile.
+
 - **Desktop**: **For you** is a column of its own in the right dock, first,
   beside the terminal ([Dashboard](web/dashboard.md)). It is added once to
   every layout; closing it is remembered, and the top bar reopens it. Its
@@ -232,7 +241,7 @@ a message from you naming the item: `Re "<line>": <answer>`.
 - **Session list**: a row whose session has open items shows their number.
 - **This session order**: Needs you items first, then For you and Done items, each group
   under its heading with its count; within each, highest score first, then
-  newest. An item shows its score as a ten-cell meter, how long ago it
+  newest. An item shows its numeric score, how long ago it
   came, its line and its body. A long For you or Done body folds with **Show
   all**; a Needs you body always shows whole. A Needs you item has the answer
   box and Done; a For you item has the answer box and Seen; a Done item has

@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ForYouPane } from "../ForYouPane";
+import { saveForYouDraft } from "../../lib/forYouDrafts";
 import type { ForYouItem } from "../../lib/api";
 
 const items: ForYouItem[] = [
@@ -15,12 +16,20 @@ const items: ForYouItem[] = [
   },
   { posted_at: "2026-12-06T23:40:00Z", state: "info", score: 3, line: "Sidebar tree built", body: null },
 ];
-const getForYou = vi.fn((_id: string) => Promise.resolve({ items }));
-const closeForYou = vi.fn((_id: string, _at: string, _how: string) => Promise.resolve(null));
+const globalItems = (rows: ForYouItem[], session_id = "s1") =>
+  rows.map((item, index) => ({
+    ...item,
+    session_id,
+    session_title: session_id,
+    n: index + 1,
+    global_score: item.score,
+  }));
+const getGlobalForYou = vi.fn(() => Promise.resolve({ items: globalItems(items) }));
+const closeForYou = vi.fn((_id: string, _at: string, _how: string) => Promise.resolve(null as string | null));
 const answerForYou = vi.fn((_id: string, _at: string, _text: string) => Promise.resolve(null as string | null));
 const pasteImage = vi.fn((_id: string) => Promise.resolve("/p/shot one.png" as string | null));
 vi.mock("../../lib/api", () => ({
-  getForYou: (id: string) => getForYou(id),
+  getGlobalForYou: () => getGlobalForYou(),
   closeForYou: (id: string, at: string, how: string) => closeForYou(id, at, how),
   answerForYou: (id: string, at: string, text: string) => answerForYou(id, at, text),
   pasteImage: (id: string) => pasteImage(id),
@@ -30,7 +39,7 @@ afterEach(() => {
   cleanup();
   closeForYou.mockClear();
   answerForYou.mockClear();
-  getForYou.mockImplementation(() => Promise.resolve({ items }));
+  getGlobalForYou.mockImplementation(() => Promise.resolve({ items: globalItems(items) }));
   localStorage.clear();
 });
 
@@ -40,6 +49,7 @@ it("lists what the session tells you, each item whole; an answer reaches the age
   render(<ForYouPane sessionId="s1" />);
   const listed = await screen.findAllByTestId("for-you-item");
   expect(listed.map((li) => li.dataset.state)).toEqual(["answer", "info"]);
+  fireEvent.click(screen.getByText("This session"));
   // each kind is a section of its own, under its heading with its count
   const sections = screen.getAllByTestId("for-you-section");
   expect(sections.map((s) => s.dataset.state)).toEqual(["answer", "info"]);
@@ -89,6 +99,7 @@ it("a long answer typed into a For you item survives a refresh", async () => {
   first.unmount();
 
   // another session's queue does not show it
+  getGlobalForYou.mockResolvedValueOnce({ items: globalItems(items, "s2") });
   const other = render(<ForYouPane sessionId="s2" />);
   expect(((await screen.findAllByLabelText("Answer"))[0]! as HTMLTextAreaElement).value).toBe("");
   other.unmount();
@@ -121,7 +132,7 @@ it("a long answer typed into a For you item survives the item being replaced", a
       line: "Ship the redraw today?",
       options: [],
     };
-    getForYou.mockImplementation(() => Promise.resolve({ items: [newer] }));
+    getGlobalForYou.mockImplementation(() => Promise.resolve({ items: globalItems([newer]) }));
     await vi.advanceTimersByTimeAsync(3100);
 
     const listed = await screen.findAllByTestId("for-you-item");
@@ -142,7 +153,7 @@ it("a long answer typed into a For you item survives the item being replaced", a
 
     // a kept draft he does not want is discarded without closing anything on the server
     fireEvent.change(screen.getAllByLabelText("Answer")[0]!, { target: { value: "half a thought" } });
-    getForYou.mockImplementation(() => Promise.resolve({ items: [] }));
+    getGlobalForYou.mockImplementation(() => Promise.resolve({ items: [] }));
     await vi.advanceTimersByTimeAsync(3100);
     fireEvent.click(await screen.findByText("Discard"));
     await waitFor(() => expect(screen.queryAllByTestId("for-you-item")).toHaveLength(0));
@@ -187,6 +198,8 @@ it("a For you item takes an answer too, and an image pasted into a box goes with
     });
     await waitFor(() => expect(within(info).getByTestId("pasted-image").dataset.status).toBe("ready"));
     expect(pasteImage).toHaveBeenCalledWith("s1");
+    fireEvent.click(screen.getByText("This session"));
+    expect(within(info).getByTestId("pasted-image").dataset.status).toBe("ready");
     // an image alone is an answer
     fireEvent.click(within(info).getByText("Send"));
     await waitFor(() =>
@@ -195,4 +208,50 @@ it("a For you item takes an answer too, and an image pasted into a box goes with
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("keeps matching timestamps and numbers separate across owners and lanes", async () => {
+  const offline = { ...globalItems([items[1]!], "offline")[0]!, posted_at: items[0]!.posted_at, global_score: 10 };
+  getGlobalForYou.mockResolvedValue({ items: [offline, ...globalItems([items[0]!])] });
+  const { rerender } = render(<ForYouPane sessionId="s1" />);
+  const [first, second] = await screen.findAllByTestId("for-you-item");
+  expect(within(first!).getByLabelText("Daily goals changed global priority from 3 to 10")).toBeTruthy();
+  const box = within(first!).getByLabelText("Answer");
+  fireEvent.change(box, { target: { value: "remote" } });
+  fireEvent.change(within(second!).getByLabelText("Answer"), { target: { value: "local" } });
+  fireEvent.click(screen.getByText("This session"));
+  expect(screen.getAllByRole("textbox")).toEqual([within(second!).getByLabelText("Answer")]);
+  rerender(<ForYouPane sessionId="offline" />);
+  expect(screen.getAllByRole("textbox")).toEqual([box]);
+  expect(within(first!).getByLabelText("Priority 3 of 10")).toBeTruthy();
+  answerForYou.mockResolvedValueOnce("offline");
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(await screen.findByText("Not sent: offline")).toBeTruthy();
+  fireEvent.click(screen.getByText("Global"));
+  expect((box as HTMLTextAreaElement).value).toBe("remote");
+  expect(answerForYou).toHaveBeenCalledTimes(1);
+  expect(answerForYou).toHaveBeenCalledWith("offline", offline.posted_at, 'Re "Sidebar tree built": remote');
+  rerender(<ForYouPane sessionId="s1" />);
+  closeForYou.mockResolvedValueOnce("offline");
+  fireEvent.click(within(first!).getByText("Seen"));
+  await waitFor(() => expect(closeForYou).toHaveBeenCalledTimes(1));
+  expect(screen.getByDisplayValue("remote")).toBeTruthy();
+  fireEvent.click(within(first!).getByText("Seen"));
+  await waitFor(() => expect(screen.getAllByRole("textbox")).toHaveLength(1));
+  expect(closeForYou).toHaveBeenCalledWith("offline", offline.posted_at, "seen");
+  expect(screen.getByDisplayValue("local")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Global 1" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "This session 1" })).toBeTruthy();
+});
+
+it("Global keeps a closed owner's draft inside its profile", async () => {
+  saveForYouDraft("foreign", items[0]!, "other profile");
+  saveForYouDraft("closed", items[0]!, "current profile");
+  const sessions = [
+    { id: "closed", profile: "current" },
+    { id: "foreign", profile: "other" },
+  ];
+  render(<ForYouPane sessions={sessions} profile="current" sessionId="s1" />);
+  expect(await screen.findByDisplayValue("current profile")).toBeTruthy();
+  expect(screen.queryByDisplayValue("other profile")).toBeNull();
 });

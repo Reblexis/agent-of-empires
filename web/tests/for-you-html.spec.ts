@@ -4,10 +4,17 @@ import { clickSidebarSession, openMobileSidebar } from "./helpers/sidebar";
 
 for (const phone of [false, true])
   test.describe(phone ? "phone" : "desktop", () => {
-    test.use({ viewport: { width: phone ? 390 : 1440, height: 844 }, hasTouch: phone, isMobile: phone });
+    test.use({ viewport: { width: phone ? 320 : 1440, height: 844 }, hasTouch: phone, isMobile: phone });
     test("interactive HTML stays isolated and replacing it keeps the reply", async ({ page }) => {
-      await mockTerminalApis(page, { sessionFields: { for_you: 1 } });
+      await mockTerminalApis(page, {
+        sessionFields: { for_you: 1 },
+        extraSessions: [{ id: "remote", title: "Other owner" }],
+      });
       const item = {
+        session_id: "pinch-test",
+        session_title: "Origin",
+        n: 7,
+        global_score: 5,
         posted_at: "2026-12-10T18:00:00Z",
         state: "info",
         score: 5,
@@ -15,10 +22,19 @@ for (const phone of [false, true])
         body: "Plain fallback",
         html_revision: "one",
       };
+      const other = {
+        ...item,
+        session_id: "remote",
+        session_title: "Other owner",
+        global_score: 9,
+        line: "Remote",
+        html_revision: null,
+        state: "answer",
+      };
       let answer = "";
-      await page.route("**/for-you", (r) => r.fulfill({ json: { items: [item] } }));
+      await page.route("**/for-you", (r) => r.fulfill({ json: { items: [other, item] } }));
       await page.route("**/for-you/answer", (r) => {
-        answer = r.request().postDataJSON().message;
+        answer = new URL(r.request().url()).pathname + " " + r.request().postDataJSON().message;
         return r.fulfill({ json: { sent: true } });
       });
       const leaks: string[] = [];
@@ -44,7 +60,7 @@ for (const phone of [false, true])
       if (phone) await openMobileSidebar(page);
       await clickSidebarSession(page, "pinch-test");
       if (phone) await page.getByTestId("show-for-you").click();
-      const card = page.getByTestId("for-you-item");
+      const card = page.getByTestId("for-you-item").filter({ hasText: "Compare" });
       await expect(card).toContainText("Plain fallback");
       const box = card.getByRole("textbox");
       await box.fill("Saved reply");
@@ -72,6 +88,14 @@ for (const phone of [false, true])
       ).toEqual([4, true, true]);
       if (phone) await button.tap();
       else await button.click();
+      await page.getByText("This session", { exact: true }).click();
+      await expect(button).toHaveText("clicked");
+      await expect(box).toHaveValue("Saved reply");
+      await page.getByText("Global", { exact: true }).click();
+      await page.getByTestId("for-you").getByRole("link", { name: "Other owner" }).click();
+      await expect(page).toHaveURL(/session\/remote/);
+      await expect(button).toHaveText("clicked");
+      await expect(box).toHaveValue("Saved reply");
       await card.getByRole("button", { name: /Interactive Hide/ }).click();
       await expect(card.locator("iframe")).toBeHidden();
       await card.getByRole("button", { name: /Interactive Show/ }).click();
@@ -92,7 +116,7 @@ for (const phone of [false, true])
       await expect(card.locator("iframe")).toHaveCount(0, { timeout: 8000 });
       await expect(card).toContainText("Plain fallback");
       await box.press("Enter");
-      await expect.poll(() => answer).toBe('Re "Compare": Saved reply');
+      await expect.poll(() => answer).toBe('/api/sessions/pinch-test/for-you/answer Re "Compare": Saved reply');
       expect(leaks).toEqual([]);
     });
   });

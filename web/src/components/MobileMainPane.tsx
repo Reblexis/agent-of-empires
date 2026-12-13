@@ -25,6 +25,7 @@ import type { FileRef } from "../lib/fileRef";
 const StructuredView = lazy(() => import("./acp/StructuredView").then((m) => ({ default: m.StructuredView })));
 
 interface Props {
+  profile?: string;
   view: RightPanelView;
   pluginPanes: PluginPane[];
   onBackToAgent: () => void;
@@ -67,6 +68,7 @@ function layerClass(active: boolean): string {
 /** Keep terminal geometry and scrollback across switches; only the visible
  *  surface owns keyboard input. */
 export function MobileMainPane({
+  profile,
   view,
   pluginPanes,
   onBackToAgent,
@@ -175,6 +177,8 @@ export function MobileMainPane({
               // Clear the home indicator without changing the keyboard-open lift.
               <div className="home-indicator-clearance flex-1 flex flex-col min-h-0 overflow-hidden">
                 <TerminalSessionStack
+                  profile={profile}
+                  readOnly={readOnly}
                   active={view === "agent"}
                   activeSessionId={activeSessionId!}
                   sessions={sessions.filter((session) => session.view !== "structured")}
@@ -289,7 +293,8 @@ export function MobileMainPane({
             style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
           >
             <ForYouPane
-              key={activeSessionId}
+              profile={profile}
+              sessions={sessions}
               sessionId={activeSessionId}
               queued={activeSession?.queued_messages}
               readOnly={readOnly}

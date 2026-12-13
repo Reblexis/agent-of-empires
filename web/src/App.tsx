@@ -2007,7 +2007,8 @@ function AppContent({
       if (id === "foryou")
         return (
           <ForYouPane
-            key={activeSessionId ?? "none"}
+            profile={serverAbout?.profile}
+            sessions={sessions}
             sessionId={activeSessionId}
             readOnly={!!serverAbout?.read_only}
             queued={sessions.find((x) => x.id === activeSessionId)?.queued_messages}
@@ -2095,6 +2096,8 @@ function AppContent({
                       </Suspense>
                     ) : (
                       <TerminalSessionStack
+                        profile={serverAbout?.profile}
+                        readOnly={!!serverAbout?.read_only}
                         activeSessionId={activeSessionId!}
                         sessions={sessions.filter((session) => session.view !== "structured")}
                         persistent={webSettings.persistentTerminals}
@@ -2307,6 +2310,7 @@ function AppContent({
     if (singlePane) {
       return (
         <MobileMainPane
+          profile={serverAbout?.profile}
           view={rightPanelView}
           pluginPanes={pluginPanes}
           onBackToAgent={() => handlePickView("agent")}

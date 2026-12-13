@@ -1,10 +1,18 @@
-import { useCallback, useId, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { CodeXml, ChevronDown } from "lucide-react";
-import { getForYouHtml, answerForYou, closeForYou, getForYou, type ForYouItem } from "../lib/api";
+import { useId, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CodeXml, ChevronDown, SlidersHorizontal } from "lucide-react";
+import {
+  getForYouHtml,
+  answerForYou,
+  closeForYou,
+  getGlobalForYou,
+  type GlobalForYouItem,
+  type ForYouItem,
+} from "../lib/api";
 import { usePastedImages, withImagePaths } from "../lib/usePastedImages";
 import { PastedImageChips } from "./PastedImageChips";
 import { answerMessage } from "../lib/forYou";
 import { clearForYouDraft, forYouDrafts, saveForYouDraft } from "../lib/forYouDrafts";
+import { requestOpenSession } from "../lib/sessionRoute";
 import { ago } from "../lib/forYouChart";
 import { ForYouBody } from "./ForYouBody";
 
@@ -22,23 +30,6 @@ const FOLD_PX = 480;
 function timeOf(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
-/** The score as ten cells, so how much it matters reads at a glance. */
-function ScoreMeter({ score, state }: { score: number; state: ForYouItem["state"] }) {
-  const n = Math.max(0, Math.min(10, Math.round(score)));
-  return (
-    <span className="flex items-center gap-1.5" role="img" aria-label={`Priority ${n} of 10`}>
-      <span className="flex gap-[2px]" aria-hidden>
-        {Array.from({ length: 10 }, (_, i) => (
-          <span key={i} className={`h-2.5 w-1 rounded-[1px] ${i < n ? KIND[state].bg : "bg-surface-700"}`} />
-        ))}
-      </span>
-      <span className={`font-mono text-[11px] tabular-nums ${KIND[state].text}`} aria-hidden>
-        {n}
-      </span>
-    </span>
-  );
 }
 
 function Body({ text, foldable }: { text: string; foldable: boolean }) {
@@ -131,23 +122,27 @@ function Item({
   readOnly,
   gone,
   savedDraft,
-  sessionId,
+  global,
+  order,
   now,
   onDraft,
   onAnswer,
   onClose,
 }: {
-  item: ForYouItem;
+  item: GlobalForYouItem;
   readOnly?: boolean;
   /** The item left the queue while its box held a draft: it stays, for him to send or discard. */
   gone?: boolean;
   savedDraft: string;
-  sessionId: string;
+  global: boolean;
+  order?: number;
   now: number;
   onDraft: (text: string) => void;
   onAnswer: (text: string) => Promise<string | null>;
-  onClose: (how: "seen" | "done") => void;
+  onClose: (how: "seen" | "done") => Promise<string | null>;
 }) {
+  const sessionId = item.session_id;
+  const score = global ? item.global_score : item.score;
   const [draft, setDraftState] = useState(savedDraft);
   const setDraft = (text: string) => {
     setDraftState(text);
@@ -160,13 +155,19 @@ function Item({
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.max(44, el.scrollHeight + 2)}px`;
-  }, [draft]);
+  }, [draft, order]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const kind = KIND[item.state];
   const needs = item.state === "answer";
   const answers = needs || item.state === "info";
   const pasted = usePastedImages(sessionId);
+  const close = async (how: "seen" | "done") => {
+    if (busy) return;
+    setBusy(true);
+    setError(await onClose(how));
+    setBusy(false);
+  };
   const answer = async (text: string) => {
     const message = withImagePaths(text, pasted.images);
     if (!message || busy || pasted.uploading) return;
@@ -182,13 +183,44 @@ function Item({
   return (
     <li
       data-testid="for-you-item"
+      style={{ order, display: order === undefined ? "none" : undefined }}
       data-state={item.state}
       data-gone={gone ? "true" : undefined}
       className={`flex flex-col gap-2 rounded-lg border border-l-[3px] bg-surface-850/60 px-3.5 py-3 ${kind.border} ${needs ? "border-y-status-error/40 border-r-status-error/40" : "border-y-surface-700/60 border-r-surface-700/60"}`}
     >
-      <div className="flex min-h-6 items-center gap-2.5">
+      <div className="flex min-h-6 items-center gap-1.5 whitespace-nowrap">
         <span className="sr-only">{kind.label}</span>
-        <ScoreMeter score={item.score} state={item.state} />
+        <a
+          href={`/session/${encodeURIComponent(sessionId)}`}
+          title={item.session_title}
+          onClick={(e) => {
+            if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+              e.preventDefault();
+              requestOpenSession(sessionId);
+            }
+          }}
+          className="truncate font-mono text-xs text-text-secondary hover:underline"
+        >
+          {item.session_title}
+        </a>
+        {item.n > 0 && <span className="font-mono text-[11px] text-text-dim">#{item.n}</span>}
+        <span className="ml-auto flex items-center gap-1">
+          {score !== item.score && (
+            <SlidersHorizontal
+              size={12}
+              role="img"
+              aria-label={`Daily goals changed global priority from ${item.score} to ${score}`}
+            />
+          )}
+          <span aria-hidden className="hidden min-[361px]:flex gap-0.5">
+            {Array.from({ length: 10 }, (_, i) => (
+              <span key={i} className={`h-2.5 w-0.5 rounded-[1px] ${i < score ? kind.bg : "bg-surface-700"}`} />
+            ))}
+          </span>
+          <span className={`font-mono text-xs ${kind.text}`} role="img" aria-label={`Priority ${score} of 10`}>
+            {score}
+          </span>
+        </span>
         {gone && (
           <span className="rounded border border-surface-600 px-1.5 font-mono text-[10px] uppercase tracking-wider text-text-dim">
             No longer open
@@ -201,8 +233,9 @@ function Item({
         {!readOnly && !needs && (
           <button
             type="button"
-            onClick={() => onClose("seen")}
-            className="ml-auto cursor-pointer rounded-md border border-surface-700 px-2 py-0.5 text-xs text-text-secondary hover:border-surface-600 hover:bg-surface-800 hover:text-text-primary"
+            disabled={busy}
+            onClick={() => void close("seen")}
+            className="cursor-pointer rounded-md border border-surface-700 px-2 py-0.5 text-xs text-text-secondary hover:border-surface-600 hover:bg-surface-800 hover:text-text-primary"
           >
             Seen
           </button>
@@ -237,6 +270,7 @@ function Item({
               <PastedImageChips images={pasted.images} onRemove={pasted.remove} />
               <textarea
                 ref={box}
+                disabled={busy}
                 aria-label="Answer"
                 onPaste={pasted.onPaste}
                 rows={1}
@@ -264,124 +298,205 @@ function Item({
           {needs && (
             <button
               type="button"
-              onClick={() => onClose("done")}
+              disabled={busy}
+              onClick={() => void close("done")}
               className="self-end cursor-pointer rounded px-2 py-1 text-xs text-text-secondary hover:bg-surface-800 hover:text-text-primary"
             >
               {gone ? "Discard" : "Done"}
             </button>
           )}
-          {error && <p className="text-xs text-status-error">Not sent: {error}</p>}
         </div>
+      )}
+      {error && !readOnly && (
+        <p role="alert" className="text-xs text-status-error">
+          Not sent: {error}
+        </p>
       )}
     </li>
   );
 }
 
-/** The session's queue of what it tells you, beside its terminal (docs/guides/session-for-you.md). */
+function identity(item: GlobalForYouItem) {
+  return item.session_id + ":" + item.posted_at;
+}
+
 export function ForYouPane({
   sessionId,
   readOnly,
   queued,
+  sessions,
+  profile,
 }: {
+  profile?: string;
+  sessions?: readonly { id: string; profile: string }[];
   sessionId: string | null;
   readOnly?: boolean;
-  /** Messages held for this session until its terminal input is empty, answers from here included. */
   queued?: number;
 }) {
-  const [items, setItems] = useState<ForYouItem[] | null>(null);
-  // Bumped when a kept draft is sent or discarded, so the list is read again.
-  const [, setDraftsRead] = useState(0);
-  // Read with each poll, so "5m ago" moves on without a clock of its own.
+  const [items, setItems] = useState<GlobalForYouItem[] | null>(null);
+  const [global, setGlobal] = useState(true);
   const [now, setNow] = useState(() => Date.now());
+  const [failed, setFailed] = useState(false);
+  const version = useRef(0);
+  const scroll = useRef<HTMLDivElement>(null);
+  const offsets = useRef(new Map<string, number>());
+  const view = global ? "global" : "local:" + sessionId;
+  useLayoutEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = offsets.current.get(view) ?? 0;
+  }, [view]);
 
-  const load = useCallback(
-    async (signal?: AbortSignal) => {
-      if (!sessionId) return;
-      const got = await getForYou(sessionId, signal);
-      if (got && !signal?.aborted) {
-        setItems(got.items);
-        setNow(Date.now());
-      }
-    },
-    [sessionId],
-  );
-
-  // Callers key this pane by session, so a new session starts from an empty list.
   useEffect(() => {
     const ctrl = new AbortController();
-    const first = setTimeout(() => void load(ctrl.signal), 0);
-    const timer = setInterval(() => void load(ctrl.signal), POLL_MS);
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      const start = version.current;
+      const response = await getGlobalForYou(ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      if (start === version.current) {
+        setFailed(!response);
+        if (response) {
+          setItems(response.items);
+          setNow(Date.now());
+        }
+      }
+      timer = setTimeout(() => void refresh(), POLL_MS);
+    }
+    void refresh();
     return () => {
       ctrl.abort();
-      clearTimeout(first);
-      clearInterval(timer);
+      clearTimeout(timer);
     };
-  }, [load]);
+  }, []);
 
-  if (!sessionId) return null;
-  const drop = (postedAt: string) => {
-    clearForYouDraft(sessionId, postedAt);
-    setItems((list) => (list ?? []).filter((i) => i.posted_at !== postedAt));
-    setDraftsRead((n) => n + 1);
-  };
-  const drafts = readOnly ? [] : forYouDrafts(sessionId);
-  const draftOf = (postedAt: string) => drafts.find((d) => d.item.posted_at === postedAt)?.text ?? "";
-  // An item that left the queue while its box held a draft stays, first, until he sends or discards it.
-  const open = new Set((items ?? []).map((i) => i.posted_at));
-  const gone = items ? drafts.filter((d) => !open.has(d.item.posted_at)).map((d) => d.item) : [];
-  const shown = [
-    ...gone.map((item) => ({ item, gone: true })),
-    ...(items ?? []).map((item) => ({ item, gone: false })),
+  const local = (items ?? []).filter((i) => i.session_id === sessionId);
+  const open = new Set(items?.map(identity));
+  const owners = new Set(items?.map((i) => i.session_id));
+  for (const session of sessions ?? []) if (session.profile === profile) owners.add(session.id);
+  if (!sessions && sessionId) owners.add(sessionId);
+  const drafts = new Map<string, string>();
+  const gone: GlobalForYouItem[] = [];
+  if (items && !readOnly) {
+    for (const draft of forYouDrafts(owners)) {
+      const owner = draft.owner;
+      const item = { session_title: owner, n: 0, global_score: draft.item.score, ...draft.item, session_id: owner };
+      drafts.set(identity(item), draft.text);
+      if (!open.has(identity(item))) gone.push(item);
+    }
+  }
+  const localOrder = local.sort(
+    (a, b) =>
+      ORDER.indexOf(a.state) - ORDER.indexOf(b.state) ||
+      b.score - a.score ||
+      Date.parse(b.posted_at) - Date.parse(a.posted_at),
+  );
+  const visible = [
+    ...gone.filter((i) => global || i.session_id === sessionId),
+    ...(global ? (items ?? []) : localOrder),
   ];
-
-  const sections = ORDER.map((state) => ({
-    state,
-    entries: shown.filter(({ item, gone: isGone }) => (isGone ? "answer" : item.state) === state),
-  })).filter((s) => s.entries.length);
-
+  // Moving iframe nodes resets their documents. Change the visual order inside one list.
+  const positions = new Map(visible.map((i, index) => [identity(i), index * 2 + 1]));
+  const drop = (item: GlobalForYouItem) => {
+    version.current++;
+    clearForYouDraft(item.session_id, item.posted_at);
+    setItems((rows) => rows?.filter((i) => identity(i) !== identity(item)) ?? null);
+  };
   return (
-    <div data-testid="for-you" className="flex-1 min-h-0 overflow-y-auto bg-surface-900 px-3 pb-3 text-left">
-      {!!queued && (
-        <p data-testid="for-you-held" className="pt-3 text-xs text-status-waiting">
-          {queued === 1 ? "1 message waits" : `${queued} messages wait`} until the terminal input is empty
-        </p>
-      )}
-      {items && shown.length === 0 && <p className="pt-3 text-xs text-text-secondary">Nothing from this session</p>}
-      {sections.map(({ state, entries }) => (
-        <section key={state} data-testid="for-you-section" data-state={state} className="mt-3">
-          <h3
-            className={`mb-1.5 flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider ${KIND[state].text}`}
-          >
-            {KIND[state].label}
-            <span className="rounded bg-surface-800 px-1.5 text-text-secondary">{entries.length}</span>
-            <span aria-hidden className="h-px flex-1 bg-surface-800" />
-          </h3>
-          <ol className="flex flex-col gap-2.5">
-            {entries.map(({ item, gone: isGone }) => (
+    <div data-testid="for-you" className="flex flex-col flex-1 min-h-0 min-w-0 bg-surface-900 text-left">
+      <div
+        role="group"
+        aria-label="For you lanes"
+        className="mx-3 my-2 grid h-11 shrink-0 grid-cols-2 rounded-md bg-surface-950 p-[3px] md:h-9"
+      >
+        {(["Global", "This session"] as const).map((label, index) => {
+          const selected = global === (index === 0);
+          return (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => setGlobal(index === 0)}
+              className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-md text-xs font-medium ${selected ? "bg-surface-800 shadow-sm text-text-primary" : "text-text-secondary hover:bg-surface-850"}`}
+            >
+              <span>{label}</span>{" "}
+              <span className="font-mono tabular-nums text-text-secondary">
+                {items ? (index === 0 ? items.length : local.length) : ""}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div
+        ref={scroll}
+        onScroll={(e) => offsets.current.set(view, e.currentTarget.scrollTop)}
+        className="min-h-0 flex-1 overflow-y-auto px-3 pb-3"
+      >
+        {!!queued && (
+          <p data-testid="for-you-held" className="pb-2 text-xs text-status-waiting">
+            {queued === 1 ? "1 message waits" : `${queued} messages wait`} until the terminal input is empty
+          </p>
+        )}
+        {failed && (
+          <p role="alert" className="text-xs text-status-error">
+            Could not refresh For you
+          </p>
+        )}
+        {items && !visible.length && (
+          <p className="pt-3 text-xs text-text-secondary">
+            {global ? "No open items" : "No open items in this session"}
+          </p>
+        )}
+        <ol className="flex flex-col gap-2.5 [reading-flow:flex-visual]">
+          {!global &&
+            ORDER.map((state) => {
+              const group = local.filter((i) => i.state === state);
+              if (!group[0]) return null;
+              return (
+                <li
+                  key={state}
+                  data-testid="for-you-section"
+                  data-state={state}
+                  style={{ order: positions.get(identity(group[0]))! - 1 }}
+                >
+                  <h3
+                    className={`flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider ${KIND[state].text}`}
+                  >
+                    {KIND[state].label}
+                    <span className="rounded bg-surface-800 px-1.5 text-text-secondary">{group.length}</span>
+                    <span aria-hidden className="h-px flex-1 bg-surface-800" />
+                  </h3>
+                </li>
+              );
+            })}
+          {[...gone, ...(items ?? [])].map((item) => {
+            const key = identity(item);
+            const isGone = !open.has(key);
+            const owner = item.session_id;
+            return (
               <Item
-                key={item.posted_at}
+                key={key}
                 item={isGone ? { ...item, state: "answer" } : item}
                 gone={isGone}
+                order={positions.get(key)}
+                global={global}
                 readOnly={readOnly}
-                savedDraft={draftOf(item.posted_at)}
-                sessionId={sessionId}
+                savedDraft={drafts.get(key) ?? ""}
                 now={now}
-                onDraft={(text) => saveForYouDraft(sessionId, item, text)}
+                onDraft={(text) => saveForYouDraft(owner, item, text)}
                 onAnswer={async (text) => {
-                  const err = await answerForYou(sessionId, item.posted_at, answerMessage(item.line, text));
-                  if (err) return err;
-                  drop(item.posted_at);
-                  return null;
+                  const err = await answerForYou(owner, item.posted_at, answerMessage(item.line, text));
+                  if (!err) drop(item);
+                  return err;
                 }}
-                onClose={(how) => {
-                  drop(item.posted_at);
-                  if (!isGone) void closeForYou(sessionId, item.posted_at, how);
+                onClose={async (how) => {
+                  const err = isGone ? null : await closeForYou(owner, item.posted_at, how);
+                  if (!err) drop(item);
+                  return err;
                 }}
               />
-            ))}
-          </ol>
-        </section>
-      ))}
+            );
+          })}
+        </ol>
+      </div>
     </div>
   );
 }

@@ -24,14 +24,15 @@ export function clearForYouDraft(sessionId: string, postedAt: string): void {
   safeRemoveItem(keyOf(sessionId, postedAt));
 }
 
-/** The session's saved drafts, oldest item first. */
-export function forYouDrafts(sessionId: string): ForYouDraft[] {
-  const found: ForYouDraft[] = [];
+/** Scan browser storage once, only returning drafts for this profile's sessions. */
+export function forYouDrafts(owners: ReadonlySet<string>) {
+  const found: (ForYouDraft & { owner: string })[] = [];
   try {
-    const prefix = `${PREFIX}${sessionId}.`;
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (!key?.startsWith(prefix)) continue;
+      if (!key?.startsWith(PREFIX)) continue;
+      const owner = key.slice(PREFIX.length, key.indexOf(".", PREFIX.length));
+      if (!owners.has(owner)) continue;
       const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
       if (
         parsed &&
@@ -40,7 +41,7 @@ export function forYouDrafts(sessionId: string): ForYouDraft[] {
         typeof (parsed as ForYouDraft).item?.posted_at === "string" &&
         typeof (parsed as ForYouDraft).item?.line === "string"
       )
-        found.push(parsed as ForYouDraft);
+        found.push({ ...(parsed as ForYouDraft), owner });
     }
   } catch {
     return [];

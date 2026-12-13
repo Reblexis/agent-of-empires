@@ -2344,9 +2344,15 @@ export interface ForYouItem {
   body: string | null;
 }
 
-/** The session's open For you items (docs/guides/session-for-you.md); null when the request fails. */
-export function getForYou(id: string, signal?: AbortSignal): Promise<{ items: ForYouItem[] } | null> {
-  return fetchJson(`/api/sessions/${encodeURIComponent(id)}/for-you`, { signal, cache: "no-store" });
+export interface GlobalForYouItem extends ForYouItem {
+  session_id: string;
+  session_title: string;
+  n: number;
+  global_score: number;
+}
+
+export function getGlobalForYou(signal?: AbortSignal): Promise<{ items: GlobalForYouItem[] } | null> {
+  return fetchJson("/api/for-you", { signal, cache: "no-store" });
 }
 
 /** Answer a For you item: the message is delivered without waiting on the terminal's input box and
