@@ -67,7 +67,7 @@ function hoverCard(top: HTMLElement): HTMLElement {
   return within(top).getByTestId("task-hover-card");
 }
 /** Opens a task row that has nothing under it: it starts closed. */
-const openLeaf = (task: string) => fireEvent.click(within(card(task)).getByTestId("task-card-toggle"));
+const openLeaf = (task: string) => fireEvent.click(within(card(task)).getByTestId("task-card-number"));
 const card = (task: string) => screen.getAllByTestId("task-card").find((c) => c.getAttribute("data-task") === task)!;
 
 describe("standing summary", () => {
@@ -235,6 +235,32 @@ describe("the task cards", () => {
     expect(onToggle).toHaveBeenCalledWith("task:9");
   });
 
+  it("a task number shows notes without criteria even when the branch is folded", () => {
+    const groups = buildTaskGroups(
+      [s("a", { task: 1 }), s("b", { task: 1, parent_session_id: "a" }), s("c", { task: 2 })].map(ws),
+      {
+        idleDecayWindowMs: 0,
+        sortMode: "attention",
+        tasks: new Map(
+          [1, 2].map((n) => [n, { title: "Example", progress: 100, done: true, description: "Notes only" }]),
+        ),
+        isCollapsed: () => true,
+        areSubsessionsHidden: () => false,
+      },
+    );
+    const ctx = { hasFilter: false, rowProps: (v: unknown) => v } as unknown as ListContext;
+    const toggle = vi.fn();
+    render(<TaskCardList ctx={ctx} groups={groups} onToggleGroup={toggle} />);
+    for (const id of ["1", "2"]) {
+      const row = within(card(id));
+      fireEvent.click(row.getByRole("button", { name: "Task details #" + id }));
+      expect(row.getByTestId("task-card-details").textContent).toContain("Notes only");
+      expect(row.getAllByTestId("row")).toHaveLength(1);
+    }
+    expect(toggle).not.toHaveBeenCalled();
+    expect(screen.getAllByTestId("task-card-toggle")).toHaveLength(1);
+  });
+
   it("the No task card has no main session and its top only folds it", () => {
     const { onToggle } = renderCards([s("free", { signal: "done" })]);
     const none = within(card("none"));
@@ -354,23 +380,22 @@ describe("Viktor 6 Dec: criteria and other task information visible upon expansi
     render(<TaskCardList ctx={ctx} groups={groups} onToggleGroup={() => {}} />);
   };
 
-  it("an opened row shows its done criteria; tapping them shows the rest of the task", () => {
+  it("a session without subsessions has no arrow even with criteria or notes", () => {
     draw([]);
     const row = within(card("2295"));
-    // Viktor 6 Dec on the side port build: every part opened with its criteria, and the list grew long again. A task
-    // with nothing under it starts closed.
+    expect(row.queryByTestId("task-card-toggle")).toBeNull();
     expect(row.queryByTestId("task-card-done-when")).toBeNull();
-    fireEvent.click(row.getByTestId("task-card-toggle"));
+    openLeaf("2295");
     expect(row.getByTestId("task-card-done-when").textContent).toBe(
       "Done when: every asked change is built and checked.",
     );
-    expect(row.queryByTestId("task-card-details")).toBeNull();
-    fireEvent.click(row.getByTestId("task-card-done-when"));
     const details = row.getByTestId("task-card-details").textContent!;
     expect(details).toContain("14:45 to 16:15");
     expect(details).toContain("Children are the open ones.");
     // The criteria are not repeated in the rest of the description.
     expect(details).not.toContain("Done when");
+    openLeaf("2295");
+    expect(row.queryByTestId("task-card-details")).toBeNull();
   });
 
   it("a folded row hides them, and hovering its name shows them", () => {

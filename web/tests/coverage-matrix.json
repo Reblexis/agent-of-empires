@@ -1094,6 +1094,7 @@
       "specs": ["tests/sidebar-task-hierarchy.spec.ts"],
       "components": [
         "web/src/components/WorkspaceSidebar.tsx",
+        "web/src/components/TaskRowParts.tsx",
         "web/src/components/sidebar/TaskCardList.tsx",
         "web/src/components/sidebar/SessionRow.tsx",
         "web/src/hooks/useTaskGroups.ts"
