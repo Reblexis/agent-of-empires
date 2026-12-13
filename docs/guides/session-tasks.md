@@ -91,8 +91,11 @@ edge follows the open session.
 A row shows its number, full wrapping title, progress ring and available
 percent. Only a task marked done gets a check. An open task at 100% still
 shows its ring and says Open. A green dot means running. A red mark means
-an answer is needed. A toggle reveals the sessions, parts and details below
-it. A leaf with details starts closed.
+an answer is needed. Only rows with subtask or extra session rows have a
+disclosure arrow. A leaf keeps the same empty gutter without a control.
+The task number opens and closes full criteria and notes independently of
+the tree, including on leaves. The title still opens the main session.
+On a child row the role, number and progress share a compact line.
 
 A shared window has one clock and one elapsed bar with time left on the
 task on now. A different child deadline remains visible on its row.

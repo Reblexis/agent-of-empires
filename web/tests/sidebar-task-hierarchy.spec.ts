@@ -1,6 +1,7 @@
 import { test, expect } from "./helpers/mockedTest";
 import { installSidebarMocks } from "./helpers/sidebarMocks";
 import { openMobileSidebar } from "./helpers/sidebar";
+test.use({ hasTouch: true });
 for (const width of [1280, 390, 320])
   test("By task keeps the hierarchy and session links at width " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
@@ -21,7 +22,7 @@ for (const width of [1280, 390, 320])
       "Verify links in the new release",
     ].map((title, i) => ({
       title,
-      number: i + 1,
+      number: i === 2 ? 3003 : i + 1,
       id: "t" + i,
       parent: [null, 1, 2, 1, 1, 1][i],
       status: i === 2 ? "done" : "open",
@@ -73,6 +74,27 @@ for (const width of [1280, 390, 320])
       await list.evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth),
     ).toBe(true);
     await expect(list.getByTestId("task-window-bar")).toHaveCount(1);
+    const leaf = list.locator('section[data-task="3003"]');
+    await expect(leaf.getByTestId("task-card-toggle")).toHaveCount(0);
+    await expect(leaf.locator("[aria-expanded]")).toHaveCount(0);
+    const number = leaf.getByRole("button", { name: "Task details #3003" });
+    const line = await leaf
+      .locator('[data-testid="task-card-number"], [data-testid="task-card-meta"], [aria-label="Done"]')
+      .evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          return r.y + r.height / 2;
+        }),
+      );
+    expect(line).toHaveLength(3);
+    expect(Math.max(...line) - Math.min(...line)).toBeLessThan(3);
+    if (width < 768) await number.tap();
+    else await number.press("Enter");
+    await expect(leaf.getByTestId("task-card-details")).toContainText("A test description.");
+    await expect(leaf.getByText(/All details are visible/)).toBeVisible();
+    await expect(page).toHaveURL(/session\/s0/);
+    await number.click();
+    await expect(leaf.getByTestId("task-card-details")).toHaveCount(0);
     await list.getByTestId("task-card-done-when").first().click();
     await expect(list.getByText(/A test description/).first()).toBeVisible();
     const toggle = list.getByTestId("task-card-toggle").first();

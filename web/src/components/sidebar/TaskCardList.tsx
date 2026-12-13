@@ -102,8 +102,12 @@ export function TaskCardList({
   onToggleGroup: (groupId: string) => void;
 }) {
   const [full, setFull] = useState<ReadonlySet<string>>(() => new Set());
-  // A task with nothing under it starts closed; these are the ones he opened.
-  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleDetails = (id: string) =>
+    setFull((was) => {
+      const next = new Set(was);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
   const drawCard = (card: Card, cardLevel: number, parent?: SidebarGroup["task"]): ReactNode => {
     const { group } = card;
     const live = liveOf(group);
@@ -170,44 +174,46 @@ export function TaskCardList({
     const under = treeOf(main ? live.slice(1) : live);
     const hasUnder = under.length > 0 || inside.length > 0;
     const hasDetails = task.number != null && (!!criteria || rest.length > 0);
-    const open = hasUnder ? expanded : opened.has(group.id);
+
     const role = main?.role;
     const prominent = !cardLevel || role === "Controller";
     const gutter = !cardLevel ? "w-[38px] md:w-[37px]" : "w-[33px] md:w-7";
-    const toggle =
-      hasUnder || hasDetails ? (
-        <button
-          type="button"
-          data-testid="task-card-toggle"
-          aria-expanded={open}
-          aria-label={`${open ? "Hide" : "Show"} what is under ${task.number == null ? "No task" : `#${task.number}`}`}
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (!hasUnder)
-              setOpened((was) => {
-                const next = new Set(was);
-                if (!next.delete(group.id)) next.add(group.id);
-                return next;
-              });
-            else if (!ctx.hasFilter) onToggleGroup(group.id);
-          }}
-          className={`flex ${gutter} -my-2 h-9 shrink-0 cursor-pointer items-center justify-center text-text-secondary hover:text-text-primary`}
+    const toggle = hasUnder ? (
+      <button
+        type="button"
+        data-testid="task-card-toggle"
+        aria-expanded={expanded}
+        aria-label={`${expanded ? "Hide" : "Show"} what is under ${task.number == null ? "No task" : `#${task.number}`}`}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!ctx.hasFilter) onToggleGroup(group.id);
+        }}
+        className={`flex ${gutter} -my-2 h-9 shrink-0 cursor-pointer items-center justify-center text-text-secondary hover:text-text-primary`}
+      >
+        <svg
+          aria-hidden
+          width="14"
+          height="14"
+          viewBox="0 0 10 10"
+          className={`transition-transform duration-200 ease-out ${expanded ? "rotate-90" : ""}`}
         >
-          <svg
-            aria-hidden
-            width="14"
-            height="14"
-            viewBox="0 0 10 10"
-            className={`transition-transform duration-200 ease-out ${open ? "rotate-90" : ""}`}
-          >
-            <path d="M3.5 2l3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-          </svg>
-        </button>
-      ) : (
-        <span className={`${gutter} shrink-0`} />
-      );
+          <path d="M3.5 2l3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      </button>
+    ) : (
+      <span aria-hidden className={`${gutter} shrink-0`} />
+    );
     const running = sessions.filter((s) => s.status === "Running").length;
+    const progress = (
+      <span
+        className="ml-auto inline-flex shrink-0 items-center gap-1 font-mono text-[11px] leading-[18px] text-text-secondary max-md:text-xs"
+        aria-label={task.done ? "Done" : undefined}
+      >
+        {ring}
+        {task.progress != null && <span data-testid="task-card-meta">{task.progress}%</span>}
+      </span>
+    );
     const meta = task.number != null && (
       <span className="flex flex-wrap items-center min-w-0 [overflow-wrap:anywhere] gap-x-1.5 gap-y-1 font-mono text-[11px] leading-4 text-text-secondary max-md:text-xs">
         {role && (
@@ -218,20 +224,29 @@ export function TaskCardList({
             {role}
           </span>
         )}
-        <span>#{task.number}</span>
+        {hasDetails ? (
+          <button
+            type="button"
+            data-testid="task-card-number"
+            aria-label={`Task details #${task.number}`}
+            aria-pressed={showsAll}
+            className="-my-1 inline-flex min-h-7 min-w-8 cursor-pointer items-center justify-center rounded px-0.5 hover:bg-surface-700 hover:text-text-primary focus-visible:ring-2 focus-visible:ring-session-active max-md:min-h-10 max-md:min-w-10"
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              toggleDetails(group.id);
+            }}
+          >
+            #{task.number}
+          </button>
+        ) : (
+          <span>#{task.number}</span>
+        )}
+        {!prominent && progress}
         {task.progress === 100 && task.open && <span>Open</span>}
         {deadline && <span>Due {deadline}</span>}
         {live.length > 1 && !prominent && <span>{live.length} sessions</span>}
         {!prominent && running > 0 && <span className="text-status-running">● Working</span>}
-      </span>
-    );
-    const progress = (
-      <span
-        className="ml-auto inline-flex shrink-0 items-center gap-1 font-mono text-[11px] leading-[18px] text-text-secondary max-md:text-xs"
-        aria-label={task.done ? "Done" : undefined}
-      >
-        {ring}
-        {task.progress != null && <span data-testid="task-card-meta">{task.progress}%</span>}
       </span>
     );
     const top = (
@@ -283,7 +298,6 @@ export function TaskCardList({
                     (mainTitle ?? `#${task.number}`)
                   )}
                 </span>
-                {!prominent && progress}
               </span>
               {!prominent && <span className="mt-1 block">{meta}</span>}
               {left && <WindowBar share={left.share} left={left.text} />}
@@ -310,7 +324,7 @@ export function TaskCardList({
         {time && !shared && !(prominent && left) && <span data-testid="task-card-time">{time}</span>}
       </span>
     );
-    const details = open && task.number != null && (
+    const details = (showsAll || (hasUnder && expanded)) && task.number != null && (
       <div
         className={`pb-1 pr-1 text-xs leading-[17px] text-text-secondary ${cardLevel ? "pl-[33px] md:pl-7" : "pl-[38px] md:pl-[37px]"}`}
         data-testid="task-card-facts"
@@ -321,13 +335,7 @@ export function TaskCardList({
             type="button"
             data-testid="task-card-done-when"
             aria-expanded={showsAll}
-            onClick={() =>
-              setFull((was) => {
-                const next = new Set(was);
-                if (!next.delete(group.id)) next.add(group.id);
-                return next;
-              })
-            }
+            onClick={() => toggleDetails(group.id)}
             className={`mt-0.5 w-full cursor-pointer text-left text-text-dim ${showsAll ? "block" : "line-clamp-2"}`}
           >
             {showsAll ? criteria : `Done when: ${doneSentence(task.doneWhen!)}`}
