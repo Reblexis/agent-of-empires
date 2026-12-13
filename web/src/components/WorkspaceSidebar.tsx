@@ -39,6 +39,8 @@ import { useFacetFilter } from "./sidebar/useFacetFilter";
 import { useSidebarSelection } from "./sidebar/useSidebarSelection";
 import { useSidebarWidth } from "./sidebar/useSidebarWidth";
 
+const SHOW_CENTRAL_SWITCH = false;
+
 interface Props {
   workspaces: Workspace[];
   groups: SidebarGroup[];
@@ -380,7 +382,7 @@ export function WorkspaceSidebar(props: Props) {
             </div>
           </div>
 
-          {!compact && <CentralSwitch />}
+          {SHOW_CENTRAL_SWITCH && !compact && <CentralSwitch />}
 
           {filterOpen && !compact && (
             <div className="px-3 pb-2">

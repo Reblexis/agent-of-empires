@@ -4944,7 +4944,11 @@
       "kind": "mocked-playwright",
       "risk": "high",
       "specs": ["tests/active-sessions.spec.ts"],
-      "components": ["web/src/components/WorkspaceSidebar.tsx", "web/src/components/Dashboard.tsx"]
+      "components": [
+        "web/src/components/WorkspaceSidebar.tsx",
+        "web/src/components/Dashboard.tsx",
+        "web/src/components/CentralSwitch.tsx"
+      ]
     },
     {
       "id": "sidebar.owner-core",

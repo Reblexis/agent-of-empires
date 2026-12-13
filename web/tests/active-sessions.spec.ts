@@ -1,7 +1,9 @@
 import { test, expect } from "./helpers/mockedTest";
+import { openMobileSidebar } from "./helpers/sidebar";
 
 for (const width of [390, 1280]) {
   test(`only active sessions are shown without clearing work at ${width}px`, async ({ page }) => {
+    const centralRequests: string[] = [];
     const writes: string[] = [];
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -37,6 +39,10 @@ for (const width of [390, 1280]) {
     }));
     await page.route("**/api/**", (route) => {
       const req = route.request();
+      if (new URL(req.url()).pathname === "/api/central") {
+        centralRequests.push(req.method());
+        return route.fulfill({ json: { state: width === 390 ? "running" : "paused" } });
+      }
       if (req.method() !== "GET") {
         writes.push(req.url());
         return route.fulfill({ status: 409 });
@@ -57,7 +63,7 @@ for (const width of [390, 1280]) {
     });
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/");
-    if (width < 768) await page.getByRole("button", { name: "Toggle sidebar" }).click();
+    if (width < 768) await openMobileSidebar(page);
     await page.getByRole("button", { name: "Active sessions", exact: true }).click();
     const rows = page.getByTestId("sidebar-session-row");
     await expect(rows).toHaveCount(4);
@@ -66,7 +72,7 @@ for (const width of [390, 1280]) {
     await page.getByRole("button", { name: "All sessions", exact: true }).click();
     await expect(rows).toHaveCount(6);
     await page.reload();
-    if (width < 768) await page.getByRole("button", { name: "Toggle sidebar" }).click();
+    if (width < 768) await openMobileSidebar(page);
     await expect(rows).toHaveCount(6);
     await page.getByRole("button", { name: "Active sessions", exact: true }).click();
     await expect(rows).toHaveCount(4);
@@ -80,6 +86,13 @@ for (const width of [390, 1280]) {
     );
     expect(writes.filter((url) => !["/api/presence", "/api/telemetry/seen"].includes(new URL(url).pathname))).toEqual(
       [],
+    );
+    expect(centralRequests).toEqual([]);
+    await expect(page.getByLabel("Central agent")).toHaveCount(0);
+    const controls = page.getByLabel("Session activity view").locator("..");
+    const list = page.getByTestId("sidebar-favorites-section").locator("..");
+    expect(await list.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(
+      await controls.evaluate((el) => el.getBoundingClientRect().bottom),
     );
     expect(errors).toEqual([]);
     await page.screenshot({ path: `/tmp/aoe-active-view-${width}.png` });
