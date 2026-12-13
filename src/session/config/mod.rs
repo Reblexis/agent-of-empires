@@ -1415,9 +1415,9 @@ pub struct SessionConfig {
     pub snooze_duration_minutes: u32,
 
     /// Ceiling on concurrent session-id poller threads in one aoe process
-    /// (the daemon or a TUI). Each poller keeps one session's agent
-    /// session id live; with more live sessions than this, the overflow's
-    /// ids stop refreshing until another session stops. Process-wide:
+    /// (the daemon or a TUI). At capacity, live host Codex panes still
+    /// publish thread IDs through their hooks. Other sessions wait for
+    /// a free poller. Process-wide:
     /// applied once at startup from the effective config of the profile the
     /// process was launched with, so a change takes effect on the next
     /// start. 0 keeps the default (50).

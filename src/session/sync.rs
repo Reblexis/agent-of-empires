@@ -115,8 +115,16 @@ fn drain_and_persist_session_ids_inner(
             ));
         }
     }
+    // The snapshot is lazy and shared across overflow panes. Final lifecycle
+    // flushes consume only what their own poller already observed.
+    let live = crate::tmux::LiveSessionSnapshot::new();
     for inst in instances.iter() {
-        let Some(observation) = drain_poller(inst) else {
+        let Some(observation) = drain_poller(inst).or_else(|| {
+            if lifecycle_already_locked {
+                return None;
+            }
+            inst.deferred_codex_observation(&live)
+        }) else {
             continue;
         };
         let observed_sid = observation.sid.clone();
@@ -1133,6 +1141,70 @@ mod tests {
         assert_eq!(instances[0].agent_session_id.as_deref(), Some(sid));
         let disk = Storage::new_unwatched(profile).unwrap().load().unwrap();
         assert_eq!(disk[0].agent_session_id.as_deref(), Some(sid));
+    }
+
+    #[test]
+    #[serial]
+    fn native_codex_thread_is_not_recorded_delivery_held_when_pollers_are_full() {
+        let (_hooks, base, _tmp) = crate::hooks::test_support::BaseGuard::ready();
+        let home = tempdir().unwrap();
+        let _app = crate::session::test_support::isolate_app_dir_at(home.path());
+        let budget = crate::session::poller::test_support::IsolatedBudget::exhausted();
+        let mut inst = Instance::new("aoe_test_overflow", "/tmp");
+        inst.tool = "codex".into();
+        inst.status = Status::Running;
+        inst.source_profile = "default".into();
+        let mut peer = Instance::new("peer", "/tmp");
+        peer.tool = "codex".into();
+        let owned = "019342ab-1234-7def-8901-abcdef012345";
+        peer.agent_session_id = Some(owned.into());
+        seed_instances_on_disk("default", &[&inst, &peer]);
+        let pane = crate::tmux::test_helpers::TmuxTestSession::from_name(
+            crate::tmux::Session::generate_name(&inst.id, &inst.title),
+        );
+        let Ok(start) = crate::tmux::tmux_command()
+            .args(["new-session", "-d", "-s", pane.name(), "sleep 60"])
+            .output()
+        else {
+            return;
+        };
+        assert!(start.status.success(), "{start:?}");
+        assert!(!inst.repair_session_id_poller_if_needed(&crate::tmux::LiveSessionSnapshot::new()));
+        assert_eq!(inst.poller_repair.deferrals(), 1);
+        let id = inst.id.clone();
+        let mut rows = [inst, peer];
+        let fresh = "019342ab-1234-7def-8901-abcdef012346";
+        for (sid, stale, expected) in [
+            (owned, false, None),
+            (fresh, true, None),
+            (fresh, false, Some(fresh)),
+        ] {
+            crate::hooks::write_session_id_via_guard(&id, sid, None).unwrap();
+            if stale {
+                std::fs::File::open(base.join(&id).join("session_id"))
+                    .unwrap()
+                    .set_modified(std::time::SystemTime::UNIX_EPOCH)
+                    .unwrap();
+            }
+            drain_and_persist_session_ids(&mut rows, &FileWatchService::noop());
+            assert_eq!(
+                rows[0].agent_session_id.as_deref(),
+                expected,
+                "{sid} stale={stale}"
+            );
+            let saved = Storage::new_unwatched("default").unwrap().load().unwrap();
+            assert_eq!(
+                saved
+                    .iter()
+                    .find(|r| r.id == id)
+                    .unwrap()
+                    .agent_session_id
+                    .as_deref(),
+                expected
+            );
+        }
+        assert_eq!(budget.active(), 1);
+        assert!(rows[0].session_id_poller.is_none());
     }
 
     #[test]
