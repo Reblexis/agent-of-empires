@@ -125,8 +125,10 @@ In the By task sidebar, arrows expand child rows and task numbers open details.
 
 The web dashboard starts with active sessions; select **All** in the sidebar to recover idle and stopped rows without changing their lifecycle. See [sidebar activity view](docs/guides/web/dashboard.md#sidebar-activity-view).
 
-[By task](docs/guides/session-tasks.md#the-list-by-task) shows session roles, progress and shared windows in the Sessions sidebar. Select a task number for details. Arrows expand child rows.
+[By task](docs/guides/session-tasks.md#the-list-by-task) shows session roles, progress and shared windows in the Sessions sidebar.
 
 [For you cards](docs/guides/session-for-you.md#interactive-html) support self-contained interactive HTML alongside their text.
 
 The daemon keeps recording live Codex thread IDs when all [session pollers](docs/guides/configuration.md#session) are busy.
+
+Use [`aoe central`](docs/guides/central-pause.md) to check Central while its sidebar switch is hidden.

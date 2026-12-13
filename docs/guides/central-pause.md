@@ -11,8 +11,8 @@ aoe sessions come in two kinds that run side by side.
   ordinary row beside it, in the Active view too.
 
 The central agent as a whole is either **paused** (the default) or
-**running**, and the person switches it in one step, from the web dashboard or
-the command line. aoe itself only decides what it shows; stopping and starting
+**running**, and the person can switch it from the command line.
+aoe decides what it shows. Stopping and starting
 the orchestrator's services, and everything else that differs, belongs to the
 person's setup and runs from a central hook.
 
@@ -26,17 +26,15 @@ changes or deletes the file, so resuming central restores the tree.
 ## The state
 
 The state is the one word `paused` or `running` in `<app_dir>/central`. A
-missing file, or any other content, means `paused`. The web dashboard shows it
-in the sidebar header as a two-part switch with the current part marked; the
-TUI does not switch it but honors it.
+missing file, or any other content, means `paused`.
+The dashboard and TUI honor the saved state.
+The desktop and phone sidebars omit the Central switch in either state,
+reserve no space for it and make no requests to `/api/central`.
 
 ## Switching
 
 - `aoe central` prints the current state.
 - `aoe central pause` and `aoe central resume` switch to it.
-- The dashboard's switch calls `POST /api/central` with `{"state": "running"}`
-  and shows the new state when it answers. `GET /api/central` returns
-  `{"state": "paused"}`.
 
 A switch to the state already current still runs the hook, so it can repair a
 half-applied earlier switch.
