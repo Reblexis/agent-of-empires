@@ -17,13 +17,17 @@ async function openSession(page: Page) {
   await page.setViewportSize({ width: 1280, height: 720 });
 }
 
-/** The local build opens every session on a Context tab (docs/guides/web/dashboard.md). These tests pin upstream's
- *  built-in tab layout, so close it first; a closed Context tab stays closed. */
-async function closeContextTab(page: Page) {
-  const close = page.getByLabel(/^Close context$/i).first();
+/** The local build opens every session on a Task info tab (docs/guides/web/dashboard.md). These tests pin upstream's
+ *  built-in tab layout, so close it first; a closed Task info tab stays closed. */
+async function closeTaskInfoTab(page: Page) {
+  const close = page.getByLabel(/^Close task info$/i).first();
   await expect(close).toBeVisible({ timeout: 10000 });
   await close.click();
-  await expect(page.getByTestId("pane-tab-context")).toHaveCount(0);
+  await expect(page.getByTestId("pane-tab-taskinfo")).toHaveCount(0);
+  await page
+    .getByLabel(/^Close for you$/i)
+    .first()
+    .click();
   // Upstream's layout opens on Diff.
   await page.getByTestId("pane-tab-diff").click();
 }
@@ -62,7 +66,7 @@ test.describe("Dockable pane system", () => {
   }) => {
     await openSession(page);
     await page.goto(`/session/${SESSION}`);
-    await closeContextTab(page);
+    await closeTaskInfoTab(page);
 
     const diffToggle = page.locator('[data-testid="pane-toggle-diff"]');
     const termToggle = page.locator('[data-testid="pane-toggle-terminal"]');
@@ -90,7 +94,7 @@ test.describe("Dockable pane system", () => {
   test("a pane moves from the right dock to the bottom dock", async ({ page }) => {
     await openSession(page);
     await page.goto(`/session/${SESSION}`);
-    await closeContextTab(page);
+    await closeTaskInfoTab(page);
 
     await expect(page.getByTestId("bottom-dock-resize")).toHaveCount(0);
 
@@ -136,7 +140,7 @@ test.describe("Dockable pane system", () => {
     });
 
     await page.goto(`/session/${SESSION}`);
-    await closeContextTab(page);
+    await closeTaskInfoTab(page);
 
     // Plugin panes get a toggle but open only on demand (`autoOpenPluginPanes` defaults off).
     const paneId = "plugin:acme.demo:demo_pane";
@@ -162,26 +166,26 @@ test.describe("Dockable pane system", () => {
   test("dragging a tab reorders it within a dock and the order persists across reload", async ({ page }) => {
     await openSession(page);
     await page.goto(`/session/${SESSION}`);
-    await closeContextTab(page);
+    await closeTaskInfoTab(page);
 
     await expect(page.getByTestId("pane-tab-diff")).toBeVisible();
     await expect(page.getByTestId("pane-tab-terminal:0")).toBeVisible();
-    expect(await dockTabOrder(page, "right")).toEqual(["diff", "terminal:0", "timeline", "inbox"]);
+    expect(await dockTabOrder(page, "right")).toEqual(["diff", "terminal:0", "timeline"]);
 
     const diff = await page.getByTestId("pane-tab-diff").boundingBox();
     if (!diff) throw new Error("missing diff tab");
     await dragTab(page, "terminal:0", { x: diff.x + 4, y: diff.y + diff.height / 2 });
-    await expect.poll(() => dockTabOrder(page, "right")).toEqual(["terminal:0", "diff", "timeline", "inbox"]);
+    await expect.poll(() => dockTabOrder(page, "right")).toEqual(["terminal:0", "diff", "timeline"]);
 
     await page.reload();
     await expect(page.getByTestId("pane-tab-diff")).toBeVisible();
-    await expect.poll(() => dockTabOrder(page, "right")).toEqual(["terminal:0", "diff", "timeline", "inbox"]);
+    await expect.poll(() => dockTabOrder(page, "right")).toEqual(["terminal:0", "diff", "timeline"]);
   });
 
   test("dragging a tab onto the empty bottom dock opens it there", async ({ page }) => {
     await openSession(page);
     await page.goto(`/session/${SESSION}`);
-    await closeContextTab(page);
+    await closeTaskInfoTab(page);
     await expect(page.getByTestId("bottom-dock-resize")).toHaveCount(0);
 
     await dragTab(page, "diff", { x: 640, y: 715 }, async () => {
@@ -193,17 +197,17 @@ test.describe("Dockable pane system", () => {
 
     await expect(page.getByTestId("bottom-dock-resize")).toBeVisible();
     await expect.poll(() => dockTabOrder(page, "bottom")).toEqual(["diff"]);
-    expect(await dockTabOrder(page, "right")).toEqual(["terminal:0", "timeline", "inbox"]);
+    expect(await dockTabOrder(page, "right")).toEqual(["terminal:0", "timeline"]);
   });
 
   test("a cross-dock drag shows an insertion marker and moves the pane", async ({ page }) => {
     await openSession(page);
     await page.goto(`/session/${SESSION}`);
-    await closeContextTab(page);
+    await closeTaskInfoTab(page);
 
     await page.getByLabel("Move diff to bottom dock").click();
     await expect(page.getByTestId("bottom-dock-resize")).toBeVisible();
-    expect(await dockTabOrder(page, "right")).toEqual(["terminal:0", "timeline", "inbox"]);
+    expect(await dockTabOrder(page, "right")).toEqual(["terminal:0", "timeline"]);
     expect(await dockTabOrder(page, "bottom")).toEqual(["diff"]);
 
     // Cross-dock inserts show a marker because the destination strip does not shift.
@@ -212,14 +216,14 @@ test.describe("Dockable pane system", () => {
       await expect(page.getByTestId("pane-insertion-marker")).toBeVisible();
     });
 
-    await expect.poll(() => dockTabOrder(page, "right")).toEqual(["timeline", "inbox"]);
+    await expect.poll(() => dockTabOrder(page, "right")).toEqual(["timeline"]);
     await expect.poll(() => dockTabOrder(page, "bottom")).toContain("terminal:0");
   });
 
   test("dragging a tab onto a pane body splits the right dock into two groups that persist", async ({ page }) => {
     await openSession(page);
     await page.goto(`/session/${SESSION}`);
-    await closeContextTab(page);
+    await closeTaskInfoTab(page);
 
     await expect(page.getByTestId("pane-tab-diff")).toBeVisible();
     expect(await dockGroupCount(page, "right")).toBe(1);

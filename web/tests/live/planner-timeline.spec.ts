@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -351,4 +352,74 @@ test("CityHall refuses the planner endpoint", async ({ spawnServe, page }) => {
   await page.getByRole("button", { name: "Toggle panels", exact: true }).click();
   await expect(page.getByTestId("mobile-right-panel-picker")).toBeVisible();
   await expect(page.getByTestId("mobile-right-panel-pick-timeline")).toHaveCount(0);
+});
+
+test("Task info reads a finished reference and inherits its nearest formula in read-only mode", async ({
+  spawnServe,
+  page,
+}) => {
+  const formula = { terms: [{ weight: 45, metric: "Discipline", date: "2027-03" }], divisor: 800 };
+  const child = { number: 1, id: "1", title: "Child", parent: 2, status: "open", description: "Review #4." };
+  const rows = [
+    child,
+    { number: 2, id: "2", title: "Parent", status: "done", parent: 3, utility: formula },
+    { number: 3, id: "3", title: "Root", status: "done", utility: { ...formula, divisor: 1 } },
+    { number: 4, id: "4", title: "Independent", status: "done", responsible: "Morgan", doneAt: "2025-05-14T21:00:00Z" },
+  ];
+  const upstream = createServer((req, res) => {
+    const q = new URL(req.url!, "http://localhost").searchParams;
+    res.setHeader("Content-Type", "application/json");
+    res.end(
+      JSON.stringify(
+        q.has("usage")
+          ? { timeZone: "UTC" }
+          : q.has("id")
+            ? rows[Number(q.get("id")) - 1]
+            : { tasks: q.get("status") === "open" ? [child] : [] },
+      ),
+    );
+  });
+  await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+  try {
+    const port = (upstream.address() as { port: number }).port;
+    const serve = await spawnServe({
+      authMode: "token",
+      readOnly: true,
+      seedFn: (seed) => {
+        const { home, env } = seed;
+        seedSessionViaAoeAdd({ title: "Task-synthetic" })(seed);
+        execFileSync(resolveAoeBinary(), ["session", "task", "1", "--session", "Task-synthetic"], { env });
+        const file = join(home, "planner-read-token");
+        writeFileSync(file, token, { mode: 0o600 });
+        Object.assign(env, { AOE_PLANNER_URL: `http://127.0.0.1:${port}/tasks`, AOE_PLANNER_READ_TOKEN_FILE: file });
+      },
+    });
+    const headers = { Authorization: `Bearer ${serve.authToken}` };
+    const api = serve.baseUrl + "/api";
+    const timeline = await (await fetch(api + "/planner/timeline?task=1", { headers })).json();
+    expect(timeline.linked).toContainEqual(
+      expect.objectContaining({ number: 4, responsible: "Morgan", doneAt: rows[3]!.doneAt }),
+    );
+    const utility = await (await fetch(api + "/task-utility/1", { headers })).json();
+    expect(utility).toMatchObject({
+      utility: formula,
+      source: 2,
+      can_refresh: false,
+      estimate: null,
+      terms: ["Discipline[2027-03]"],
+    });
+    expect((await fetch(api + "/task-utility/1/refresh", { method: "POST", headers })).status).toBe(403);
+    await page.goto(serve.baseUrl + "/?token=" + serve.authToken);
+    await clickSidebarSession(page, "Task-synthetic");
+    const pane = page.getByTestId("task-info");
+    await expect(pane).toContainText("Inherited from #2");
+    await expect(pane).toContainText("Discipline[2027-03]");
+    await expect(pane.getByRole("button", { name: "Refresh" })).toHaveCount(0);
+    await pane.getByText("Task notes").click();
+    await pane.getByRole("link", { name: "#4" }).click();
+    await expect(pane.getByRole("heading", { name: "Independent" })).toBeVisible();
+    await expect(pane).toContainText("#4 has no utility.");
+  } finally {
+    upstream.close();
+  }
 });

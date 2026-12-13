@@ -153,17 +153,23 @@ import { PaneDndController } from "./components/PaneDndController";
 import { visibleToFullIndex, type DropTarget } from "./components/paneDnd";
 import { BackgroundAgentsPanel } from "./components/acp/BackgroundAgentsPanel";
 import { TimelinePane } from "./components/TimelinePane";
-import { UtilityPane } from "./components/UtilityPane";
-import { InboxPane } from "./components/InboxPane";
+import { TaskInfoPane } from "./components/TaskInfoPane";
 import { ForYouPane } from "./components/ForYouPane";
 import { nextAskId } from "./lib/inbox";
 import { AskPage } from "./components/AskPage";
-import { ContextPane } from "./components/ContextPane";
 import { DiffPane } from "./components/DiffPane";
 import { FilesPane } from "./components/FilesPane";
 import { FileContentViewer } from "./components/diff/FileContentViewer";
 import { PairedShellPane } from "./components/PairedTerminal";
-import { BUILTIN_PANES, isTerminalTabId, terminalIndexOf, terminalTabId, type DockLocation } from "./lib/panes";
+import {
+  currentPane,
+  type BuiltinPaneId,
+  BUILTIN_PANES,
+  isTerminalTabId,
+  terminalIndexOf,
+  terminalTabId,
+  type DockLocation,
+} from "./lib/panes";
 import { MobileRightPanelPicker } from "./components/MobileRightPanelPicker";
 import { MobileMainPane } from "./components/MobileMainPane";
 import { ChromeCollapseHandle, CollapsibleRegion } from "./components/CollapsibleChrome";
@@ -711,7 +717,7 @@ function AppContent({
   const [serverAbout, setServerAbout] = useState<ServerAbout | null>(null);
   const tabAvailable = useCallback(
     (id: string) =>
-      ((id !== "timeline" && id !== "inbox" && id !== "foryou" && id !== "utility") || !serverAbout?.cityhall_mode) &&
+      ((id !== "timeline" && id !== "foryou" && id !== "taskinfo") || !serverAbout?.cityhall_mode) &&
       (!id.startsWith("plugin:") || pluginPaneById.has(id)),
     [pluginPaneById, serverAbout?.cityhall_mode],
   );
@@ -761,11 +767,7 @@ function AppContent({
       const defaultDock: DockLocation =
         pluginPaneById.get(kind)?.defaultDock ?? BUILTIN_PANES.find((p) => p.id === kind)?.defaultDock ?? "right";
       if (isPluginPaneId(kind)) togglePlugin(kind, defaultDock);
-      else
-        toggleKind(
-          kind as "diff" | "terminal" | "agents" | "files" | "context" | "timeline" | "inbox" | "utility",
-          defaultDock,
-        );
+      else toggleKind(kind as BuiltinPaneId, defaultDock);
     },
     [toggleKind, togglePlugin, pluginPaneById],
   );
@@ -823,9 +825,9 @@ function AppContent({
   const isMdUp = useIsWideViewport();
   const singlePane = !isMdUp;
   const [rightPanelView, setRightPanelView] = useState<RightPanelView>(() => {
-    const saved = safeGetItem("aoe-mobile-panel");
+    const saved = currentPane(safeGetItem("aoe-mobile-panel") ?? "");
     return saved &&
-      (["agent", "diff", "files", "paired", "agents", "timeline", "inbox", "utility", "context"].includes(saved) ||
+      (["agent", "diff", "files", "paired", "agents", "timeline", "taskinfo", "foryou"].includes(saved) ||
         isPluginPaneId(saved))
       ? (saved as RightPanelView)
       : "agent";
@@ -900,7 +902,7 @@ function AppContent({
     return task == null ? null : taskLabel(task, taskTitles);
   }, [activeSession, sessions, taskTitles]);
   const allPaneIds: string[] = [
-    ...(caps.cityhall ? [] : ["foryou", "timeline", "inbox", "utility"]),
+    ...(caps.cityhall ? [] : ["foryou", "taskinfo", "timeline"]),
     // CityHall client mode hides the code-inspection panes (diff, files) and
     // the terminal (plus plugin panes below) so only the composer + structured
     // view remain. See #7.
@@ -909,9 +911,6 @@ function AppContent({
     // The background-agents panel only applies to structured-view (ACP)
     // sessions; a plain terminal session never launches sub-agents.
     ...(activeSession?.view === "structured" ? ["agents"] : []),
-    // The context recap reads the tmux scrollback, so it exists only for
-    // terminal sessions (structured ones summarize inline via /summarize).
-    ...(caps.canUseTerminal && activeSession && activeSession.view !== "structured" ? ["context"] : []),
     ...(caps.cityhall ? [] : pluginPanes.map((p) => p.id)),
   ];
   // The mobile picker/single-pane view reuses this exact list (minus
@@ -1016,9 +1015,8 @@ function AppContent({
     rightPanelView === "files" ||
     rightPanelView === "agents" ||
     rightPanelView === "timeline" ||
-    rightPanelView === "inbox" ||
-    rightPanelView === "utility" ||
-    rightPanelView === "context";
+    rightPanelView === "taskinfo" ||
+    rightPanelView === "foryou";
   if (
     sessionsLoaded &&
     (isGatedBuiltinView || (isPluginPaneId(rightPanelView) && pluginPages !== null)) &&
@@ -1090,10 +1088,6 @@ function AppContent({
       navigate(next ? `/ask/${encodeURIComponent(next)}` : "/");
     },
     [sessions, listed, navigate],
-  );
-  const handleOpenAsk = useCallback(
-    (sessionId: string) => navigate(`/ask/${encodeURIComponent(sessionId)}`),
-    [navigate],
   );
   const handleSelectSession = useCallback(
     (sessionId: string, path?: string) => {
@@ -2019,31 +2013,15 @@ function AppContent({
             queued={sessions.find((x) => x.id === activeSessionId)?.queued_messages}
           />
         );
-      if (id === "utility")
+      if (id === "taskinfo")
         return (
-          <UtilityPane
+          <TaskInfoPane
             key={activeSessionId ?? "none"}
             session={activeSession ?? null}
             sessions={sessions}
             readOnly={!!serverAbout?.read_only}
           />
         );
-      if (id === "inbox")
-        return (
-          <InboxPane
-            sessions={sessions}
-            activeSessionId={activeSessionId}
-            onOpen={handleSelectSession}
-            onOpenAsk={handleOpenAsk}
-            readOnly={!!serverAbout?.read_only}
-          />
-        );
-      if (id === "context") {
-        // Remount on session switch so the recap and its polling reset.
-        return (
-          <ContextPane key={activeSessionId ?? "none"} sessionId={activeSessionId} session={activeSession ?? null} />
-        );
-      }
       if (id === "diff") {
         return (
           <DiffPane
@@ -2360,11 +2338,7 @@ function AppContent({
           onCloseSendDialog={() => setSendDialogOpen(false)}
           onClearSelectedFile={() => setSelectedFile(null)}
           readOnly={!!serverAbout?.read_only}
-          onOpenAsk={handleOpenAsk}
-          onOpenSession={(id) => {
-            handleSelectSession(id);
-            handlePickView("agent");
-          }}
+          onPickPanel={handlePickView}
         />
       );
     }

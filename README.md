@@ -132,3 +132,5 @@ The web dashboard starts with active sessions; select **All** in the sidebar to 
 The daemon keeps recording live Codex thread IDs when all [session pollers](docs/guides/configuration.md#session) are busy.
 
 Use [`aoe central`](docs/guides/central-pause.md) to check Central while its sidebar switch is hidden.
+
+[Task info](docs/guides/web/dashboard.md#task-info) shows the session task, linked work, required subtasks and the full Utility forecast.

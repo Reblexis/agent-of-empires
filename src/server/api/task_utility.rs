@@ -43,11 +43,11 @@ fn active(instances: &[Instance], open: &[planner::OpenTask], task: u64) -> bool
     let mut i = 0;
     while i < tree.len() {
         let n = tree[i];
-        tree.extend(
-            open.iter()
-                .filter(|t| t.parent == Some(n))
-                .map(|t| t.number),
-        );
+        for t in open.iter().filter(|t| t.parent == Some(n)) {
+            if !tree.contains(&t.number) {
+                tree.push(t.number);
+            }
+        }
         i += 1;
     }
     instances.iter().any(|s| {
@@ -130,6 +130,7 @@ pub async fn get_task_utility(
             )
         }
     };
+    let (source, utility) = utility.unzip();
     let entry = match with_store(move |s| s.get(&task).cloned()).await {
         Ok(e) => e,
         Err(_) => {
@@ -159,6 +160,7 @@ pub async fn get_task_utility(
         StatusCode::OK,
         json!({
             "utility": utility,
+            "source":source,
             "terms": keys,
             "estimate": estimate,
             "asked": asked,
@@ -179,7 +181,7 @@ pub async fn post_task_utility_refresh(
         return super::read_only_response();
     }
     let utility = match planner::task_utility(task).await {
-        Ok(Some(u)) => u,
+        Ok(Some((_, u))) => u,
         Ok(None) => return reply(StatusCode::NOT_FOUND, json!({"error": "no_utility"})),
         Err(()) => {
             return reply(
@@ -206,9 +208,39 @@ pub fn spawn(state: Arc<AppState>) {
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(CHECK_EVERY).await;
-            let Ok(open) = planner::open_tasks().await else {
+            let Ok(mut open) = planner::open_tasks().await else {
                 continue;
             };
+            // Closed parents are absent from the open list. Only fetch missing
+            // chains for tasks with a session that could answer a request.
+            let inheriting: Vec<usize> = {
+                let instances = state.instances.read().await;
+                open.iter()
+                    .enumerate()
+                    .filter(|(_, t)| {
+                        t.utility.is_none()
+                            && t.parent.is_some()
+                            && main_session(&instances, t.number).is_some()
+                    })
+                    .map(|(i, _)| i)
+                    .collect()
+            };
+            for i in inheriting {
+                let number = open[i].number;
+                open[i].utility = if let Some(source) = planner::formula_source(&open, number) {
+                    open.iter()
+                        .find(|t| t.number == source)
+                        .and_then(|t| t.utility.clone())
+                } else if active(&*state.instances.read().await, &open, number) {
+                    planner::task_utility(number)
+                        .await
+                        .ok()
+                        .flatten()
+                        .map(|(_, u)| u)
+                } else {
+                    None
+                };
+            }
             let progress: Vec<(u64, Option<f64>)> = open
                 .iter()
                 .filter(|t| t.utility.is_some())

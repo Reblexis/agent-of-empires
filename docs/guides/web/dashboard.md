@@ -9,9 +9,9 @@ The dashboard is the home screen of the web app: a workspace sidebar on the left
 - **Workspace sidebar** lists every session with a live status glyph, grouped by repo. On phones it collapses behind a top-bar toggle, and a phone that opens aoe without a session open lands on it: the session list by task is the first thing shown.
 - **Main pane** shows the selected session: the agent terminal or structured view, with the diff and paired terminal reachable from the top bar.
 - **Top bar** carries the command palette, the right-panel picker, and the overflow menu.
-- **Home screen** (no session selected) shows a count of running, waiting, and error sessions. It shows no Inbox: in aoe mode the list's colors say what needs you, and the Inbox stays a dock tab.
+- **Home screen** (no session selected) shows a count of running, waiting, and error sessions. It shows no Inbox: in aoe mode the list's colors say what needs you.
 
-The dock starts with Context, Timeline, Inbox and Utility. A pane's icon shows once, in the top bar, where it opens and closes the pane; a tab shows the pane's name, cut short in a narrow column so every tab stays in view. A tab's close button lies over the tab's end while the pointer is on it, so hovering never moves the other tabs. Diff and the starter Terminal tab are
+The dock starts with For you, Task info and Timeline. A pane's icon shows once, in the top bar, where it opens and closes the pane; a tab shows the pane's name, cut short in a narrow column so every tab stays in view. A tab's close button lies over the tab's end while the pointer is on it, so hovering never moves the other tabs. Diff and the starter Terminal tab are
 opt-in through the panel picker; existing layouts drop those two starter tabs
 once and disable their auto-open preferences, preserving additional terminals and their running shells. Manually reopened
 tabs stay open. Auto-open preferences still apply to new sessions.
@@ -55,33 +55,18 @@ task, what he sent and what came back ([activity log](../activity-log.md#replay)
 It stays available across sessions and reloads. See the [planner contract](../web-dashboard.md#planner-timeline)
 for date precision, refresh, timezone and operator setup.
 
-### Utility pane
+### Task info
 
-The **Utility** tab shows the selected session's task utility: its formula of
-metric futures, the owning agent's estimate if work stops now and if the task
-is finished, when it was last refreshed and when the next refresh is due, and
-a **Refresh** button that asks the task's main session at once. See
-[task utility](../task-utility.md).
+**Task info** follows the selected [session task](../session-tasks.md). It clears on a switch and shows when no task is assigned. It shows status, owner, due date, completion criteria, [Utility](../task-utility.md), notes and a dated log of planner events. Required subtasks come from planner parent links. A block lists independent work by number in its context. Those links never count toward completion.
 
-### Inbox pane
+Task numbers open details in place with a way back. Hover or keyboard focus previews the Timeline card. Escape dismisses it. Opening the corresponding session is a separate action. A phone shares one strip between For you, Task info and Timeline.
 
-The **Inbox** tab is your prompt queue: one ask per session that needs you
-(check, do, evaluate, answer, decide or learn), the one to do next on top, each
-naming the focus objective it serves, ordered by value per minute of your
-attention. Clicking an entry opens its ask page: what you need to know, then
-the input it needs, sent straight back to the session. See [session-inbox.md](../session-inbox.md).
-
-### Context pane
-
-Terminal sessions get a **Context** tab in the dock. It starts with the session's overall **Goal**, followed by two or three sentences about recent progress, current state and any actual blocker. The goal stays stable through follow-ups and intermediate steps unless the user changes the overall objective. The recap uses the session title, previous recap and both the opening and latest tmux scrollback as evidence, rather than treating the latest request as the whole purpose.
-
-Context is initially active until you choose another tab; closing it is remembered until you reopen it from the activity bar. Opening the tab shows the cached recap and regenerates it automatically when a turn has completed since it was generated; the refresh control regenerates on demand. The same utility agent smart rename uses (`smart_rename_agent`, default: the session's own agent) produces the recap on its cheap model tier. Structured-view sessions use the same goal-and-recent-progress format through their inline **Summarize** feature.
+Saved templates and sessions replace Context and Utility with one Task info, preferring the selected location. Inbox resolves to For you. Old close entries and empty groups disappear. Other tabs, terminal numbers, widths and folds survive. The preferred tab and phone selection follow the same mapping. Later moves and closures persist.
 
 ## Fields that send to a session take pictures
 
 Every field that sends text to a session takes pasted images: the terminal,
-the phone's Compose, the Read view's message box, the Inbox's answer boxes and
-ask page, and every For you answer box. A pasted image is uploaded into the
+the phone's Compose, the Read view's message box, the ask page, and every For you answer box. A pasted image is uploaded into the
 session's `.aoe-pasted-images/` (`POST /api/sessions/{id}/paste-image`) and
 its path goes with the message, so the agent reads it as an image. A field
 with a Picture button attaches the same way.
@@ -178,6 +163,6 @@ The profile picker, shown beside the title of tabs that hold profile-overridable
 
 ## On mobile
 
-Below the `md` breakpoint the dashboard shows one full-viewport pane. The right-panel button swaps the main pane between **Agent terminal**, **Paired terminal**, and whichever panes the session allows: **Sub agents** in structured-view sessions, **Context** in terminal sessions, **Timeline**, **Utility**, **Diff** and **Files** (hidden in CityHall mode), and plugin panes. A back chip returns to the agent terminal. Both terminals stay alive in the background, preserving scrollback and focus.
+Below the `md` breakpoint the dashboard shows one full-viewport pane. The right-panel button swaps the main pane between **Agent terminal**, **Paired terminal**, and whichever panes the session allows: **Sub agents** in structured-view sessions, **For you**, **Task info**, **Timeline**, **Diff** and **Files** (hidden in CityHall mode), and plugin panes. A back chip returns to the agent terminal. Both terminals stay alive in the background, preserving scrollback and focus.
 
 In a structured-view conversation, a tab at the top right and another just above the composer fold away the top bar and the composer independently, giving the transcript their height back; both tabs stay on screen while collapsed. Leaving the conversation shows the top bar again, since it is the only navigation the other views have.

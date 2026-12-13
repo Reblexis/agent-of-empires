@@ -78,15 +78,20 @@ export function UtilityPane({
   session,
   sessions,
   readOnly,
+  viewedTask,
+  link,
 }: {
+  viewedTask?: number;
+  link?: (id: number) => React.ReactNode;
   session: SessionResponse | null;
   sessions: SessionResponse[];
   readOnly: boolean;
 }) {
-  const task = useMemo(
+  const resolved = useMemo(
     () => (session ? sessionTask(session, new Map(sessions.map((s) => [s.id, s]))) : null),
     [session, sessions],
   );
+  const task = viewedTask ?? resolved;
   const [snap, setSnap] = useState<UtilitySnapshot | null>(null);
   const [failed, setFailed] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -121,7 +126,8 @@ export function UtilityPane({
   };
 
   const frame = (body: React.ReactNode) => (
-    <div data-testid="utility-pane" className="flex-1 min-h-0 overflow-y-auto bg-surface-900 text-left px-3 py-3">
+    <div data-testid="utility-pane" className="text-left py-3">
+      <h2 className="font-semibold text-sm mb-1">Utility</h2>
       {body}
     </div>
   );
@@ -129,7 +135,7 @@ export function UtilityPane({
   if (!snap)
     return frame(<p className="text-xs text-text-secondary">{failed ? "Utility unavailable." : "Loading…"}</p>);
   const u = snap.utility;
-  if (!u) return frame(<p className="text-xs text-text-secondary">#{task} has no utility.</p>);
+  if (!u) return frame(<p className="text-xs text-text-secondary">{link?.(task) ?? "#" + task} has no utility.</p>);
 
   const estimate = currentEstimate(snap);
   const stop = estimate ? utilityTotal(u, estimate.stop) : null;
@@ -140,7 +146,8 @@ export function UtilityPane({
   return frame(
     <>
       <div className="text-[11px] text-text-dim font-mono">
-        #{task}
+        {snap.source && snap.source !== task ? "Inherited from " : "Set on "}
+        {link?.(snap.source ?? task) ?? "#" + task}
         {u.pricedBy ? ` · proposal #${u.pricedBy.number}` : ""}
       </div>
       <div className="mt-2 rounded-lg border border-surface-700 bg-surface-950/40 px-3 py-2 font-mono text-xs">
@@ -171,14 +178,14 @@ export function UtilityPane({
         <div className="mt-3 grid grid-cols-2 gap-2">
           <div className="rounded-lg bg-surface-800 px-3 py-2">
             <div className="text-[11px] text-text-dim">Stop now</div>
-            <div className="text-2xl font-semibold tabular-nums">{stop == null ? "w" : fixed(stop)}</div>
+            <div className="break-all text-2xl font-semibold tabular-nums">{stop == null ? "w" : fixed(stop)}</div>
           </div>
           <div className="rounded-lg bg-surface-800 px-3 py-2">
             <div className="text-[11px] text-text-dim">Finish</div>
-            <div className="text-2xl font-semibold tabular-nums text-status-running">
+            <div className="break-all text-2xl font-semibold tabular-nums text-status-running">
               {finish == null ? "w" : fixed(finish)}
               {stop != null && finish != null && (
-                <span className="ml-2 text-xs font-medium">
+                <span className="ml-2 inline-block whitespace-nowrap text-xs font-medium">
                   {finish >= stop ? "+" : "−"}
                   {fixed(Math.abs(finish - stop))}
                 </span>
@@ -188,10 +195,19 @@ export function UtilityPane({
         </div>
       )}
       {estimate && !missingWeight && <Chart utility={u} estimate={estimate} />}
+      {!estimate && (
+        <p className="mt-2 text-xs text-text-secondary">{waiting ? "Awaiting forecast" : "No forecast yet"}</p>
+      )}
       {missingWeight && <p className="mt-2 text-xs text-status-warning">Set every weight at the block review.</p>}
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-secondary">
-        {snap.estimate && <span>Refreshed {ago(snap.estimate.at, now)}</span>}
+        {snap.estimate && (
+          <span>
+            Refreshed {ago(snap.estimate.at, now)}
+            {snap.estimate.session &&
+              " · " + (sessions.find((s) => s.id === snap.estimate?.session)?.title ?? snap.estimate.session)}
+          </span>
+        )}
         {waiting && <span>Asked {ago(waiting.at, now)}</span>}
         {snap.next_at && <span>Next {when(snap.next_at, now)}</span>}
         {!readOnly && snap.can_refresh && (

@@ -7,9 +7,9 @@ import { BudgetFrame } from "./OwnerBudget";
 import { PairedShellPane } from "./PairedTerminal";
 import { BackgroundAgentsPanel } from "./acp/BackgroundAgentsPanel";
 import { TimelinePane } from "./TimelinePane";
-import { UtilityPane } from "./UtilityPane";
-import { InboxPane } from "./InboxPane";
-import { ContextPane } from "./ContextPane";
+import { TaskInfoPane } from "./TaskInfoPane";
+import { ForYouPane } from "./ForYouPane";
+
 import { FilesPane } from "./FilesPane";
 import { DiffFileList } from "./diff/DiffFileList";
 import { DiffFileViewer } from "./diff/DiffFileViewer";
@@ -55,8 +55,7 @@ interface Props {
   onOpenSendDialog: () => void;
   onCloseSendDialog: () => void;
   onClearSelectedFile: () => void;
-  onOpenSession: (sessionId: string) => void;
-  onOpenAsk: (sessionId: string) => void;
+  onPickPanel: (view: RightPanelView) => void;
   readOnly: boolean;
 }
 
@@ -98,8 +97,7 @@ export function MobileMainPane({
   onOpenSendDialog,
   onCloseSendDialog,
   onClearSelectedFile,
-  onOpenSession,
-  onOpenAsk,
+  onPickPanel,
   readOnly,
 }: Props) {
   const activePluginPane = isPluginPaneId(view) ? (pluginPanes.find((p) => p.id === view) ?? null) : null;
@@ -112,16 +110,12 @@ export function MobileMainPane({
           ? "Paired terminal"
           : view === "agents"
             ? "Sub agents"
-            : view === "timeline"
-              ? "Timeline"
-              : view === "inbox"
-                ? "Inbox"
-                : view === "utility"
-                  ? "Utility"
-                  : view === "context"
-                    ? "Context"
-                    : (activePluginPane?.title ?? "Plugin");
-
+            : (activePluginPane?.title ?? "Plugin");
+  const tabs = [
+    ["foryou", "For you"],
+    ["taskinfo", "Task info"],
+    ["timeline", "Timeline"],
+  ] as const;
   return (
     <div className="flex-1 flex flex-col min-h-0">
       {view !== "agent" && (
@@ -133,7 +127,21 @@ export function MobileMainPane({
           >
             <span aria-hidden>&larr;</span> Agent
           </button>
-          <span className="text-xs text-text-dim">{viewLabel}</span>
+          {tabs.some(([id]) => id === view) ? (
+            tabs.map(([id, label]) => (
+              <button
+                type="button"
+                key={id}
+                aria-pressed={id === view}
+                className="h-full border-b-2 border-transparent aria-pressed:border-brand-400 text-xs px-1 text-text-secondary aria-pressed:text-text-primary"
+                onClick={() => onPickPanel(id)}
+              >
+                {label}
+              </button>
+            ))
+          ) : (
+            <span className="text-xs text-text-dim">{viewLabel}</span>
+          )}
         </div>
       )}
       {view === "agent" && activeSessionId && (
@@ -262,12 +270,12 @@ export function MobileMainPane({
             <TimelinePane sessions={sessions} openSessionId={activeSessionId} />
           </div>
         )}
-        {view === "utility" && (
+        {view === "taskinfo" && (
           <div
             className="absolute inset-0 z-10 flex flex-col min-h-0 overflow-hidden bg-surface-900"
             style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
           >
-            <UtilityPane
+            <TaskInfoPane
               key={activeSessionId ?? "none"}
               session={activeSession ?? null}
               sessions={sessions}
@@ -275,26 +283,17 @@ export function MobileMainPane({
             />
           </div>
         )}
-        {view === "inbox" && (
+        {view === "foryou" && (
           <div
             className="absolute inset-0 z-10 flex flex-col min-h-0 overflow-hidden bg-surface-900"
             style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
           >
-            <InboxPane
-              sessions={sessions}
-              activeSessionId={activeSessionId}
-              onOpen={onOpenSession}
-              onOpenAsk={onOpenAsk}
+            <ForYouPane
+              key={activeSessionId}
+              sessionId={activeSessionId}
+              queued={activeSession?.queued_messages}
               readOnly={readOnly}
             />
-          </div>
-        )}
-        {view === "context" && (
-          <div
-            className="absolute inset-0 z-10 flex flex-col min-h-0 overflow-hidden bg-surface-900"
-            style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
-          >
-            <ContextPane key={activeSessionId ?? "none"} sessionId={activeSessionId} session={activeSession} />
           </div>
         )}
         {activePluginPane && (

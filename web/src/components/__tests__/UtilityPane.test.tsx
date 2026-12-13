@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { UtilityPane } from "../UtilityPane";
 import * as api from "../../lib/api";
 import type { SessionResponse } from "../../lib/types";
-vi.mock("../../lib/api", () => ({ getTaskUtility: vi.fn(), refreshTaskUtility: vi.fn() }));
+vi.mock("../../lib/api", () => ({ getPlannerTimeline: vi.fn(), getTaskUtility: vi.fn(), refreshTaskUtility: vi.fn() }));
 const get = vi.mocked(api.getTaskUtility);
 const refresh = vi.mocked(api.refreshTaskUtility);
 
@@ -94,4 +94,75 @@ it("has no Refresh in read-only mode, w for a weight not set, and says when the 
   render(<UtilityPane session={session} sessions={[session]} readOnly={false} />);
   await flush();
   expect(screen.getByText("#2330 has no utility.")).toBeTruthy();
+});
+
+it("Task info shows the full inherited forecast and follows references without changing session", async () => {
+  const { TaskInfoPane } = await import("../TaskInfoPane");
+  const t = {
+    id: "a",
+    number: 2330,
+    title: "Block 2",
+    status: "open",
+    startDate: null,
+    dueDate: null,
+    priority: null,
+    description: "Done when the window ends. Work in this block: #23.\n\nSee #23.",
+  };
+  vi.mocked(api.getPlannerTimeline).mockResolvedValue({
+    tasks: [t, { ...t, id: "b", number: 23, title: "Linked", description: "" }],
+    timeZone: "UTC",
+    fetchedAt: new Date().toISOString(),
+    truncated: false,
+  } as Awaited<ReturnType<typeof api.getPlannerTimeline>>);
+  get.mockResolvedValue({ ...snapshot, source: 23 });
+  const { rerender } = render(<TaskInfoPane session={session} sessions={[session]} readOnly={false} />);
+  await flush();
+  expect(screen.getByText(/Inherited from/)).toBeTruthy();
+  expect(screen.getByRole("img", { name: /Utility if/ })).toBeTruthy();
+  expect(screen.getByText("45.09")).toBeTruthy();
+  expect(screen.getByText(/600 →/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("link", { name: /Linked/ }));
+  await flush();
+  expect(get).toHaveBeenLastCalledWith(23, expect.anything());
+  expect(screen.getByRole("heading", { name: "Linked" })).toBeTruthy();
+  rerender(<TaskInfoPane session={null} sessions={[]} readOnly />);
+  expect(screen.queryByText("45.09")).toBeNull();
+  expect(screen.getByText("No task assigned")).toBeTruthy();
+});
+
+it("a late task and estimate cannot replace the newly assigned task", async () => {
+  const { TaskInfoPane } = await import("../TaskInfoPane");
+  const timeline = vi.mocked(api.getPlannerTimeline);
+  const first = Promise.withResolvers<Awaited<ReturnType<typeof api.getPlannerTimeline>>>();
+  const forecast = Promise.withResolvers<Awaited<ReturnType<typeof api.getTaskUtility>>>();
+  const planner = (number: number) => ({
+    tasks: [
+      {
+        id: String(number),
+        number,
+        title: "Task " + number,
+        status: "open" as const,
+        startDate: null,
+        dueDate: null,
+        priority: null,
+      },
+    ],
+    timeZone: "UTC",
+    fetchedAt: new Date().toISOString(),
+    truncated: false,
+  });
+  timeline.mockReturnValueOnce(first.promise).mockResolvedValue(planner(7));
+  get.mockReturnValueOnce(forecast.promise).mockResolvedValue({ ...snapshot, utility: null });
+  const { rerender } = render(<TaskInfoPane session={session} sessions={[session]} readOnly />);
+  expect(timeline).toHaveBeenCalledWith(expect.anything(), 2330);
+  expect(get).toHaveBeenCalledWith(2330, expect.anything());
+  rerender(<TaskInfoPane session={{ ...session, task: 7 }} sessions={[session]} readOnly />);
+  await flush();
+  expect(screen.getByText("Task 7")).toBeTruthy();
+  first.resolve(planner(2330));
+  forecast.resolve(snapshot);
+  await flush();
+  expect(screen.queryByText("Task 2330")).toBeNull();
+  expect(screen.queryByText("45.09")).toBeNull();
+  expect(screen.getByText("Task 7")).toBeTruthy();
 });

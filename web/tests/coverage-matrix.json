@@ -28,20 +28,13 @@
       "id": "sessions.inbox-go-here-next",
       "kind": "mocked-playwright",
       "risk": "medium",
-      "specs": [
-        "tests/inbox.spec.ts",
-        "src/components/__tests__/InboxPane.test.tsx",
-        "src/components/__tests__/AskPage.test.tsx",
-        "src/lib/__tests__/inbox.test.ts",
-        "src/lib/__tests__/inboxDock.test.ts"
-      ],
+      "specs": ["tests/inbox.spec.ts", "src/components/__tests__/AskPage.test.tsx", "src/lib/__tests__/inbox.test.ts"],
       "components": [
-        "web/src/components/InboxPane.tsx",
         "web/src/components/AskPage.tsx",
         "web/src/components/Dashboard.tsx",
         "web/src/components/MobileMainPane.tsx"
       ],
-      "description": "Native Codex ask replies preserve the original ask timestamp and per-target source ID across retries without terminal input. Prompt queue: unread sessions above priority 0 as asks ordered by value per minute, Do this next on top with Go; an ask opens its ask page (sandboxed agent page, input by kind sent to the session, ask closes); home screen, dock tab and mobile pane."
+      "description": "A direct ask link opens its page and answering advances to the next ask."
     },
     {
       "id": "planner.timeline-read-only",
@@ -65,11 +58,20 @@
       "description": "Authenticated planner projection whose only write marks a task done, missed or open again, server-only credentials, now and future windows in planner timezone, precision, loading/empty/stale/retry, persistent dock tab and mobile navigation. Replay of a day: strip, own and clock time per session or task, minute log by visit."
     },
     {
-      "id": "task.utility-tab",
+      "id": "task.info",
       "kind": "vitest",
       "risk": "medium",
-      "specs": ["src/components/__tests__/UtilityPane.test.tsx", "src/lib/__tests__/taskUtility.test.ts"],
-      "components": ["web/src/components/UtilityPane.tsx"],
+      "specs": [
+        "src/components/__tests__/UtilityPane.test.tsx",
+        "src/lib/__tests__/taskUtility.test.ts",
+        "src/lib/__tests__/taskInfoDock.test.ts",
+        "tests/task-info.spec.ts"
+      ],
+      "components": [
+        "web/src/components/UtilityPane.tsx",
+        "web/src/components/TaskInfoPane.tsx",
+        "web/src/components/TaskRowParts.tsx"
+      ],
       "description": "The selected session's task utility: formula of metric futures, stop-now and finish estimates, last and next refresh, manual Refresh asking the main session."
     },
     {
@@ -96,9 +98,9 @@
       "id": "sessions.context-goal-and-recent-progress",
       "kind": "live-playwright",
       "risk": "medium",
-      "specs": ["src/components/__tests__/ContextPane.test.tsx", "tests/live/session-context.spec.ts"],
-      "components": ["web/src/components/ContextPane.tsx"],
-      "description": "The context pane leads with the session's overall goal and renders recent progress as short prose, with cached, stale, empty and manual-refresh states covered."
+      "specs": ["tests/live/session-context.spec.ts"],
+      "components": [],
+      "description": "Session recap API retains the original goal."
     },
     {
       "id": "sessions.cross-agent-handoff-live",
@@ -1078,7 +1080,11 @@
       "kind": "vitest",
       "risk": "medium",
       "specs": ["src/components/__tests__/ReadingPane.test.tsx", "src/lib/readingBox.test.ts"],
-      "components": ["web/src/components/ReadingPane.tsx", "web/src/components/TerminalView.tsx"]
+      "components": [
+        "web/src/components/PhoneViewSwitch.tsx",
+        "web/src/components/ReadingPane.tsx",
+        "web/src/components/TerminalView.tsx"
+      ]
     },
     {
       "id": "sidebar.hidden-sessions",
@@ -1116,7 +1122,11 @@
       "kind": "vitest",
       "risk": "medium",
       "specs": ["src/lib/sessionTask.test.ts", "src/components/__tests__/SessionRowTriage.test.tsx"],
-      "components": ["web/src/lib/sidebarGroups.ts", "web/src/components/sidebar/SessionRow.tsx"]
+      "components": [
+        "web/src/components/sidebar/TaskModal.tsx",
+        "web/src/lib/sidebarGroups.ts",
+        "web/src/components/sidebar/SessionRow.tsx"
+      ]
     },
     {
       "id": "sidebar.session-signal",
@@ -1906,8 +1916,16 @@
       "description": "Forecast card band on the session view and the verdict chip on the sidebar row (docs/guides/session-forecast.md).",
       "kind": "vitest",
       "risk": "medium",
-      "specs": ["src/components/__tests__/ForecastBand.test.tsx", "src/components/__tests__/SessionRowTriage.test.tsx"],
-      "components": ["web/src/components/ForecastBand.tsx", "web/src/components/sidebar/RowBadges.tsx"]
+      "specs": [
+        "src/components/__tests__/QueuedMessagesBand.test.tsx",
+        "src/components/__tests__/ForecastBand.test.tsx",
+        "src/components/__tests__/SessionRowTriage.test.tsx"
+      ],
+      "components": [
+        "web/src/components/QueuedMessagesBand.tsx",
+        "web/src/components/ForecastBand.tsx",
+        "web/src/components/sidebar/RowBadges.tsx"
+      ]
     },
     {
       "id": "sidebar.session-color-toggle",

@@ -24,6 +24,7 @@ export interface UtilityEstimate {
 }
 
 export interface UtilitySnapshot {
+  source?: number | null;
   utility: TaskUtility | null;
   terms: string[];
   estimate: UtilityEstimate | null;

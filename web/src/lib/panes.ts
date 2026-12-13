@@ -5,24 +5,13 @@ import {
   CalendarClock,
   FileDiff,
   FolderTree,
-  Inbox,
   MessageSquareText,
-  Scale,
-  ScrollText,
+  ClipboardList,
   SquareTerminal,
   type LucideIcon,
 } from "lucide-react";
 
-export type BuiltinPaneId =
-  | "diff"
-  | "terminal"
-  | "agents"
-  | "files"
-  | "context"
-  | "timeline"
-  | "inbox"
-  | "foryou"
-  | "utility";
+export type BuiltinPaneId = "diff" | "terminal" | "agents" | "files" | "timeline" | "taskinfo" | "foryou";
 
 export type DockLocation = "right" | "bottom";
 
@@ -35,16 +24,12 @@ export interface PaneDescriptor {
 
 export const BUILTIN_PANES: PaneDescriptor[] = [
   { id: "foryou", title: "For you", icon: MessageSquareText, defaultDock: "right" },
+  { id: "taskinfo", title: "Task info", icon: ClipboardList, defaultDock: "right" },
   { id: "timeline", title: "Timeline", icon: CalendarClock, defaultDock: "right" },
-  { id: "inbox", title: "Inbox", icon: Inbox, defaultDock: "right" },
-  { id: "utility", title: "Utility", icon: Scale, defaultDock: "right" },
   { id: "diff", title: "Diff", icon: FileDiff, defaultDock: "right" },
   { id: "files", title: "Files", icon: FolderTree, defaultDock: "right" },
   { id: "terminal", title: "Terminal", icon: SquareTerminal, defaultDock: "right" },
   { id: "agents", title: "Sub agents", icon: Bot, defaultDock: "right" },
-  // Terminal sessions only: an agent-generated recap of the session so a
-  // returning human re-orients without replaying the scrollback.
-  { id: "context", title: "Context", icon: ScrollText, defaultDock: "right" },
 ];
 
 // Terminals are the only multi-instance pane: tab `terminal:<n>` maps to tmux index n.
@@ -65,4 +50,9 @@ export function isTerminalTabId(id: string): boolean {
 export function terminalIndexOf(id: string): number {
   const m = TERMINAL_TAB_ID_RE.exec(id);
   return m ? Number.parseInt(m[1]!, 10) : 0;
+}
+
+export function currentPane(id: string) {
+  if (id === "context" || id === "utility") return "taskinfo";
+  return id === "inbox" ? "foryou" : id;
 }

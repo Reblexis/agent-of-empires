@@ -2270,8 +2270,11 @@ export function syncSkills(options?: {
   );
 }
 
-export function getPlannerTimeline(signal?: AbortSignal): Promise<import("./plannerTimeline").PlannerSnapshot | null> {
-  return fetchJson("/api/planner/timeline", { signal, cache: "no-store" });
+export function getPlannerTimeline(
+  signal?: AbortSignal,
+  task?: number,
+): Promise<import("./plannerTimeline").PlannerSnapshot | null> {
+  return fetchJson("/api/planner/timeline" + (task ? "?task=" + task : ""), { signal, cache: "no-store" });
 }
 
 /** Sets one task's state on the planner (docs/guides/web-dashboard.md, "Planner timeline"); false when refused. */

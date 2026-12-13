@@ -148,22 +148,19 @@ describe("usePaneLayout migration + persistence", () => {
       }),
     );
 
-  it("migrates the v1 layout to per-dock tabs (plus the ensured context tab)", () => {
+  it("migrates the v1 layout to per-dock tabs (plus the ensured taskinfo tab)", () => {
     localStorage.setItem(
       "aoe-pane-layout",
       JSON.stringify({ diff: { open: true, dock: "right" }, terminal: { open: true, dock: "bottom" } }),
     );
     const { layout: l } = hook().current;
-    expect([dockTabs(l, "right"), dockTabs(l, "bottom")]).toEqual([
-      ["foryou", "context", "timeline", "inbox", "utility"],
-      [],
-    ]);
+    expect([dockTabs(l, "right"), dockTabs(l, "bottom")]).toEqual([["foryou", "taskinfo", "timeline"], []]);
   });
 
-  it("migrates the legacy collapsed flag to empty docks except the ensured context tab", () => {
+  it("migrates the legacy collapsed flag to empty docks except the ensured taskinfo tab", () => {
     localStorage.setItem("aoe-right-collapsed", "1");
     const { layout: l } = hook().current;
-    expect([dockTabs(l, "right"), l.bottom]).toEqual([["foryou", "context", "timeline", "inbox", "utility"], []]);
+    expect([dockTabs(l, "right"), l.bottom]).toEqual([["foryou", "taskinfo", "timeline"], []]);
   });
 
   it("gives For you a right-dock column of its own, first (docs/guides/session-for-you.md)", () => {
@@ -171,27 +168,20 @@ describe("usePaneLayout migration + persistence", () => {
     expect(l.right[0]).toEqual({ tabs: ["foryou"], active: "foryou" });
   });
 
-  it("adds context to a stored layout that predates the pane", () => {
+  it("adds taskinfo to a stored layout that predates the pane", () => {
     persistV2([{ tabs: ["diff"], active: "diff" }]);
-    expect(dockTabs(hook().current.layout, "right")).toEqual([
-      "foryou",
-      "diff",
-      "context",
-      "timeline",
-      "inbox",
-      "utility",
-    ]);
+    expect(dockTabs(hook().current.layout, "right")).toEqual(["foryou", "diff", "taskinfo", "timeline"]);
   });
 
-  it("does not resurrect an explicitly closed context tab, and reopen clears the ledger", () => {
+  it("does not resurrect an explicitly closed taskinfo tab, and reopen clears the ledger", () => {
     const result = hook();
-    act(() => result.current.closeTab("context"));
-    expect(dockTabs(result.current.layout, "right")).not.toContain("context");
+    act(() => result.current.closeTab("taskinfo"));
+    expect(dockTabs(result.current.layout, "right")).not.toContain("taskinfo");
     // Still closed after a reload (the ledger persisted with the layout).
     const reloaded = hook();
-    expect(dockTabs(reloaded.current.layout, "right")).not.toContain("context");
-    act(() => reloaded.current.openTab("context", "right"));
-    expect(dockTabs(reloaded.current.layout, "right")).toContain("context");
+    expect(dockTabs(reloaded.current.layout, "right")).not.toContain("taskinfo");
+    act(() => reloaded.current.openTab("taskinfo", "right"));
+    expect(dockTabs(reloaded.current.layout, "right")).toContain("taskinfo");
   });
 
   it("keeps terminals and collapse state per session and persists them", () => {
@@ -232,7 +222,7 @@ describe("usePaneLayout migration + persistence", () => {
     persistV2([{ tabs: ["diff", "diff", "terminal:0"], active: "diff" }], [{ tabs: ["diff"], active: "diff" }]);
     const { layout: l } = hook().current;
     expect([dockTabs(l, "right"), dockTabs(l, "bottom")]).toEqual([
-      ["foryou", "diff", "terminal:0", "context", "timeline", "inbox", "utility"],
+      ["foryou", "diff", "terminal:0", "taskinfo", "timeline"],
       [],
     ]);
   });
@@ -244,7 +234,7 @@ describe("usePaneLayout migration + persistence", () => {
     ]);
     expect(groups(hook().current.layout)).toEqual([
       [["foryou"], "foryou"],
-      [["diff", "context", "timeline", "inbox", "utility"], "context"],
+      [["diff", "taskinfo", "timeline"], "taskinfo"],
       [["terminal:0"], "terminal:0"],
     ]);
   });
@@ -253,16 +243,9 @@ describe("usePaneLayout migration + persistence", () => {
     localStorage.setItem("aoe-right-collapsed", "1");
     const result = hook();
     act(() => result.current.toggleKind("terminal", "right"));
-    expect(dockTabs(result.current.layout, "right")).toEqual([
-      "foryou",
-      "context",
-      "timeline",
-      "inbox",
-      "utility",
-      "terminal:0",
-    ]);
+    expect(dockTabs(result.current.layout, "right")).toEqual(["foryou", "taskinfo", "timeline", "terminal:0"]);
     act(() => result.current.toggleKind("terminal", "right"));
-    expect(dockTabs(result.current.layout, "right")).toEqual(["foryou", "context", "timeline", "inbox", "utility"]);
+    expect(dockTabs(result.current.layout, "right")).toEqual(["foryou", "taskinfo", "timeline"]);
   });
 });
 
@@ -279,12 +262,12 @@ describe("usePaneLayout outside a repository (#4574)", () => {
     );
 
   it.each([
-    // [outside, autoOpenTerminalPane, seeded tabs]; context is ensured on every session (LOCAL PATCH).
-    [false, true, ["foryou", "diff", "terminal:0", "context", "timeline", "inbox", "utility"]],
+    // [outside, autoOpenTerminalPane, seeded tabs]; taskinfo is ensured on every session (LOCAL PATCH).
+    [false, true, ["foryou", "diff", "terminal:0", "taskinfo", "timeline"]],
     // Not yet known: Diff waits for the Session row.
-    [null, true, ["foryou", "terminal:0", "context", "timeline", "inbox", "utility"]],
-    [true, true, ["foryou", "terminal:0", "context", "timeline", "inbox", "utility"]],
-    [true, false, ["foryou", "context", "timeline", "inbox", "utility"]],
+    [null, true, ["foryou", "terminal:0", "taskinfo", "timeline"]],
+    [true, true, ["foryou", "terminal:0", "taskinfo", "timeline"]],
+    [true, false, ["foryou", "taskinfo", "timeline"]],
   ])("outside=%s terminal=%s seeds %o, whatever autoOpenDiffPane says", (outside, terminal, expected) => {
     seededTemplate();
     localStorage.setItem(

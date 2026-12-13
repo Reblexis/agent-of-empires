@@ -2,9 +2,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, expect } from "../helpers/liveTest";
 import { appDirFor, resolveAoeBinary, seedSessionViaAoeAdd, waitForSessions } from "../helpers/aoeServe";
-import { clickSidebarSession } from "../helpers/sidebar";
 
-test("context keeps the session goal and carries it into the next recap", async ({ page, spawnServe }) => {
+test("context keeps the session goal and carries it into the next recap", async ({ spawnServe }) => {
   const serve = await spawnServe({
     seedFn: async (env) => {
       const config = join(appDirFor(env.home, env.xdg, resolveAoeBinary()), "config.toml");
@@ -66,11 +65,4 @@ print("Goal: Prepare the creator product for customers.\\n\\nVerified the invita
   }
   expect(prompts[1]).toContain("Previous recap (retain its overall goal");
   expect(prompts[1]).toContain("Goal: Prepare the creator product for customers.");
-
-  await page.goto(serve.baseUrl);
-  await clickSidebarSession(page, "Creator-launch-readiness");
-  await expect(page.getByText("Goal", { exact: true })).toBeVisible();
-  await expect(page.getByText("Prepare the creator product for customers.", { exact: true })).toBeVisible();
-  await expect(page.getByText("Verified the invitation links. Deployment is pending.", { exact: true })).toBeVisible();
-  await expect(page.getByText("Last ask", { exact: true })).toHaveCount(0);
 });

@@ -2,6 +2,10 @@ import { sessionTask, type TaskInfo } from "./sessionTask";
 import type { SessionResponse } from "./types";
 
 export interface PlannerTask {
+  responsible?: string | null;
+  createdAt?: string | null;
+  progressAt?: string | null;
+  doneAt?: string | null;
   id: string;
   number: number;
   title: string;

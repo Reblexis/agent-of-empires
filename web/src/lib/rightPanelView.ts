@@ -13,7 +13,6 @@ export type RightPanelView =
   | "paired"
   | "agents"
   | "timeline"
-  | "inbox"
-  | "utility"
-  | "context"
+  | "taskinfo"
+  | "foryou"
   | `plugin:${string}`;

@@ -3,7 +3,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLatestRef } from "../hooks/useLatestRef";
 import { getWebSettingsSnapshot, useWebSettings } from "../hooks/useWebSettings";
 import { safeGetItem, safeSetItem } from "./safeStorage";
-import { BUILTIN_PANES, isTerminalTabId, terminalTabId, type DockLocation } from "./panes";
+import {
+  currentPane,
+  type BuiltinPaneId,
+  BUILTIN_PANES,
+  isTerminalTabId,
+  terminalTabId,
+  type DockLocation,
+} from "./panes";
 
 const LAYOUT_KEY = "aoe-pane-layout-v2";
 // v1 per-browser layout, read once to seed the v2 per-session template.
@@ -148,16 +155,8 @@ export function removeTab(layout: DockLayout, tabId: TabId): DockLayout {
   if (group.active === tabId) {
     group.active = group.tabs[at.index] ?? group.tabs[group.tabs.length - 1] ?? null;
   }
-  // Context rides the same "user closed it, do not re-add" ledger as plugin
-  // tabs: the auto-add passes (syncPluginTabs, ensureContextTab) must not
-  // resurrect an explicitly closed tab on the next render.
   if (
-    (tabId.startsWith("plugin:") ||
-      tabId === "context" ||
-      tabId === "timeline" ||
-      tabId === "inbox" ||
-      tabId === "foryou" ||
-      tabId === "utility") &&
+    (tabId.startsWith("plugin:") || tabId === "taskinfo" || tabId === "timeline" || tabId === "foryou") &&
     !next.closedPlugins.includes(tabId)
   ) {
     next.closedPlugins.push(tabId);
@@ -171,11 +170,6 @@ function ensureTimelineTab(layout: DockLayout): DockLayout {
   return addTab(layout, "right", "timeline", false);
 }
 
-function ensureInboxTab(layout: DockLayout): DockLayout {
-  if (layout.closedPlugins.includes("inbox") || findTab(layout, "inbox")) return layout;
-  return addTab(layout, "right", "inbox", false);
-}
-
 /** For you starts as a right-dock column of its own, first, beside the terminal (docs/guides/session-for-you.md).
  *  That is done once per layout: afterwards it stays wherever the user drags it. */
 function ensureForYouTab(layout: DockLayout): DockLayout {
@@ -185,7 +179,7 @@ function ensureForYouTab(layout: DockLayout): DockLayout {
   if (!at) return { ...addTab(layout, "right", "foryou", false), forYouColumn: true };
   const next = clone(layout);
   next.forYouColumn = true;
-  if (at.dock === "bottom" || (at.group === 0 && next.right[0]!.tabs.length === 1)) return next;
+  if (at.dock === "bottom" || next.right[at.group]!.tabs.length === 1) return next;
   const group = next.right[at.group]!;
   group.tabs = group.tabs.filter((t) => t !== "foryou");
   if (group.active === "foryou") group.active = group.tabs[0] ?? null;
@@ -212,20 +206,13 @@ export function setGroupCollapsed(layout: DockLayout, group: number, collapsed: 
   return next;
 }
 
-function ensureUtilityTab(layout: DockLayout): DockLayout {
-  if (layout.closedPlugins.includes("utility") || findTab(layout, "utility")) return layout;
-  return addTab(layout, "right", "utility", false);
-}
+const ensureAlwaysOnTabs = (layout: DockLayout) => ensureForYouTab(ensureTimelineTab(layout));
 
-// Timeline and Inbox are global views, present in every session's dock; For you is the session's own queue.
-const ensureAlwaysOnTabs = (layout: DockLayout) =>
-  ensureUtilityTab(ensureForYouTab(ensureInboxTab(ensureTimelineTab(layout))));
-
-/** Add Context to older layouts unless explicitly closed. */
-export function ensureContextTab(layout: DockLayout): DockLayout {
-  if (layout.closedPlugins.includes("context")) return layout;
-  if (findTab(layout, "context")) return layout;
-  return addTab(layout, "right", "context", true);
+/** Add TaskInfo to older layouts unless explicitly closed. */
+export function ensureTaskInfoTab(layout: DockLayout): DockLayout {
+  if (layout.closedPlugins.includes("taskinfo")) return layout;
+  if (findTab(layout, "taskinfo")) return layout;
+  return addTab(layout, "right", "taskinfo", true);
 }
 
 export function setActive(layout: DockLayout, dock: DockLocation, tabId: TabId): DockLayout {
@@ -321,17 +308,11 @@ export function syncPluginTabs(layout: DockLayout, available: { id: TabId; defau
 
 // Sub agents and Files are opt-in, so they never auto-open as empty tabs.
 const AUTO_OPEN_PANES = BUILTIN_PANES.filter(
-  (p) =>
-    p.id !== "agents" &&
-    p.id !== "files" &&
-    p.id !== "timeline" &&
-    p.id !== "inbox" &&
-    p.id !== "foryou" &&
-    p.id !== "utility",
+  (p) => p.id !== "agents" && p.id !== "files" && p.id !== "timeline" && p.id !== "foryou",
 );
 
 // Panes that existed in the v1 layout schema. Migration must only carry these:
-// a pane that postdates v1 (context) can never have been "open" in a v1
+// a pane that postdates v1 (taskinfo) can never have been "open" in a v1
 // layout, so the absent-key-means-open default must not apply to it.
 const V1_PANES = AUTO_OPEN_PANES.filter((p) => p.id === "diff" || p.id === "terminal");
 
@@ -345,7 +326,7 @@ function defaultTemplate(): DockLayout {
     const tabId = p.id === "terminal" ? terminalTabId(0) : p.id;
     l = addTab(l, p.defaultDock, tabId, false);
   }
-  return setActive(l, "right", "context");
+  return setActive(l, "right", "taskinfo");
 }
 
 function migrateTemplate(): DockLayout {
@@ -440,6 +421,35 @@ function normalizeDock(v: unknown): DockLayout {
   };
 }
 
+function migratePanels(layout: DockLayout, preferred: unknown) {
+  const groups = [...layout.right, ...layout.bottom];
+  const ids = groups.flatMap((g) => g.tabs);
+  const old = (id: string) => currentPane(id) !== id;
+  if (!ids.some(old) && !layout.closedPlugins.some(old)) return layout;
+  const candidates = ids.filter((id) => currentPane(id) === "taskinfo");
+  const keep =
+    candidates.find((id) => id === preferred && isActiveTab(layout, id)) ??
+    candidates.find((id) => isActiveTab(layout, id)) ??
+    candidates[0];
+  for (const dock of DOCKS) {
+    layout[dock] = layout[dock].flatMap((g) => {
+      const tabs = g.tabs
+        .filter((id) => (id === "inbox" ? !ids.includes("foryou") : currentPane(id) !== "taskinfo" || id === keep))
+        .map(currentPane);
+      const active = g.active && currentPane(g.active);
+      return tabs.length ? [{ ...g, tabs, active: active && tabs.includes(active) ? active : tabs[0]! }] : [];
+    });
+  }
+  layout.closedPlugins = layout.closedPlugins.filter((id) => !old(id) && id !== "foryou");
+  if (
+    ids.includes("inbox") &&
+    !ids.includes("foryou") &&
+    groups.some((g) => g.tabs.length === 1 && g.active === "inbox")
+  )
+    layout.forYouColumn = true;
+  return ensureForYouTab(ensureTaskInfoTab(layout));
+}
+
 function loadStore(): LayoutStore {
   const raw = safeGetItem(LAYOUT_KEY);
   if (raw) {
@@ -449,7 +459,7 @@ function loadStore(): LayoutStore {
         const sessionsRaw = (parsed.sessions ?? {}) as Record<string, unknown>;
         const sessions: Record<string, DockLayout> = {};
         for (const [id, layout] of Object.entries(sessionsRaw)) {
-          const normalized = normalizeDock(layout);
+          const normalized = migratePanels(normalizeDock(layout), parsed.preferredTab);
           sessions[id] =
             parsed.starterTabsRemoved === true
               ? normalized
@@ -458,8 +468,8 @@ function loadStore(): LayoutStore {
         return {
           version: 2,
           starterTabsRemoved: true,
-          preferredTab: typeof parsed.preferredTab === "string" ? parsed.preferredTab : null,
-          template: normalizeDock(parsed.template),
+          preferredTab: typeof parsed.preferredTab === "string" ? currentPane(parsed.preferredTab) : null,
+          template: migratePanels(normalizeDock(parsed.template), parsed.preferredTab),
           sessions,
         };
       }
@@ -485,10 +495,7 @@ export interface PaneLayoutApi {
   activateTab: (dock: DockLocation, tabId: TabId) => void;
   moveTab: (tabId: TabId, toDock: DockLocation) => void;
   placeTab: (tabId: TabId, target: PlaceTarget) => void;
-  toggleKind: (
-    kind: "diff" | "terminal" | "agents" | "files" | "context" | "timeline" | "inbox" | "foryou" | "utility",
-    defaultDock: DockLocation,
-  ) => void;
+  toggleKind: (kind: BuiltinPaneId, defaultDock: DockLocation) => void;
   togglePlugin: (id: TabId, defaultDock: DockLocation) => void;
   syncPlugins: (available: { id: TabId; defaultDock: DockLocation }[]) => void;
   setDockCollapsed: (dock: DockLocation, collapsed: boolean) => void;
@@ -549,7 +556,7 @@ export function usePaneLayout(sessionId: string | null, outsideRepository: boole
       sessionId
         ? preferTab(
             ensureAlwaysOnTabs(
-              ensureContextTab(
+              ensureTaskInfoTab(
                 store.sessions[sessionId] ??
                   seedLayout(store.template, {
                     diff: autoOpenDiffPane && outsideRepository === false,
@@ -571,7 +578,7 @@ export function usePaneLayout(sessionId: string | null, outsideRepository: boole
         const prefs = getWebSettingsSnapshot();
         const current = preferTab(
           ensureAlwaysOnTabs(
-            ensureContextTab(
+            ensureTaskInfoTab(
               s.sessions[sessionId] ??
                 seedLayout(s.template, {
                   diff: prefs.autoOpenDiffPane && outsideRepositoryRef.current === false,
@@ -625,23 +632,11 @@ export function usePaneLayout(sessionId: string | null, outsideRepository: boole
     [mutate],
   );
   const toggleKind = useCallback(
-    (
-      kind: "diff" | "terminal" | "agents" | "files" | "context" | "timeline" | "inbox" | "foryou" | "utility",
-      defaultDock: DockLocation,
-    ) =>
+    (kind: BuiltinPaneId, defaultDock: DockLocation) =>
       mutate(
         (l) => {
           // Single-instance panes toggle their tab; terminals toggle the whole group.
-          if (
-            kind === "diff" ||
-            kind === "agents" ||
-            kind === "files" ||
-            kind === "context" ||
-            kind === "timeline" ||
-            kind === "inbox" ||
-            kind === "foryou" ||
-            kind === "utility"
-          ) {
+          if (kind !== "terminal") {
             const at = findTab(l, kind);
             if (at) return isDockCollapsed(l, at.dock) ? openOrRevealTab(l, kind, defaultDock) : removeTab(l, kind);
             return openOrRevealTab(l, kind, defaultDock);

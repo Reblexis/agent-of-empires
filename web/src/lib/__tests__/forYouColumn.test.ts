@@ -23,8 +23,8 @@ it("For you is a column of its own beside the others, and columns keep their wid
   );
   const first = renderHook(() => usePaneLayout("a"));
   const columns = () => first.result.current.layout.right.map((g) => g.tabs);
-  expect(columns()).toEqual([["foryou"], ["context", "timeline", "inbox", "utility"]]);
-  expect(first.result.current.layout.right[1]!.active).toBe("context");
+  expect(columns()).toEqual([["foryou"], ["taskinfo", "timeline"]]);
+  expect(first.result.current.layout.right[1]!.active).toBe("taskinfo");
   // a newly opened tab joins the shared column, never For you's
   act(() => first.result.current.openTab("diff", "right"));
   expect(columns()[0]).toEqual(["foryou"]);
@@ -52,12 +52,13 @@ it("a panel he moves next to For you stays there, and For you opens again as its
   const first = renderHook(() => usePaneLayout("b"));
   const columns = (h: typeof first) => h.result.current.layout.right.map((g) => g.tabs);
   expect(columns(first)[0]).toEqual(["foryou"]);
-  // he drags Timeline into For you's column, and Inbox out to a column of its own
+  // he drags Timeline into For you's column, and Diff out to a column of its own
   act(() => first.result.current.placeTab("timeline", { dock: "right", group: 0, index: 1 }));
-  act(() => first.result.current.placeTab("inbox", { dock: "right", group: 2, newGroup: true }));
+  act(() => first.result.current.openTab("diff", "right"));
+  act(() => first.result.current.placeTab("diff", { dock: "right", group: 2, newGroup: true }));
   const moved = columns(first);
   expect(moved[0]).toEqual(["foryou", "timeline"]);
-  expect(moved[2]).toEqual(["inbox"]);
+  expect(moved[2]).toEqual(["diff"]);
   first.unmount();
   // a reload keeps his columns; For you is not pulled out again
   const again = renderHook(() => usePaneLayout("b"));

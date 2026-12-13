@@ -74,8 +74,6 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
       .join(" · "),
     node.main ? `Main session: ${node.main.title}` : "",
   ].filter(Boolean);
-  // The description is long; it is read on hover only.
-  const description = descriptionRest(task.description);
   const hasParts = node.parts.length > 0;
   const expandable = hasParts || !!criteria;
   const open = expandable && rowOpen(node, ctx);
@@ -96,17 +94,7 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
   );
   const due = bound(task.dueDate, true);
   const canMiss = !!ctx.mark && !node.done && task.status !== "missed" && !!due && due < ctx.now;
-  const hover = useHoverCard(() => (
-    <TaskCardBody
-      number={task.number}
-      title={task.title}
-      ring={ring}
-      progress={`${node.percent}% done${hasParts ? ` · ${node.partsDone} of ${node.parts.length} parts` : ""}`}
-      doneWhen={task.doneWhen ? doneSentence(task.doneWhen) : null}
-      lines={details}
-      more={description}
-    />
-  ));
+  const hover = useHoverCard(() => <TimelinePreview node={node} details={details} />);
   return (
     <li data-testid={`timeline-task-${task.number}`}>
       <div
@@ -553,5 +541,28 @@ export function TimelinePane({
         </>
       )}
     </div>
+  );
+}
+
+export function TimelinePreview({ node, details }: { node: TaskNode; details?: string[] }) {
+  const { task } = node;
+  const hasParts = node.parts.length > 0;
+  const ring = (
+    <TaskRing percent={node.percent} done={node.done} running={node.working > 0} needsYou={needsYou(node)} />
+  );
+  const description = descriptionRest(task.description);
+  return (
+    <TaskCardBody
+      number={task.number}
+      title={task.title}
+      ring={ring}
+      progress={`${node.percent}% done${hasParts ? ` · ${node.partsDone} of ${node.parts.length} parts` : ""}`}
+      doneWhen={task.doneWhen ? doneSentence(task.doneWhen) : null}
+      lines={
+        details ??
+        [windowLabel(task.startDate, task.dueDate), task.responsible ?? "", node.main?.title ?? ""].filter(Boolean)
+      }
+      more={description}
+    />
   );
 }

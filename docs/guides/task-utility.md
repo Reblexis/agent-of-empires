@@ -1,6 +1,6 @@
 # Task utility
 
-The right dock's **Utility** tab shows the utility of the selected session's
+The **Utility** section of **Task info** shows the utility of the selected session's
 task: its formula, and the owning agent's best estimate of it if work on the
 task stops now and if the task is finished.
 
@@ -24,7 +24,7 @@ none. Each term carries its own date; there is no
 shared date. A term without a weight shows `w`, and the totals are not computed
 until every weight is set.
 
-A task without a `utility` field shows that it has none. The selected
+A task without its own formula inherits the nearest ancestor’s formula. The source task is linked. Without either, the section shows that it has none. Estimates, manual and scheduled requests and progress belong to the viewed task. Gains are never combined. The selected
 session's task follows [session tasks](session-tasks.md).
 
 ## The estimate
@@ -84,8 +84,8 @@ Requests, estimates, the completion last seen and the count of refreshes in a
 row that changed nothing are kept in `task-utility.json` in the app directory,
 by task number; aoe writes nothing to the planner or to the markets.
 
-- `GET /api/task-utility/{task}`: `{utility, terms, estimate, asked, next_at,
-  can_refresh}`, where `next_at` is `null` when no refresh is scheduled, `utility` is the planner's field or `null`,
+- `GET /api/task-utility/{task}`: `{utility, source, terms, estimate, asked, next_at,
+  can_refresh}`, where `source` is the formula owner’s task number or null and `next_at` is `null` when no refresh is scheduled, `utility` is the planner's field or `null`,
   `estimate` is `{at, session, terms, stop, finish}` or `null`, and `asked` is
   `{at, session, terms}` or `null`. `terms` are the term keys
   (`workspace:metric[date]`).

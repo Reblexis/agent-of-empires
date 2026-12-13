@@ -46,14 +46,13 @@ describe("Dock", () => {
   // Viktor, 7 Dec 2026: "why are they twice there when i hover over one it shows the close next to it and shifts".
   it("shows a pane's icon once: a tab is its name, and hovering a tab never shifts the row", () => {
     const { getByTestId, getByLabelText } = renderDock({
-      tabs: ["context", "timeline", "inbox", "utility"],
-      active: "context",
+      tabs: ["taskinfo", "timeline", "foryou"],
+      active: "taskinfo",
     });
     for (const [id, title] of [
-      ["context", "Context"],
+      ["taskinfo", "Task info"],
       ["timeline", "Timeline"],
-      ["inbox", "Inbox"],
-      ["utility", "Utility"],
+      ["foryou", "For you"],
     ] as const) {
       const tab = getByTestId(`pane-tab-${id}`);
       expect(tab.textContent, id).toBe(title);
@@ -70,7 +69,7 @@ describe("Dock", () => {
   it("puts the active panel in its own column from a button in the header", () => {
     const onSplit = vi.fn();
     const { getByLabelText, queryByLabelText, rerender } = renderDock({
-      tabs: ["context", "timeline"],
+      tabs: ["taskinfo", "timeline"],
       active: "timeline",
       onSplit,
     });

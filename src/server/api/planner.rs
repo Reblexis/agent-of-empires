@@ -34,6 +34,10 @@ struct Task {
     clock_minutes: Option<f64>,
     #[serde(default)]
     description: Option<String>,
+    responsible: Option<String>,
+    created_at: Option<String>,
+    progress_at: Option<String>,
+    done_at: Option<String>,
     /// When the task was taken on, as the planner wrote it.
     #[serde(default)]
     started_at: Option<String>,
@@ -158,7 +162,8 @@ async fn read_json<T: serde::de::DeserializeOwned>(
 async fn snapshot(
     url: reqwest::Url,
     token: String,
-    wanted: Vec<u64>,
+    mut wanted: Vec<u64>,
+    viewed: Option<u64>,
     can_mark: bool,
 ) -> Result<serde_json::Value, ()> {
     let client = client()?;
@@ -196,7 +201,21 @@ async fn snapshot(
     // Tasks a session carries that are neither open nor missed, and the parents of every task known, read by number.
     let mut linked: Vec<Task> = Vec::new();
     let mut tried: Vec<u64> = Vec::new();
+    let mut expanded = false;
     loop {
+        if let Some(task) = viewed
+            .filter(|_| !expanded)
+            .and_then(|n| tasks.iter().chain(&linked).find(|t| t.number == n))
+        {
+            expanded = true;
+            static REFS: std::sync::LazyLock<regex::Regex> =
+                std::sync::LazyLock::new(|| regex::Regex::new(r"#([1-9]\d{0,8})\b").unwrap());
+            wanted.extend(
+                REFS.captures_iter(task.description.as_deref().unwrap_or_default())
+                    .filter_map(|m| m[1].parse::<u64>().ok())
+                    .take(50),
+            );
+        }
         let known: Vec<(u64, Option<u64>)> = tasks
             .iter()
             .chain(&linked)
@@ -327,17 +346,40 @@ fn client() -> Result<reqwest::Client, ()> {
         .map_err(|_| ())
 }
 
-/// One task's `utility` field (docs/guides/task-utility.md); `Ok(None)` when it has none.
-pub(crate) async fn task_utility(number: u64) -> Result<Option<serde_json::Value>, ()> {
+/// Follow planner parents even when an ancestor is no longer open.
+pub(crate) async fn task_utility(mut number: u64) -> Result<Option<(u64, serde_json::Value)>, ()> {
     let (endpoint, token_file) = configured().ok_or(())?;
     let (url, token) = connection(&endpoint, &token_file).await?;
-    let id = number.to_string();
-    let task: serde_json::Value =
-        read_json(&client()?, &url, &token, &[("id", id.as_str())]).await?;
-    if task.get("number").and_then(|n| n.as_u64()) != Some(number) {
-        return Err(());
+    let client = client()?;
+    let mut seen = std::collections::HashSet::new();
+    while seen.len() < LINKED_READS && seen.insert(number) {
+        let id = number.to_string();
+        let task: serde_json::Value =
+            read_json(&client, &url, &token, &[("id", id.as_str())]).await?;
+        if task["number"].as_u64() != Some(number) {
+            return Err(());
+        }
+        if task["utility"].is_object() {
+            return Ok(Some((number, task["utility"].clone())));
+        }
+        let Some(parent) = task["parent"].as_u64() else {
+            break;
+        };
+        number = parent;
     }
-    Ok(task.get("utility").filter(|u| u.is_object()).cloned())
+    Ok(None)
+}
+
+/// Resolve the schedule from its single open-task snapshot.
+pub(crate) fn formula_source(tasks: &[OpenTask], mut number: u64) -> Option<u64> {
+    for _ in 0..tasks.len() {
+        let t = tasks.iter().find(|t| t.number == number)?;
+        if t.utility.is_some() {
+            return Some(number);
+        }
+        number = t.parent?;
+    }
+    None
 }
 
 /// An open task as the Utility tab's schedule reads it.
@@ -359,7 +401,7 @@ pub(crate) async fn open_tasks() -> Result<Vec<OpenTask>, ()> {
         &[("limit", "500"), ("status", "open")],
     )
     .await?;
-    Ok(page
+    let tasks: Vec<OpenTask> = page
         .get("tasks")
         .and_then(|t| t.as_array())
         .into_iter()
@@ -372,14 +414,23 @@ pub(crate) async fn open_tasks() -> Result<Vec<OpenTask>, ()> {
                 progress: t.get("progress").and_then(|p| p.as_f64()),
             })
         })
-        .collect())
+        .collect();
+    Ok(tasks)
 }
 
 fn reply(status: StatusCode, body: serde_json::Value) -> Response {
     (status, [(CACHE_CONTROL, "no-store")], Json(body)).into_response()
 }
 
-pub async fn get_planner_timeline(State(state): State<Arc<AppState>>) -> Response {
+#[derive(Deserialize)]
+pub struct TimelineQuery {
+    task: Option<u64>,
+}
+
+pub async fn get_planner_timeline(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Query(query): axum::extract::Query<TimelineQuery>,
+) -> Response {
     if state.cityhall_mode {
         return super::cityhall_response();
     }
@@ -398,7 +449,7 @@ pub async fn get_planner_timeline(State(state): State<Arc<AppState>>) -> Respons
             serde_json::json!({"error": "planner_not_configured"}),
         );
     }
-    let wanted: Vec<u64> = state
+    let mut wanted: Vec<u64> = state
         .instances
         .read()
         .await
@@ -406,12 +457,16 @@ pub async fn get_planner_timeline(State(state): State<Arc<AppState>>) -> Respons
         .filter(|i| !i.is_trashed() && !i.is_archived())
         .filter_map(|i| i.own_task().map(u64::from))
         .collect();
+    if let Some(task) = query.task {
+        wanted.insert(0, task);
+    }
     let result = async {
         let (url, token) = connection(&endpoint, &token_file).await?;
         snapshot(
             url,
             token,
             wanted,
+            query.task,
             !state.read_only && write_token_file().is_some(),
         )
         .await
@@ -613,4 +668,35 @@ mod tests {
         );
         assert!(session_refs("no ids, DEADBEEF, 1234567").is_empty());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn utility_inherits_only_the_nearest_formula_and_stops_at_cycles() {
+    let mut tasks = vec![
+        OpenTask {
+            number: 1,
+            parent: Some(2),
+            utility: None,
+            progress: None,
+        },
+        OpenTask {
+            number: 2,
+            parent: Some(3),
+            utility: Some(serde_json::json!({"divisor": 2})),
+            progress: None,
+        },
+        OpenTask {
+            number: 3,
+            parent: Some(1),
+            utility: Some(serde_json::json!({"divisor": 3})),
+            progress: None,
+        },
+    ];
+    assert_eq!(formula_source(&tasks, 1), Some(2));
+    assert_eq!(formula_source(&tasks, 3), Some(3));
+    tasks[1].utility = None;
+    assert_eq!(formula_source(&tasks, 1), Some(3));
+    tasks[2].utility = None;
+    assert_eq!(formula_source(&tasks, 1), None);
 }

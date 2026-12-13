@@ -23,7 +23,7 @@ test("the selected dock tab follows session switches and reload without the old 
     localStorage.setItem("dock-test-seeded", "1");
   });
   await page.goto("/session/pinch-test");
-  await expect(page.getByTestId("pane-tab-context")).toBeVisible();
+  await expect(page.getByTestId("pane-tab-taskinfo")).toBeVisible();
   await expect(page.getByTestId("pane-tab-diff")).toHaveCount(0);
   await expect(page.getByTestId("pane-tab-terminal:0")).toHaveCount(0);
   await page.getByTestId("pane-tab-timeline").click();
@@ -79,18 +79,18 @@ test("a remembered mobile plugin waits for its snapshot and falls back when unav
   await expect(page.getByTestId("mobile-plugin-layer")).toHaveCount(0);
 });
 
-test("mobile keeps Timeline and Context across session switches and reload", async ({ page }) => {
+test("mobile keeps Timeline and Task info across session switches and reload", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockTerminalApis(page, { extraSessions: [{ id: "other", title: "Other session" }] });
   await page.route("**/api/sessions/*/terminal-context", (route) =>
     route.fulfill({ json: { text: "Cached recap", generated_at: "2099-01-01T00:00:00Z" } }),
   );
   await page.goto("/session/pinch-test");
-  for (const panel of ["Timeline", "Context"]) {
+  for (const panel of ["Timeline", "Task info"]) {
     await page.getByRole("button", { name: "Toggle panels" }).click();
     await page.getByTestId("mobile-right-panel-picker").getByRole("button", { name: panel, exact: true }).click();
     const body =
-      panel === "Timeline" ? page.getByTestId("planner-timeline") : page.getByText("Cached recap", { exact: true });
+      panel === "Timeline" ? page.getByTestId("planner-timeline") : page.getByText("No task assigned", { exact: true });
     await expect(body).toBeVisible();
     await page.getByRole("button", { name: /^Toggle sidebar/ }).click();
     const id = panel === "Timeline" ? "other" : "pinch-test";

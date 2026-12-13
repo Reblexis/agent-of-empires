@@ -19,18 +19,10 @@ const savedLayout = (active = "context") => ({
 
 it("Diff and Terminal no longer clutter the default dock, but remain opt-in", () => {
   const { result } = renderHook(() => usePaneLayout("fresh"));
-  expect(dockTabs(result.current.layout, "right")).toEqual(["foryou", "context", "timeline", "inbox", "utility"]);
+  expect(dockTabs(result.current.layout, "right")).toEqual(["foryou", "taskinfo", "timeline"]);
   act(() => result.current.openTab("diff", "right"));
   act(() => result.current.toggleKind("terminal", "right"));
-  expect(dockTabs(result.current.layout, "right")).toEqual([
-    "foryou",
-    "context",
-    "timeline",
-    "inbox",
-    "utility",
-    "diff",
-    "terminal:0",
-  ]);
+  expect(dockTabs(result.current.layout, "right")).toEqual(["foryou", "taskinfo", "timeline", "diff", "terminal:0"]);
 });
 
 it("existing starter tabs disappear once, while additional terminals and reopened tabs survive reload", () => {
@@ -46,13 +38,7 @@ it("existing starter tabs disappear once, while additional terminals and reopene
   const first = renderHook(({ id }) => usePaneLayout(id), { initialProps: { id: "a" } });
   for (const id of ["a", "b"]) {
     first.rerender({ id });
-    expect(dockTabs(first.result.current.layout, "right")).toEqual([
-      "foryou",
-      "context",
-      "timeline",
-      "inbox",
-      "utility",
-    ]);
+    expect(dockTabs(first.result.current.layout, "right")).toEqual(["foryou", "taskinfo", "timeline"]);
     expect(dockTabs(first.result.current.layout, "bottom")).toEqual(["terminal:2"]);
     expect(first.result.current.layout.collapsed.bottom).toBe(true);
     expect(first.result.current.layout.nextTerminalIndex).toBe(3);
@@ -63,28 +49,20 @@ it("existing starter tabs disappear once, while additional terminals and reopene
   const second = renderHook(() => usePaneLayout("b"));
   expect(dockTabs(second.result.current.layout, "right")).toEqual([
     "foryou",
-    "context",
+    "taskinfo",
     "timeline",
-    "inbox",
-    "utility",
     "diff",
     "terminal:0",
   ]);
   second.unmount();
   const fresh = renderHook(() => usePaneLayout("new"));
-  expect(dockTabs(fresh.result.current.layout, "right")).toEqual(["foryou", "context", "timeline", "inbox", "utility"]);
+  expect(dockTabs(fresh.result.current.layout, "right")).toEqual(["foryou", "taskinfo", "timeline"]);
   expect(JSON.parse(localStorage.getItem("aoe-web-settings")!).desktopFontSize).toBe(17);
   fresh.unmount();
   // A stale server preference snapshot must not restore the old defaults on reload.
   localStorage.setItem("aoe-web-settings", JSON.stringify({ autoOpenDiffPane: true, autoOpenTerminalPane: true }));
   const restored = renderHook(() => usePaneLayout("another"));
-  expect(dockTabs(restored.result.current.layout, "right")).toEqual([
-    "foryou",
-    "context",
-    "timeline",
-    "inbox",
-    "utility",
-  ]);
+  expect(dockTabs(restored.result.current.layout, "right")).toEqual(["foryou", "taskinfo", "timeline"]);
   restored.unmount();
   const prefs = renderHook(() => useWebSettings());
   act(() => prefs.result.current.update({ autoOpenDiffPane: true, autoOpenTerminalPane: true }));
@@ -92,10 +70,8 @@ it("existing starter tabs disappear once, while additional terminals and reopene
     "foryou",
     "diff",
     "terminal:0",
-    "context",
+    "taskinfo",
     "timeline",
-    "inbox",
-    "utility",
   ]);
 });
 
@@ -113,9 +89,9 @@ it("the current open tab persists across new and previously visited sessions and
   unmount();
   const reloaded = renderHook(() => usePaneLayout("a"));
   expect(isActiveTab(reloaded.result.current.layout, "timeline")).toBe(true);
-  act(() => reloaded.result.current.activateTab("right", "context"));
+  act(() => reloaded.result.current.activateTab("right", "taskinfo"));
   reloaded.unmount();
-  expect(isActiveTab(renderHook(() => usePaneLayout("b")).result.current.layout, "context")).toBe(true);
+  expect(isActiveTab(renderHook(() => usePaneLayout("b")).result.current.layout, "taskinfo")).toBe(true);
 });
 
 it("remembering a tab preserves per-session placement, collapse, close intent and terminal allocation", () => {
@@ -143,7 +119,7 @@ it("remembering a tab preserves per-session placement, collapse, close intent an
 it("auto-added plugins and invalid tab selections cannot replace the tab the user chose", () => {
   const { result, rerender } = renderHook(({ id }) => usePaneLayout(id), { initialProps: { id: "a" } });
   act(() => result.current.openTab("timeline", "right"));
-  act(() => result.current.placeTab("context", { dock: "right", group: 1, index: 0 }));
+  act(() => result.current.placeTab("taskinfo", { dock: "right", group: 1, index: 0 }));
   expect(isActiveTab(result.current.layout, "timeline")).toBe(true);
   act(() => result.current.syncPlugins([{ id: "plugin:p:test", defaultDock: "right" }]));
   act(() => result.current.activateTab("right", "missing"));
