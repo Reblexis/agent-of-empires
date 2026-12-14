@@ -1,5 +1,4 @@
-//! The conversation as text, for the phone's Read view: the last messages of
-//! an agent's own transcript. Spec: docs/guides/web/terminal.md, "Read view".
+//! Session chat and transcript history. See docs/guides/web/terminal.md.
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -46,10 +45,83 @@ pub struct Message {
     pub text: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ChatMessage {
+    pub offset: u64,
+    pub role: Role,
+    pub text: String,
+    pub timestamp: Option<i64>,
+    pub tools: Vec<ChatTool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ChatTool {
+    pub name: String,
+    pub result: Option<String>,
+}
+
+// Reading backwards encounters results before their calls. Keep the newest
+// bounded excerpts across intervening prompts and chunk boundaries.
+#[derive(Default)]
+struct Activity {
+    results: std::collections::HashMap<String, String>,
+    chars: usize,
+    calls: Vec<ChatTool>,
+}
+
+impl Activity {
+    fn observe(&mut self, item: &Value) {
+        let kind = item["type"].as_str().unwrap_or_default();
+        let id = match kind {
+            "tool_result" => &item["tool_use_id"],
+            "tool_use" => &item["id"],
+            _ => &item["call_id"],
+        }
+        .as_str();
+        match kind {
+            "tool_result" | "function_call_output" | "custom_tool_call_output" => {
+                let Some(id) = id else { return };
+                let remaining = 64000usize.saturating_sub(self.chars).min(2000);
+                if remaining == 0 {
+                    return;
+                }
+                let content = if kind == "tool_result" {
+                    &item["content"]
+                } else {
+                    &item["output"]
+                };
+                let text = content.as_str().or_else(|| {
+                    content
+                        .as_array()?
+                        .iter()
+                        .find(|block| block["type"] == "text")?["text"]
+                        .as_str()
+                });
+                if let Some(text) =
+                    text.filter(|text| !text.is_empty() && !text.starts_with("data:"))
+                {
+                    let preview: String = text.chars().take(remaining).collect();
+                    self.chars += preview.chars().count();
+                    self.results.insert(id.to_owned(), preview);
+                }
+            }
+            "tool_use" | "function_call" | "custom_tool_call" => {
+                if let Some(name) = item["name"].as_str() {
+                    self.calls.push(ChatTool {
+                        name: name.to_owned(),
+                        result: id.and_then(|id| self.results.remove(id)),
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// The last `count` messages of a transcript, newest last, and whether earlier ones exist.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reading {
-    pub messages: Vec<Message>,
+    pub messages: Vec<ChatMessage>,
     pub more: bool,
 }
 
@@ -67,8 +139,9 @@ pub fn read_tail(tool: &str, path: &Path, count: usize) -> Reading {
         return none;
     };
     let len = file.metadata().map(|m| m.len()).unwrap_or(0);
-    // Messages found so far, newest last, and the bytes of a line cut by the last piece read.
-    let mut found: Vec<Message> = Vec::new();
+    // Messages found so far, newest first, and the bytes of a line cut by the last piece read.
+    let mut found = Vec::new();
+    let mut activity = Activity::default();
     let mut carry: Vec<u8> = Vec::new();
     let mut end = len;
     while end > 0 && found.len() <= count {
@@ -91,16 +164,59 @@ pub fn read_tail(tool: &str, path: &Path, count: usize) -> Reading {
                 }
             }
         };
-        let mut older = lines_to_messages(tool, &String::from_utf8_lossy(&piece[cut..]));
-        older.append(&mut found);
-        found = older;
+        // A tool call and its preceding message may straddle a chunk boundary.
+        let mut offset = start + piece.len() as u64;
+        for line in piece[cut..].split_inclusive(|b| *b == b'\n').rev() {
+            offset -= line.len() as u64;
+            let Ok(entry) = serde_json::from_slice::<Value>(line) else {
+                continue;
+            };
+            let msg = match tool {
+                "claude" => {
+                    if entry["isSidechain"] != true && entry["isMeta"] != true {
+                        if let Some(items) = entry["message"]["content"].as_array() {
+                            for item in items.iter().rev() {
+                                if (entry["type"] == "assistant" && item["type"] == "tool_use")
+                                    || (entry["type"] == "user" && item["type"] == "tool_result")
+                                {
+                                    activity.observe(item);
+                                }
+                            }
+                        }
+                    }
+                    claude_message(&entry)
+                }
+                "codex" => {
+                    if entry["type"] == "response_item" {
+                        activity.observe(&entry["payload"]);
+                    }
+                    codex_message(&entry)
+                }
+                _ => None,
+            };
+            if let Some(Message { role, text }) = msg {
+                activity.calls.reverse();
+                found.push(ChatMessage {
+                    offset,
+                    role,
+                    text,
+                    timestamp: entry["timestamp"]
+                        .as_str()
+                        .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+                        .map(|t| t.timestamp_millis()),
+                    tools: std::mem::take(&mut activity.calls),
+                });
+                if found.len() > count {
+                    break;
+                }
+            }
+        }
         carry = piece[..cut].to_vec();
         end = start;
     }
     let more = found.len() > count;
-    if more {
-        found.drain(..found.len() - count);
-    }
+    found.truncate(count);
+    found.reverse();
     Reading {
         messages: found,
         more,
@@ -369,6 +485,38 @@ mod tests {
             .map(Value::to_string)
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    #[test]
+    fn chat_preserves_offsets_and_pairs_only_the_result_for_each_call() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("chat.jsonl");
+        for (tool, prompt, call) in [
+            (
+                "claude",
+                json!({"type":"user","message":{"content":"yes"}}),
+                json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":"id1","name":"Read","input":"private"}]}}),
+            ),
+            (
+                "codex",
+                json!({"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"yes"}]}}),
+                json!({"type":"response_item","payload":{"type":"function_call","call_id":"id1","name":"Read","arguments":"private"}}),
+            ),
+        ] {
+            let result = if tool == "claude" {
+                json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"id1","content":"readme"},{"type":"tool_result","tool_use_id":"other","content":"private"}]}})
+            } else {
+                json!({"type":"response_item","payload":{"type":"function_call_output","call_id":"id1","output":"readme"}})
+            };
+            std::fs::write(&path, format!("{prompt}\n{prompt}\n{call}\n{result}\n")).unwrap();
+            let last = read_tail(tool, &path, 1);
+            let all = read_tail(tool, &path, 2);
+            assert_eq!(last.messages, all.messages[1..]);
+            let rows = serde_json::to_value(all.messages).unwrap();
+            assert_ne!(rows[0]["offset"], rows[1]["offset"]);
+            assert_eq!(rows[1]["tools"], json!([{"name":"Read","result":"readme"}]));
+            assert!(!rows.to_string().contains("private"));
+        }
     }
 
     fn told(role: Role, text: &str) -> Message {

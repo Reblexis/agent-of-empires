@@ -2310,11 +2310,14 @@ export async function getAskPage(id: string): Promise<string | null> {
 }
 
 export interface ReadingMessage {
+  offset?: number;
+  timestamp?: number | null;
+  tools?: { name: string; result?: string | null }[];
   role: "user" | "assistant";
   text: string;
 }
 
-/** The conversation as text for the phone's Read view (docs/guides/web/terminal.md); null when the request fails. */
+/** The conversation as text for the session Chat (docs/guides/web/terminal.md); null when the request fails. */
 export function getSessionReading(
   id: string,
   signal?: AbortSignal,
@@ -2388,17 +2391,22 @@ export async function closeForYou(
   }
 }
 
-/** Type one message into a terminal session. Null on success, else the error. */
-export async function sendSessionMessage(id: string, message: string, deliveryId?: string): Promise<string | null> {
+/** Chat shows a native queue receipt until the transcript catches up. */
+export async function submitSessionMessage(id: string, message: string, deliveryId?: string) {
   try {
     const reply = await send(
       `/api/sessions/${encodeURIComponent(id)}/send`,
       jsonInit("POST", { message, delivery_id: deliveryId }),
     );
-    return reply.ok ? null : (stringField(reply.payload, "error") ?? `HTTP ${reply.status}`);
+    if (!reply.ok) return { error: stringField(reply.payload, "error") ?? `HTTP ${reply.status}` };
+    return { error: null, status: reply.payload?.queued ? "Queued" : reply.payload?.recorded ? "Recorded" : "Sent" };
   } catch {
-    return "network_error";
+    return { error: "network_error" };
   }
+}
+
+export async function sendSessionMessage(id: string, message: string, deliveryId?: string): Promise<string | null> {
+  return (await submitSessionMessage(id, message, deliveryId)).error;
 }
 
 /** Report an ask page event for the Inbox speed metric; failures are ignored. */

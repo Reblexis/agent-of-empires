@@ -117,39 +117,41 @@ The phone renders the same live view, tuned for touch:
 - **Typing** goes back over the same WebSocket. A paste of any length arrives whole: it is split across several `send-keys` calls of at most 512 bytes each, because tmux 3.7 rejects a command with more than 1000 arguments ("command too long") and each byte is one argument. Tapping the terminal opens the soft keyboard, except in a full-screen app with mouse support, where a tap is a click; the floating keyboard button toggles it either way. The key row adds Esc, Tab, a `Ctrl` toggle, paste, and compose by default, and ends with Enter while the soft keyboard is closed if the row has room; pick and order its keys under Settings > Terminal. Toolbar key sequences consume the one-shot Ctrl modifier, including Enter, Ctrl+C, and held repeats. Drag the joystick above the keyboard button for arrow keys. Compose opens a text box for dictation, autocorrect, and long-press paste, and sends the text as one paste. Its **Picture** button attaches a screenshot or photo from the phone: each chosen image is uploaded exactly like an image pasted on a desktop (the session's `.aoe-pasted-images/`), an image over 4 MB is first scaled down to fit, and its path is added to the message, so the agent reads it as an image. An image that cannot be uploaded adds nothing and says so. Opening the keyboard never resizes the agent's pane.
 - **Pinch** adjusts the font size, resizing the pane once the gesture ends.
 
-### Read view
+### Chat
 
-On a touch device a terminal session opens in the **Read view**: the
-conversation as text, taken from the agent's own transcript and not from the
-terminal grid. It wraps to the screen at a reading size and never scrolls
-sideways. Lists, code and links are formatted, and links can be tapped. A
-closing box (`▶ NEEDS YOU`, `● FOR YOU`, `✓ DONE, CLOSE ME`) is drawn as a
-card in its state's color.
+Desktop and phone default to **Chat** for Claude and Codex terminal sessions.
+**Chat** and **Terminal** show the same session, process and conversation.
+The browser remembers the choice. Switching keeps the chat draft, attachments,
+history and reading position. Chat does not connect or resize the terminal.
+The header names the selected session. The workspace provides For you when
+its navigation is visible. Opening For you also keeps the chat draft.
+The mobile Chat shortcut returns from Terminal to the selected conversation.
 
-- It shows the latest messages of the conversation, yours and the agent's, the
-  newest at the bottom, and follows the conversation while it is open.
-  Scrolling up to the top loads earlier messages above, back to the start of
-  the conversation, without moving what is on screen; however much tool output
-  the agent produced in between, the view opens with the last 60 messages. A
-  prompt the agent took in while it was still working (one you typed, or an
-  `aoe send` message) shows too.
-- Its message box sends to the session like `aoe send`, and its **Add
-  picture** button, with a picture icon beside Send, attaches screenshots or
-  photos as Compose does.
-- A **Read | Terminal** switch at the top of the session, on both views,
-  names the view you are in and switches to the other; the choice is kept per
-  browser. While the Read view is shown the terminal is not
-  connected, so opening a session on the phone does not resize its pane.
-- Beside Read and Terminal, **For you N** opens the session's queue
-  ([session-for-you.md](../session-for-you.md)).
-- A session whose transcript aoe cannot read (a sandboxed session, an agent
-  other than Claude or Codex, a conversation not started yet) opens in the
-  terminal, as before.
+Chat keeps unsent text per session in this tab across navigation and reload.
+Up and Down at the boundaries of a draft recall previous prompts and restore
+the draft. Typing `@` at the end of the draft offers workspace files.
+Dropping an image attaches it like a paste.
 
-`GET /api/sessions/{id}/reading?count=<n>` returns
-`{"available": <bool>, "messages": [{"role": "user" | "assistant", "text": <string>}], "more": <bool>}`:
-the last `n` messages (default 60, at most 2000), read backwards from the end
-of the transcript until it has them or reaches the start; `more` says whether
-earlier messages exist.
+Chat shows the latest 60 transcript messages, newest last. It follows new
+messages at the bottom. Scrolling to the top adds 60 older messages above
+the reader's position, up to 2,000. User messages wrap on the right.
+Assistant replies render Markdown and color closing boxes by state.
+Activity expands to show recorded tool names and text results matched by call ID.
+Results are plain text, capped at 2,000 characters each and 64,000 per reading.
+Tool arguments, binary content and unrelated results are excluded.
+
+A reply, including any attached picture paths, goes through the session's
+existing send route once. A failed send keeps the draft. A retry of the same
+submission reuses its delivery ID. After an uncertain send, a new matching history entry clears the unchanged draft without resending it. A later edit is preserved. Queued and recorded Codex replies are
+distinguished until the message appears in history. Each history entry confirms only one submission, even when two replies are identical. Read-only viewers cannot
+send. Interactive prompts, approvals and slash commands use Terminal.
+The Codex startup description of `/permissions` does not count as an approval.
+A Claude reply requires an empty input box so it cannot submit a terminal draft or choose a dialog option.
+An empty, unavailable or failed reading opens Terminal without changing the
+browser preference. Unsupported agents and sandboxed sessions use Terminal.
+
+`GET /api/sessions/{id}/reading?count=<n>` returns availability, messages and
+`more`. Each message has a role, text, source offset, optional timestamp
+and the tool calls that follow it before the next message, with any matched result.
 
 A "Back to live" pill appears while you are scrolled up, and the pane stays mounted across view switches so the connection and scroll position survive.

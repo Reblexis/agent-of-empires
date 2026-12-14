@@ -136,3 +136,5 @@ Use [`aoe central`](docs/guides/central-pause.md) to check Central while its sid
 [For you](docs/guides/session-for-you.md#global-and-this-session) shows the same cards across the served profile or in one session. Plain `aoe serve` follows the default profile. Daily goals can rank them separately in Global.
 
 [Task info](docs/guides/web/dashboard.md#task-info) shows the task description, open HTML notes with live task links, unfinished block work and time left, full Utility and a dated log. [Writing notes](docs/guides/web/dashboard.md#writing-task-notes) keeps updates and reasons with the task across sessions and daemon restarts. Desktop and phone share them within a profile.
+
+[Chat](docs/guides/web/terminal.md#chat) opens Claude and Codex conversations on desktop and phone. Switch to Terminal for approvals without losing the chat draft.

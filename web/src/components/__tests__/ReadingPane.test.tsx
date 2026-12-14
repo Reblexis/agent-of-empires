@@ -18,6 +18,7 @@ let fetchSpy: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   coarse.value = true;
   window.localStorage.clear();
+  window.sessionStorage.clear();
   reading = {
     available: true,
     messages: [
@@ -43,7 +44,7 @@ afterEach(() => {
 const pane = () => render(<ReadingPane sessionId="s1" active onShowTerminal={vi.fn()} onUnavailable={vi.fn()} />);
 const posted = (suffix: string) => fetchSpy.mock.calls.filter(([url]) => String(url).endsWith(suffix));
 
-describe("the phone Read view", () => {
+describe("the session Chat", () => {
   it("shows the conversation as text, lists as lists and the closing box as a card", async () => {
     pane();
     await vi.waitFor(() => expect(screen.getByTestId("reading-user").textContent).toBe("fix the bug"));
@@ -126,16 +127,16 @@ describe("the phone Read view", () => {
     );
     expect(posted("/paste-image")).toHaveLength(2);
     fireEvent.change(text, { target: { value: "look" } });
-    fireEvent.click(screen.getByText("Send"));
+    fireEvent.click(screen.getByTestId("reading-send"));
     await vi.waitFor(() => expect(posted("/send")).toHaveLength(1));
     expect(JSON.parse(String(posted("/send")[0]![1].body)).message).toBe("look /p/shot\\ one.png /p/shot\\ one.png");
   });
 });
 
 describe("which view a session opens in", () => {
-  const session = { id: "s1" } as SessionResponse;
+  const session = { id: "s1", tool: "codex", status: "Idle" } as SessionResponse;
 
-  it("a touch device opens the Read view without mounting the terminal, and remembers a switch", async () => {
+  it("a touch device opens the Chat without mounting the terminal, and remembers a switch", async () => {
     render(<TerminalView session={session} />);
     expect(screen.getByTestId("reading-pane")).not.toBeNull();
     expect(screen.queryByTestId("live-terminal")).toBeNull();
@@ -148,32 +149,139 @@ describe("which view a session opens in", () => {
   });
 
   // Viktor, 6 Dec 2026: "dont know what read view is" and "i still dont know how to past" a picture.
-  it("both views name themselves in a Read | Terminal switch, and the picture button says what it does", () => {
+  it("both views name themselves in a Chat | Terminal switch, and the picture button says what it does", () => {
     render(<TerminalView session={session} />);
     const pressed = () =>
       screen
         .getAllByRole("button", { pressed: true })
         .map((b) => b.textContent)
-        .filter((t) => t === "Read" || t === "Terminal");
-    expect(pressed()).toEqual(["Read"]);
-    expect(screen.getByTestId("reading-picture").textContent).toContain("Add picture");
+        .filter((t) => t === "Chat" || t === "Terminal");
+    expect(pressed()).toEqual(["Chat"]);
+    expect(screen.getByTestId("reading-picture").getAttribute("aria-label")).toContain("Add picture");
     fireEvent.click(screen.getByTestId("reading-show-terminal"));
     expect(pressed()).toEqual(["Terminal"]);
   });
 
-  it("a session with no readable transcript opens in the terminal and offers no Read", async () => {
+  it("a session with no readable transcript opens in the terminal and can retry Chat", async () => {
     reading = { available: false, messages: [] };
     render(<TerminalView session={session} />);
     await vi.waitFor(() => expect(screen.getByTestId("live-terminal")).not.toBeNull());
-    expect(screen.queryByTestId("terminal-show-reading")).toBeNull();
+    expect(screen.getByTestId("terminal-show-reading")).toBeTruthy();
     expect(window.localStorage.getItem(PHONE_VIEW_KEY)).toBeNull();
   });
 
-  it("a desktop keeps the terminal and never shows Read", () => {
+  it("desktop Chat keeps the draft through Terminal and suppresses replies during approvals and read-only access", async () => {
     coarse.value = false;
+    const view = render(<TerminalView session={session} />);
+    await screen.findByTestId("reading-user");
+    const field = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    fireEvent.change(field, { target: { value: "continue" } });
+    fireEvent.click(screen.getByTestId("reading-show-terminal"));
+    expect(screen.getByTestId("live-terminal")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("terminal-show-reading"));
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Message").value).toBe("continue");
+    for (const props of [{ session: { ...session, status: "Waiting" as const } }, { session, readOnly: true }]) {
+      view.rerender(<TerminalView {...props} />);
+      expect(screen.getByTestId("reading-send")).toHaveProperty("disabled", true);
+      fireEvent.keyDown(field, { key: "Enter" });
+    }
+    expect(posted("/send")).toHaveLength(0);
+  });
+
+  it("workspace header opens Chat from the bottom bar and restores a draft after history recall and remount", async () => {
+    const props = { session: { ...session, title: "Deploy sidebar" }, workspaceForYou: true, onShowForYou: vi.fn() };
+    const view = render(<TerminalView {...props} />);
+    await screen.findByTestId("reading-user");
+    expect(screen.getByText("Deploy sidebar")).toBeTruthy();
+    expect(screen.queryByTestId("show-for-you")).toBeNull();
+    const field = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    fireEvent.change(field, { target: { value: "continue" } });
+    fireEvent.keyDown(field, { key: "ArrowUp" });
+    expect(field.value).toBe("fix the bug");
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+    expect(field.value).toBe("continue");
+    fireEvent.click(screen.getByTestId("reading-show-terminal"));
+    fireEvent(window, new CustomEvent("aoe:show-chat"));
+    expect(screen.queryByTestId("live-terminal")).toBeNull();
+    view.unmount();
+    render(<TerminalView {...props} />);
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Message").value).toBe("continue");
+  });
+
+  it("inserts a workspace file without submitting the prompt", async () => {
+    pane();
+    await screen.findByTestId("reading-user");
+    fetchSpy.mockResolvedValueOnce({ ok: true, json: async () => ({ files: ["web/AGENTS.md", "README.md"] }) });
+    const field = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    fireEvent.change(field, { target: { value: "Read @agent" } });
+    fireEvent.click(await screen.findByText("web/AGENTS.md"));
+    expect(field.value).toBe("Read @web/AGENTS.md ");
+    expect(posted("/send")).toHaveLength(0);
+  });
+
+  it("one transcript entry confirms only one of two identical queued replies", async () => {
+    const view = pane();
+    await screen.findByTestId("reading-user");
+    fetchSpy.mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () => (url.endsWith("/send") ? { queued: true } : structuredClone(reading)),
+    }));
+    for (const n of [1, 2]) {
+      fireEvent.change(screen.getByLabelText("Message"), { target: { value: "continue" } });
+      fireEvent.click(screen.getByTestId("reading-send"));
+      await vi.waitFor(() => expect(screen.getAllByText("Queued")).toHaveLength(n));
+    }
+    reading.messages.push({ role: "user", text: "continue" });
+    for (const text of ["received", "working"]) {
+      reading.messages.push({ role: "assistant", text });
+      for (const active of [false, true]) {
+        view.rerender(<ReadingPane sessionId="s1" active={active} onShowTerminal={vi.fn()} onUnavailable={vi.fn()} />);
+      }
+      await screen.findByText(text);
+      expect(screen.queryAllByText("Queued")).toHaveLength(1);
+    }
+  });
+
+  it("uncertain delivery leaves no duplicate draft when the reply appears in history", async () => {
     render(<TerminalView session={session} />);
-    expect(screen.getByTestId("live-terminal")).not.toBeNull();
-    expect(screen.queryByTestId("terminal-show-reading")).toBeNull();
-    expect(fetchSpy).not.toHaveBeenCalled();
+    await screen.findByTestId("reading-user");
+    const field = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    for (const edited of [false, true]) {
+      const text = edited ? "send another" : "fix the bug";
+      fireEvent.change(field, { target: { value: text } });
+      fetchSpy.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: "native_delivery_held" }) });
+      fireEvent.click(screen.getByTestId("reading-send"));
+      await screen.findByRole("alert");
+      expect(field.value).toBe(text);
+      if (edited) fireEvent.change(field, { target: { value: "next" } });
+      reading.messages = [...reading.messages, { role: "user", text }];
+      fireEvent.click(screen.getByTestId("reading-show-terminal"));
+      fireEvent.click(screen.getByTestId("terminal-show-reading"));
+      await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+      expect(field.value).toBe(edited ? "next" : "");
+    }
+    expect(posted("/send")).toHaveLength(2);
+  });
+
+  it("retries one Codex delivery ID, then reconciles the queued reply with history", async () => {
+    render(<TerminalView session={session} />);
+    await screen.findByTestId("reading-user");
+    const field = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    fireEvent.change(field, { target: { value: "ok" } });
+    fetchSpy.mockRejectedValueOnce(new Error("offline"));
+    fireEvent.click(screen.getByTestId("reading-send"));
+    await screen.findByRole("alert");
+    fetchSpy.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ queued: true }) });
+    fireEvent.click(screen.getByTestId("reading-send"));
+    await screen.findByText("Queued");
+    const ids = posted("/send").map(([, init]) => JSON.parse(init.body).delivery_id);
+    expect(ids[0]).toBeTruthy();
+    expect(ids).toEqual([ids[0], ids[0]]);
+    reading.messages.push({ role: "user", text: "ok" });
+    fireEvent.click(screen.getByTestId("reading-show-terminal"));
+    fireEvent.click(screen.getByTestId("terminal-show-reading"));
+    await vi.waitFor(() => expect(screen.queryByText("Queued")).toBeNull());
+    expect(screen.getAllByText("ok")).toHaveLength(1);
   });
 });

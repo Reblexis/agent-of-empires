@@ -1,7 +1,4 @@
-/**
- * The phone's Read | Terminal | For you switch (docs/guides/web/terminal.md,
- * docs/guides/session-for-you.md): names the view shown and switches to another.
- */
+import { MessageSquare, SquareTerminal } from "lucide-react";
 export function PhoneViewSwitch({
   reading,
   forYou = false,
@@ -14,20 +11,16 @@ export function PhoneViewSwitch({
   reading: boolean;
   forYou?: boolean;
   forYouCount?: number;
-  /** Left out when the session has no readable transcript: no Read then. */
+  /** Left out when the session has unsupported transcript format. */
   onRead?: () => void;
   onTerminal: () => void;
   onForYou?: () => void;
   className?: string;
 }) {
   const tab = (on: boolean) =>
-    `px-3 py-1.5 text-sm transition-colors ${on ? "bg-surface-700 font-semibold text-text-primary" : "text-text-secondary"}`;
+    `inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors ${on ? "bg-surface-800 font-medium text-text-primary" : "text-text-secondary"}`;
   return (
-    <div
-      role="group"
-      aria-label="View"
-      className={`inline-flex overflow-hidden rounded-md border border-surface-700 bg-surface-900/95 ${className}`}
-    >
+    <div role="group" aria-label="View" className={`inline-flex shrink-0 gap-1 ${className}`}>
       {onRead && (
         <button
           type="button"
@@ -36,7 +29,8 @@ export function PhoneViewSwitch({
           className={tab(reading && !forYou)}
           onClick={onRead}
         >
-          Read
+          <MessageSquare size={15} aria-hidden />
+          Chat
         </button>
       )}
       <button
@@ -46,6 +40,7 @@ export function PhoneViewSwitch({
         className={tab(!reading && !forYou)}
         onClick={onTerminal}
       >
+        <SquareTerminal size={15} aria-hidden />
         Terminal
       </button>
       {onForYou && (

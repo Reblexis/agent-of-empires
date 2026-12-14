@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { SessionResponse } from "../lib/types";
 import { DEFAULT_PERSISTENT_TERMINALS, normalizePersistentTerminalLimit } from "../lib/persistentTerminals";
 import { ForYouPane } from "./ForYouPane";
 import { PhoneViewSwitch } from "./PhoneViewSwitch";
-import { safeSetItem } from "../lib/safeStorage";
-import { TerminalView, PHONE_VIEW_KEY } from "./TerminalView";
+import { canChat } from "../lib/session";
+import { TerminalView } from "./TerminalView";
 
 interface Props {
   profile?: string;
   active?: boolean;
   readOnly?: boolean;
+  workspaceForYou?: boolean;
   activeSessionId: string;
   sessions: SessionResponse[];
   persistent: boolean;
@@ -20,12 +21,14 @@ export function TerminalSessionStack({
   profile,
   active = true,
   readOnly,
+  workspaceForYou,
   activeSessionId,
   sessions,
   persistent,
   maxPersistentTerminals = DEFAULT_PERSISTENT_TERMINALS,
 }: Props) {
-  const [queue, setQueue] = useState<{ unreadable?: string } | null>(null);
+  const [showingQueue, setQueue] = useState(false);
+  const chooseView = useRef<((read: boolean) => void) | null>(null);
   const [recentIds, setRecentIds] = useState<string[]>([]);
   const limit = normalizePersistentTerminalLimit(maxPersistentTerminals);
   const sessionsById = useMemo(() => new Map(sessions.map((session) => [session.id, session])), [sessions]);
@@ -57,17 +60,17 @@ export function TerminalSessionStack({
   if (!activeSession) return null;
 
   const leave = (read: boolean) => {
-    safeSetItem(PHONE_VIEW_KEY, read ? "read" : "terminal");
-    setQueue(null);
+    chooseView.current?.(read);
+    setQueue(false);
   };
-  const pane = queue && (
+  const pane = showingQueue && (
     <div className="absolute inset-0 flex min-h-0 flex-col">
       <div className="flex justify-end border-b border-surface-700/60 bg-surface-900 px-2 py-1.5">
         <PhoneViewSwitch
           reading={false}
           forYou
           forYouCount={activeSession.for_you}
-          onRead={queue.unreadable !== activeSessionId ? () => leave(true) : undefined}
+          onRead={canChat(activeSession) ? () => leave(true) : undefined}
           onTerminal={() => leave(false)}
           onForYou={() => {}}
         />
@@ -91,8 +94,7 @@ export function TerminalSessionStack({
       {visibleIds.map((sessionId) => {
         const session = sessionsById.get(sessionId);
         if (!session) return null;
-        const selected = sessionId === activeSessionId;
-        if (selected && queue) return null;
+        const selected = sessionId === activeSessionId && !showingQueue;
         return (
           <div
             key={sessionId}
@@ -104,7 +106,10 @@ export function TerminalSessionStack({
             }
           >
             <TerminalView
-              onShowForYou={(canRead) => setQueue({ unreadable: canRead ? undefined : sessionId })}
+              chooseView={sessionId === activeSessionId ? chooseView : undefined}
+              onShowForYou={() => setQueue(true)}
+              workspaceForYou={workspaceForYou}
+              readOnly={readOnly}
               session={session}
               active={active && selected}
             />

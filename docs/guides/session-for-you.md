@@ -236,7 +236,7 @@ shows saved drafts belonging to sessions in the current profile.
   beside the terminal ([Dashboard](web/dashboard.md)). It is added once to
   every layout; closing it is remembered, and the top bar reopens it. Its
   title carries the number of open items.
-- **Phone**: a **For you N** button beside Read and Terminal at the top of
+- **Phone**: a **For you N** button beside Chat and Terminal at the top of
   every terminal session opens the queue full screen.
 - **Session list**: a row whose session has open items shows their number.
 - **This session order**: Needs you items first, then For you and Done items, each group

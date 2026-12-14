@@ -122,3 +122,7 @@ export function isSessionActive(
     isFreshIdle(session, windowMs)
   );
 }
+
+export function canChat(session: SessionResponse) {
+  return !session.is_sandboxed && ["claude", "codex"].includes(session.tool);
+}
