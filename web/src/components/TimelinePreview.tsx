@@ -17,6 +17,7 @@ export function TimelinePreview({ node, details }: { node: TaskNode; details?: s
   const description = descriptionRest(task.description);
   return (
     <TaskCardBody
+      fullCriteria
       number={task.number}
       title={task.title}
       ring={<TimelineRing node={node} />}

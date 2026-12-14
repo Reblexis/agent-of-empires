@@ -1,7 +1,7 @@
 import { useLayoutEffect, useEffect, useState, useMemo, useRef, type ReactNode } from "react";
 import { useLocation, useInRouterContext } from "react-router-dom";
 import { CalendarDays, ChevronRight } from "lucide-react";
-import { useHoverCard } from "../hooks/useHoverCard";
+import { restoreTaskFocus, useHoverCard } from "../hooks/useHoverCard";
 import { getPlannerTimeline } from "../lib/api";
 import { validPlannerSnapshot, wallNow, type PlannerSnapshot } from "../lib/plannerTimeline";
 import { requestOpenSession, type TaskVisit } from "../lib/sessionRoute";
@@ -55,9 +55,10 @@ export function TaskLink({
         aria-label={row?.timeline ? node?.task.title : undefined}
         {...hover.handlers}
         onFocus={(event) => {
-          if (!row?.timeline || event.currentTarget.matches(":focus-visible")) hover.focus();
+          if (!("restoring" in event.currentTarget.dataset) && event.currentTarget.matches(":focus-visible"))
+            hover.focus();
         }}
-        onBlur={hover.dismiss}
+        onBlur={hover.leave}
         onClick={(e) => {
           e.preventDefault();
           hover.dismiss();
@@ -310,7 +311,7 @@ export function TaskBrowser({
     if (!ready || !article || !restore) return;
     const links = article.querySelectorAll<HTMLAnchorElement>(`a[href="#task-${restore.child}"]`);
     article.scrollTop = restore.top;
-    links[restore.occurrence]?.focus({ preventScroll: true });
+    restoreTaskFocus(links[restore.occurrence]);
   }, [ready, restore]);
   const visit = (number: number, owner?: string, anchor?: HTMLAnchorElement) => {
     const at = trail.findIndex((v) => v.number === number);
@@ -337,6 +338,20 @@ export function TaskBrowser({
       requestOpenSession(sessionId, undefined, onBack ? [] : next);
     }
   };
+  useEffect(() => {
+    if (!back && !onBack) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.repeat || event.isComposing) return;
+      const article = pane.current;
+      if (!article || article.closest("[hidden], [inert]") || document.querySelector('[aria-modal="true"]')) return;
+      if (event.target instanceof Element && event.target !== document.body && !article.contains(event.target)) return;
+      event.preventDefault();
+      if (back) visit(back);
+      else onBack?.();
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  });
   const zone = snapshot?.timeZone ?? "UTC";
   const wall = wallNow(now, zone);
   const link = (number: number, children?: ReactNode, row?: LinkRow) => (

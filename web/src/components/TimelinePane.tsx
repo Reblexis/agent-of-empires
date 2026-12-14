@@ -1,3 +1,4 @@
+import { restoreTaskFocus } from "../hooks/useHoverCard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getPlannerTimeline, setPlannerTaskStatus } from "../lib/api";
 import { bound, validPlannerSnapshot, wallNow, type PlannerSnapshot } from "../lib/plannerTimeline";
@@ -292,7 +293,7 @@ export function TimelinePane({
       sessions.some((s) => s.id === previous && !s.archived_at && !s.trashed_at)
     )
       requestOpenSession(previous, undefined, []);
-    origin.current?.anchor.focus({ preventScroll: true });
+    restoreTaskFocus(origin.current?.anchor);
     origin.current = null;
   };
   const [chosen, setView] = useState<"tasks" | "replay">(() =>
@@ -419,6 +420,7 @@ export function TimelinePane({
   const timeline = (
     <div
       hidden={inspected !== null}
+      data-task-list=""
       data-testid="planner-timeline"
       className="flex-1 min-h-0 overflow-y-auto bg-surface-900 text-left px-1 py-3"
     >

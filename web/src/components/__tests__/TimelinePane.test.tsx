@@ -333,7 +333,7 @@ it("an open task shows its done criteria, and the rest of the task on a tap or o
     return shown;
   };
   expect(card(42).textContent).toBe(
-    "42Synthetic review20% doneDone when the review is sent.13:00 to 15:00\n20% done · 30m in · 1h 30m left\nMain session: ControlRead the notes first.",
+    "42Synthetic review20% doneDone when the review is sent.13:00 to 15:00\n20% done · 30m in · 1h 30m left\nMain session: ControlRead the notes first.Open details",
   );
   expect(card(46).textContent).toContain("Done when it is later.");
   expect(details.querySelector("span")!.className).toContain("line-clamp-2");
@@ -379,7 +379,14 @@ it("opens history without a session and returns through subtasks to the expanded
   await flush();
   fireEvent.click(screen.getByRole("button", { name: /Show #42/ }));
   const title = screen.getByRole("link", { name: parent.title });
-  fireEvent.click(title);
+  fireEvent.mouseEnter(title);
+  act(() => vi.advanceTimersByTime(300));
+  const action = screen.getByRole("button", { name: "Open details" });
+  fireEvent.mouseLeave(title);
+  fireEvent.mouseEnter(action);
+  act(() => vi.advanceTimersByTime(300));
+  expect(action.isConnected).toBe(true);
+  fireEvent.click(action);
   await flush();
   expect(get).toHaveBeenLastCalledWith(expect.any(AbortSignal), 42);
   const info = within(screen.getByTestId("task-info"));
@@ -392,12 +399,20 @@ it("opens history without a session and returns through subtasks to the expanded
   fireEvent.click(info.getByRole("link", { name: /Copy review/ }));
   await flush();
   expect(screen.getByRole("heading", { name: "Copy review" })).toBeTruthy();
-  fireEvent.click(screen.getByText("← #42"));
+  const parentLink = screen.getByText("← #42");
+  fireEvent.mouseEnter(parentLink);
+  act(() => vi.advanceTimersByTime(300));
+  const preview = screen.getByRole("button", { name: "Open details" });
+  act(() => preview.focus());
+  fireEvent.keyDown(preview, { key: "Escape" });
+  expect(screen.queryByTestId("task-hover-card")).toBeNull();
+  expect(document.activeElement).toBe(parentLink);
+  fireEvent.keyDown(parentLink, { key: "Escape" });
   await flush();
   const restored = screen.getByTestId("task-info");
   expect(restored.scrollTop).toBe(137);
   expect(document.activeElement).toBe(within(restored).getByRole("link", { name: /Copy review/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Back to Timeline" }));
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   expect(document.activeElement).toBe(title);
   expect(screen.getByRole("link", { name: "Copy review" })).toBeTruthy();
   expect(mark).not.toHaveBeenCalled();
