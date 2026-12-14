@@ -133,7 +133,7 @@ The daemon keeps recording live Codex thread IDs when all [session pollers](docs
 
 Use [`aoe central`](docs/guides/central-pause.md) to check Central while its sidebar switch is hidden.
 
-[For you](docs/guides/session-for-you.md#global-and-this-session) shows the same cards across the served profile or in one session. Plain `aoe serve` follows the default profile. Daily goals can rank them separately in Global.
+[For you](docs/guides/session-for-you.md#global-and-this-session) shows the same cards across the served profile or in one session. Plain `aoe serve` follows the default profile. Daily goals can rank them separately in Global. Starting a terminal keeps the focused answer box active.
 
 Select a task in Timeline or Task info to follow its session and open [Task info](docs/guides/web/dashboard.md#task-info). For a task with several owners, select its session count to choose one. Hover or focus a link to preview it and choose **Open details**. Escape closes the preview or goes back one level. Back restores the previous session and focuses the link you followed. Task info shows the task description, open HTML notes with live task names, status, progress and time left for intended work, including completed tasks, [Utility](docs/guides/task-utility.md) with task-specific forecasts, uncertainty and shared effects, and a dated log. You can [refresh forecasts](docs/guides/task-utility.md#refresh) manually or let the schedule run. [Writing notes](docs/guides/web/dashboard.md#writing-task-notes) keeps updates and reasons with the task across sessions and daemon restarts. Desktop and phone share them within a profile.
 

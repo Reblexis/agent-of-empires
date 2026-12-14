@@ -1,7 +1,7 @@
 import { makePatch } from "./helpers/patch";
 import { test, expect, observeFor } from "./helpers/mockedTest";
 import type { Page } from "@playwright/test";
-import { clickSidebarSession } from "./helpers/sidebar";
+import { clickSidebarSession, openMobileSidebar } from "./helpers/sidebar";
 import { mockTerminalApis } from "./helpers/terminal-mocks";
 import { activateDiffTab } from "./helpers/diffMocks";
 
@@ -54,6 +54,37 @@ async function blurAll(page: Page) {
 // ────────────────────────────────────────────────────────────────────
 test.describe("Cmd/Ctrl+` desktop", () => {
   test.use({ viewport: { width: 1280, height: 800 }, hasTouch: false });
+
+  test("a terminal finishing startup cannot take a For you reply", async ({ page }) => {
+    const handle = await mockTerminalApis(page, { sessionFields: { for_you: 1 } });
+    const item = {
+      session_id: "pinch-test",
+      session_title: "Origin",
+      n: 7,
+      global_score: 5,
+      posted_at: "2026-12-10T18:00:00Z",
+      state: "answer",
+      score: 5,
+      line: "Compare",
+    };
+    await page.route("**/for-you", (r) => r.fulfill({ json: { items: [item] } }));
+    let start!: () => void;
+    const pending = new Promise<void>((resolve) => (start = resolve));
+    await page.route("**/api/sessions/*/ensure", async (route) => {
+      await pending;
+      await route.fulfill({ json: { ok: true } });
+    });
+    await page.goto("/");
+    await clickSidebarSession(page, "pinch-test");
+    const box = page.getByTestId("for-you-item").getByRole("textbox");
+    await box.click();
+    await expect(box).toBeFocused();
+    start();
+    await handle.waitForLiveReady();
+    await page.keyboard.type("Saved reply");
+    await expect(box).toHaveValue("Saved reply");
+    expect(handle.liveInput).toHaveLength(0);
+  });
 
   test("toggles between agent and paired with the right panel open, stably under rapid presses", async ({ page }) => {
     await mockTerminalApis(page);
@@ -203,7 +234,7 @@ test.describe("Cmd/Ctrl+` mobile", () => {
   test("toggle works correctly on a mobile viewport", async ({ page }) => {
     await mockTerminalApis(page);
     await page.goto("/");
-    await page.getByRole("button", { name: "Toggle sidebar" }).click();
+    await openMobileSidebar(page);
     await openSession(page);
 
     // #1452: one full-viewport pane; the chord promotes a single paired instance.
@@ -220,7 +251,7 @@ test.describe("Cmd/Ctrl+` mobile", () => {
   test("Ctrl+Q returns from the mobile keyboard proxy without sending a terminal control byte", async ({ page }) => {
     const terminal = await mockTerminalApis(page);
     await page.goto("/");
-    await page.getByRole("button", { name: "Toggle sidebar" }).click();
+    await openMobileSidebar(page);
     await openSession(page);
     await terminal.waitForLiveReady();
 

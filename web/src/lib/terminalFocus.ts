@@ -15,18 +15,19 @@ export function dispatchFocusTerminal(target: TerminalFocusTarget) {
 }
 
 // A focus intent for a target that is not mounted yet, consumed when it mounts.
-let pendingFocus: TerminalFocusTarget | null = null;
+let pendingFocus: { target: TerminalFocusTarget; origin: Element | null } | null = null;
 
 export function setPendingTerminalFocus(target: TerminalFocusTarget) {
-  pendingFocus = target;
+  pendingFocus = { target, origin: document.activeElement };
 }
 
 export function consumePendingTerminalFocus(target: TerminalFocusTarget): boolean {
-  if (pendingFocus === target) {
-    pendingFocus = null;
-    return true;
-  }
-  return false;
+  if (pendingFocus?.target !== target) return false;
+  const { origin } = pendingFocus;
+  pendingFocus = null;
+  // A reply or preview opened during startup takes precedence over the earlier session selection.
+  const current = document.activeElement;
+  return current === origin || !current?.matches("textarea, input, select, iframe, [contenteditable=true]");
 }
 
 // Focus the new session's input (composer or xterm) now or when it mounts. Skipped on coarse pointers so a session swap never pops the keyboard.

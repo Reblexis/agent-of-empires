@@ -190,6 +190,8 @@ The box grows with what you write;
 Enter sends, Shift+Enter starts a new line. The answer reaches the session as
 a message from you naming the item: `Re "<line>": <answer>`.
 
+- Once you focus an answer box, a terminal finishing startup leaves focus and
+  subsequent typing in that box.
 - **Sending never waits on the terminal.** An answer is taken at once,
   whatever the session is doing and whatever is in its terminal input box. It
   reaches the agent the way [`aoe send`](send-queue.md) does: through the

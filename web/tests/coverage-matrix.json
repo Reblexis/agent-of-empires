@@ -1189,6 +1189,7 @@
     },
     {
       "id": "sidebar.terminal-focus-handoff",
+      "notes": "A late terminal startup preserves focus and typing in a For you answer.",
       "kind": "mocked-playwright",
       "risk": "medium",
       "specs": ["tests/terminal-focus-shortcut.spec.ts", "src/hooks/useKeyboardShortcuts.test.ts"],
@@ -1198,6 +1199,7 @@
         "web/src/components/sidebar/SessionRow.tsx",
         "web/src/components/DockGroups.tsx",
         "web/src/lib/dockColumns.ts",
+        "web/src/lib/terminalFocus.ts",
         "web/src/hooks/useKeyboardShortcuts.ts",
         "web/src/lib/shortcuts.ts"
       ]
