@@ -93,7 +93,6 @@ function open(sessionId = "s") {
   return hook;
 }
 
-// eslint-disable-next-line no-control-regex
 const shown = (hook: ReturnType<typeof open>) =>
   hook.result.current.state.frame!.lines!.map((l) => l.replace(/\x1b\[0m/g, ""));
 // A download that just finished is not repeated within this long.
@@ -185,6 +184,20 @@ describe("useLiveTerminal scrollback download", () => {
     settle();
     sendFrame(ws, lines(1000, 5000), 1000, 2);
     expect(ws.windows().at(-1)).toBe(4000);
+  });
+
+  it("keeps Codex scrollback readable during resize and releases the latest prompt on return to live", () => {
+    const hook = open();
+    const ws = last();
+    act(() => hook.result.current.sendResize(80, 2));
+    sendFrame(ws, lines(100), 100, 100);
+    act(() => hook.result.current.enterReading());
+    act(() => hook.result.current.sendResize(90, 2));
+    sendFrame(ws, lines(110), 110, 2, { cursor: { x: 4, y: 0 } });
+    expect(shown(hook)[0]).toBe("line 0");
+    act(() => hook.result.current.returnToLive(LIVE_WINDOW));
+    expect(shown(hook)[0]).toBe("line 108");
+    expect(hook.result.current.state.frame?.cursor).toEqual({ x: 4, y: 0 });
   });
 
   it("downloads again when the width changes, since tmux re-wraps its history", () => {

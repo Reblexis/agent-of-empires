@@ -136,7 +136,9 @@ export function useLiveTerminal(
   // Whether the frame on screen came from the stream (not a remembered or prefetched stand-in).
   const streamShownRef = useRef(false);
 
-  const { state, setState } = useSnapshotStore(() => INITIAL_STATE);
+  // A partial window is current at the prompt but would replace a reader's rows with a blank spacer.
+  // Keep the last complete view separate from both the live screen and the cache being rebuilt.
+  const { state, setState } = useSnapshotStore<LiveTerminalState & { readingFrame?: LiveFrame }>(() => INITIAL_STATE);
 
   // Whether this connection holds the size lock, and whether a take-over is already on its way
   // (docs/guides/web/terminal.md, "Multiple devices": the browser you use last controls the size).
@@ -482,6 +484,11 @@ export function useLiveTerminal(
           retryCount: retryCountRef.current,
           retryCountdown: 0,
           frame: incoming,
+          readingFrame: merged.complete
+            ? incoming.altScreen || !incoming.history
+              ? undefined
+              : incoming
+            : prev.readingFrame,
           stats: { ...stats },
         }));
       };
@@ -678,7 +685,7 @@ export function useLiveTerminal(
   const inputSeq = useCallback(() => inputSeqRef.current, []);
 
   return {
-    state,
+    state: state.reading && state.readingFrame ? { ...state, frame: state.readingFrame } : state,
     sendData,
     inputSeq,
     sendPaste,

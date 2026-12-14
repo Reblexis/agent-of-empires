@@ -1,5 +1,6 @@
 import { columnsScale, MIN_DRAWN_FIT, paneFit } from "../lib/terminalPaneFit";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { CSSProperties, RefObject } from "react";
 import type { AnsiSegment } from "../lib/ansi";
 import { computeRowLinks, LineParseCache, lineText, textWidth, wrapLine, type LinkSpan } from "../lib/liveTermLines";
@@ -413,12 +414,18 @@ export function MobileLiveTerminal({
   // One view sync per painted frame; scroll events fire per pixel.
   const viewSyncRafRef = useRef(0);
   const scheduleViewSync = useCallback(() => {
+    // A scrollbar jump can cross the entire overscan. Mount its rows before the browser paints the spacer.
+    const el = scrollerRef.current;
+    if (el && view.height > 0 && Math.abs(el.scrollTop - view.top) >= view.height) {
+      flushSync(syncView);
+      return;
+    }
     if (viewSyncRafRef.current !== 0) return;
     viewSyncRafRef.current = requestAnimationFrame(() => {
       viewSyncRafRef.current = 0;
       syncView();
     });
-  }, [syncView]);
+  }, [syncView, view]);
   useEffect(() => () => cancelAnimationFrame(viewSyncRafRef.current), []);
 
   const {
@@ -894,11 +901,11 @@ export function MobileLiveTerminal({
     pinIfWasAtBottom();
     const el = scrollerRef.current;
     const prev = anchorLayoutRef.current;
-    if (el && prev && liveDetachedRef.current && !forwardMode && prev.lineH === lineH) {
+    if (el && prev && liveDetachedRef.current && !forwardMode && (keepColumns || prev.lineH === lineH)) {
       // Shrunken content has already clamped scrollTop to the bottom; the last known position predates that.
       const clamped = el.scrollTop >= el.scrollHeight - el.clientHeight - 1;
       const from = clamped ? Math.max(el.scrollTop, prev.top) : el.scrollTop;
-      const anchor = scrollAnchor(from, el.clientHeight, prev.spacer, prev.layout, lineH);
+      const anchor = scrollAnchor(from, el.clientHeight, prev.spacer, prev.layout, prev.lineH);
       const top = anchor && anchoredScrollTop(anchor, effectiveSpacerLines, visual, lineH, prev.cols === renderCols);
       if (top != null && Math.abs(top - el.scrollTop) >= 1) el.scrollTop = top;
     }
@@ -919,6 +926,7 @@ export function MobileLiveTerminal({
     lineH,
     live,
     renderRowCount,
+    keepColumns,
     renderCols,
     cursorFromEndRef,
     liveDetachedRef,

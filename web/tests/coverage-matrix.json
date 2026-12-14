@@ -228,7 +228,12 @@
       "kind": "mocked-playwright",
       "risk": "medium",
       "specs": ["tests/live-terminal-scroll-anchor.spec.ts", "src/components/live-terminal/pacing.test.ts"],
-      "components": ["web/src/components/MobileLiveTerminal.tsx", "web/src/components/live-terminal/pacing.ts"]
+      "components": [
+        "web/src/components/MobileLiveTerminal.tsx",
+        "web/src/components/live-terminal/pacing.ts",
+        "web/src/hooks/useLiveTerminal.ts",
+        "web/src/lib/liveHistory.ts"
+      ]
     },
     {
       "id": "terminal.mobile-ime-syllable-rewrite",
