@@ -73,7 +73,43 @@ for (const phone of [false, true])
         await page.getByTestId("reading-show-terminal").click();
         await expect(page.locator('[data-term="agent"]').first()).toBeVisible();
         await nav.getByText("Task info").click();
-        await nav.getByText("Chat").click();
+        const chat = nav.getByText("Chat");
+        const cancelled = await nav.evaluate(async (bar) => {
+          const buttons = Array.from(bar.querySelectorAll("button"));
+          let requests = 0;
+          const count = () => requests++;
+          window.addEventListener("aoe:show-chat", count);
+          buttons.find((b) => b.textContent === "Chat")!.click();
+          buttons.find((b) => b.textContent === "Task info")!.click();
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          window.removeEventListener("aoe:show-chat", count);
+          return requests;
+        });
+        expect(cancelled).toBe(0);
+        await chat.evaluate((button) => {
+          button.addEventListener(
+            "click",
+            () => {
+              let frameStarted = false;
+              requestAnimationFrame(() => {
+                frameStarted = true;
+              });
+              window.addEventListener(
+                "aoe:show-chat",
+                () => {
+                  document.body.dataset.chatTiming =
+                    frameStarted && button.getAttribute("aria-pressed") === "true" ? "active" : "early";
+                },
+                { once: true },
+              );
+            },
+            { capture: true, once: true },
+          );
+        });
+        await chat.click();
+        await expect(page.locator("body")).toHaveAttribute("data-chat-timing", "active");
+        await expect(field).toBeVisible();
+        await expect(page.locator('[data-term="agent"]')).toHaveCount(0);
       } else await page.getByTestId("terminal-show-reading").click();
       await expect(field).toHaveValue("Keep the next build private.");
       await expect(page.getByText("Read Release hash matches running process. Bash")).toBeVisible();

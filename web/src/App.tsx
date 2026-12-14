@@ -1049,6 +1049,15 @@ function AppContent({
     return () => cancelAnimationFrame(id);
   }, [singlePane, rightPanelView]);
 
+  // A queued Chat tap belongs to the mounted agent, even if navigation changes before paint.
+  const chatFrame = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    return () => {
+      if (chatFrame.current !== null) cancelAnimationFrame(chatFrame.current);
+      chatFrame.current = null;
+    };
+  }, [activeSessionId, singlePane, fullPageView, sidebarOpen, rightPanelView]);
+
   const focusKeyboardProxy = () => {
     if (window.innerWidth < 768 && navigator.maxTouchPoints > 0) {
       keyboardProxyRef.current?.focus();
@@ -2687,7 +2696,10 @@ function AppContent({
                     handlePickView(view);
                   });
                 }
-                window.dispatchEvent(new CustomEvent("aoe:show-chat"));
+                chatFrame.current ??= requestAnimationFrame(() => {
+                  chatFrame.current = null;
+                  window.dispatchEvent(new CustomEvent("aoe:show-chat"));
+                });
                 return;
               }
               setSidebarOpen(view === "sessions");
