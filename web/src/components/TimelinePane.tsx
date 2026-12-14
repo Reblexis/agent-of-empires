@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getPlannerTimeline, setPlannerTaskStatus } from "../lib/api";
 import { bound, validPlannerSnapshot, wallNow, type PlannerSnapshot } from "../lib/plannerTimeline";
 import { safeGetItem, safeSetItem } from "../lib/safeStorage";
-import { requestOpenSession } from "../lib/sessionRoute";
+import { requestOpenSession, type TaskVisit } from "../lib/sessionRoute";
 import { TaskBrowser, TaskLink } from "./TaskInfoPane";
 import { flushSync } from "react-dom";
 import { TimelineRing } from "./TimelinePreview";
@@ -282,14 +282,14 @@ export function TimelinePane({
   /** The session open in this browser; its task is marked `here`. */
   openSessionId?: string | null;
 }) {
-  const [inspected, setInspected] = useState<number | null>(null);
+  const [inspected, setInspected] = useState<TaskVisit | null>(null);
   const origin = useRef<{ anchor: HTMLAnchorElement; sessionId: string | null } | null>(null);
   const returnToTimeline = () => {
     flushSync(() => setInspected(null));
     const previous = origin.current?.sessionId;
     if (
       previous &&
-      previous !== openSessionId &&
+      (previous !== openSessionId || previous !== inspected?.sessionId) &&
       sessions.some((s) => s.id === previous && !s.archived_at && !s.trashed_at)
     )
       requestOpenSession(previous, undefined, []);
@@ -392,7 +392,7 @@ export function TimelinePane({
           inspect: (number, anchor, owner) => {
             origin.current = { anchor, sessionId: openSessionId };
             if (owner) requestOpenSession(owner, undefined, []);
-            setInspected(number);
+            setInspected({ number, sessionId: owner ?? openSessionId });
           },
           now: wall,
           timeZone: snapshot.timeZone,
@@ -533,7 +533,8 @@ export function TimelinePane({
         <TaskBrowser
           session={sessions.find((s) => s.id === openSessionId) ?? null}
           sessions={sessions}
-          selected={inspected}
+          selected={inspected.number}
+          initialTrail={[inspected]}
           readOnly={readOnly}
           onBack={returnToTimeline}
         />
