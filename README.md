@@ -133,7 +133,7 @@ The daemon keeps recording live Codex thread IDs when all [session pollers](docs
 
 Use [`aoe central`](docs/guides/central-pause.md) to check Central while its sidebar switch is hidden.
 
-[For you](docs/guides/session-for-you.md#global-and-this-session) shows the same cards across the served profile or in one session. Plain `aoe serve` follows the default profile. Daily goals can rank them separately in Global. Starting a terminal keeps the focused answer box active. [Codex replies](docs/guides/codex-automated-delivery.md#shared-lifecycle-worker) wait up to two seconds for a busy session, recheck the original thread and keep the draft on failure. Both tabs distinguish a busy session from a rejected reply and automatically recheck pending receipts against the original thread while visible. Failures appear once beside the reply.
+[For you](docs/guides/session-for-you.md#global-and-this-session) shows the same cards across the served profile or in one session. Plain `aoe serve` follows the default profile. Daily goals can rank them separately in Global. Starting a terminal keeps the focused answer box active. [Codex replies](docs/guides/codex-automated-delivery.md#shared-lifecycle-worker) wait up to two seconds for a busy session, recheck the original thread and keep the draft on failure. Both tabs distinguish a busy session from a rejected reply and automatically recheck pending receipts against the original thread while visible, even with an older installed sender. Failures appear once beside the reply.
 
 On phones, the keyboard button and joystick sit below [terminal output](docs/guides/web/terminal.md). The live prompt stays visible when the keys wrap. Tapping the joystick edge leaves nearby controls alone.
 

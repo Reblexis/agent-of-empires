@@ -74,11 +74,37 @@ async function until(predicate, description, timeout=15000) {
   }));
   await new Promise(r=>rpc.listen(storeSocket,r));
   const portServer=http.createServer();await new Promise(r=>portServer.listen(0,'127.0.0.1',r));const port=portServer.address().port;await new Promise(r=>portServer.close(r));
+  if(process.env.AOE_TEST_RECEIPT_ONLY && !env.AOE_CODEX_QUEUE_HELPER){
+    env.AOE_CODEX_QUEUE_HELPER=path.join(root,'legacy-sender.cjs');
+    fs.writeFileSync(env.AOE_CODEX_QUEUE_HELPER,"throw new Error('Unsupported receipt option');");
+  }
   const log=fs.openSync(path.join(root,'server.log'),'w');
   child=spawn(binary,['serve','--host','127.0.0.1','--port',String(port),'--no-auth'],{env,stdio:['ignore',log,log]});fs.closeSync(log);
   const base='http://127.0.0.1:'+port;
   await until(async()=>{if(child.exitCode!==null)throw new Error('Fixture daemon exited: '+fs.readFileSync(path.join(root,'server.log'),'utf8').slice(-3000));try{return(await fetch(base+'/api/sessions')).ok;}catch{return false;}},'isolated HTTP bind',30000);
   async function post(route,body){const r=await fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json',...(route.startsWith('/api/inbox/')?{Authorization:'Bearer synthetic-fixture-key'}:{})},body:JSON.stringify(body)});const raw=await r.text();let j;try{j=JSON.parse(raw);}catch{j={message:raw};}receipts.push({route,status:r.status,queued:j.queued,recorded:j.recorded,images:j.images});return {status:r.status,json:j};}
+  // The installed sender can predate receipt support. A GET still checks native history.
+  const posted='2026-12-14T05:17:35.043741719Z';
+  const deliveryId='for-you-answer:'+sid+':'+posted;
+  const text='Already delivered';
+  const identity={sessionId:sid,threadId:tid,deliveryId,text,store:native};
+  fs.mkdirSync(env.AOE_CODEX_QUEUE_STATE_DIR,{recursive:true});
+  const journal=path.join(env.AOE_CODEX_QUEUE_STATE_DIR,sha(deliveryId)+'.json');
+  fs.writeFileSync(journal,JSON.stringify({identity,state:'acknowledged',receipt:{disposition:'queued'}}));
+  const lookup=async digest=>{
+    const response=await fetch(base+'/api/sessions/'+sid+'/for-you/receipt/'+encodeURIComponent(posted)+'/'+digest);
+    assert.equal(response.status,200);
+    return (await response.json()).stage;
+  };
+  const entry={type:'userMessage',clientId:'another',content:[{type:'text',text}]};
+  history.push({items:[entry]});
+  assert.equal(await lookup(sha(text)),'unknown');
+  entry.clientId=deliveryId;
+  assert.equal(await lookup(sha('wrong')),'unknown');
+  assert.equal(await lookup(sha(text)),'received','delivered replies stay unknown with an older installed sender');
+  assert.equal(adds,0);assert.equal(queueStarts,0);
+  history.pop();
+  if(process.env.AOE_TEST_RECEIPT_ONLY) return;
   const beforePin=queue.length;
   const wrongPin=await post('/api/inbox/message',{text:'Pinned instruction',delivery_id:'fixture:pinned:1',expected_owner:'2222222222222222',images:[{data:png.toString('base64')}]});
   assert.equal(wrongPin.status,503,'an owner change after caller binding must hold before queueing');assert.equal(wrongPin.json.error.code,'owner_mismatch');assert.equal(queue.length,beforePin);assert.equal(fs.existsSync(path.join(project,'.aoe-pasted-images')),false,'owner mismatch must not stage attachments');

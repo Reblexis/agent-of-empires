@@ -261,9 +261,11 @@ Native queue acceptance is reported as <code>queued</code>; positive
 history reconciliation is reported as <code>recorded</code>. Neither
 means execution completion.</p>
 <p>The transport is embedded in the binary.
-<code>AOE_CODEX_QUEUE_HELPER</code> may explicitly select a reviewed
-installed helper instead. <code>AOE_CODEX_QUEUE_STATE_DIR</code> selects
-the shared durable journal (default: the AoE application directory under
+<code>AOE_CODEX_QUEUE_HELPER</code> may select a reviewed installed
+helper for sends and interrupts. Receipt checks always use the embedded
+helper so an older installed sender cannot disable delivery
+verification. <code>AOE_CODEX_QUEUE_STATE_DIR</code> selects the shared
+durable journal (default: the AoE application directory under
 <code>native-deliveries</code>); all producers must share it.
 <code>AOE_CODEX_WS_MODULE</code> selects an already-installed WebSocket
 module (default: <code>ws</code>). Missing Node, Python 3, Linux lock

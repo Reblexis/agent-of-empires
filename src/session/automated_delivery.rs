@@ -192,7 +192,11 @@ async fn invoke_native(
         None => super::get_app_dir()?.join("native-deliveries"),
     };
     let mut command = tokio::process::Command::new("node");
-    if let Some(helper) = std::env::var_os("AOE_CODEX_QUEUE_HELPER") {
+    // An installed sender can predate receipt support. Keep the read protocol
+    // paired with this binary, without retrying any operation through another helper.
+    if let Some(helper) =
+        std::env::var_os("AOE_CODEX_QUEUE_HELPER").filter(|_| action != "--receipt")
+    {
         command.arg(helper);
     } else {
         command.arg("-e").arg(format!("const AOE_EMBEDDED_SOURCE={};\n{}\nmodule.exports.main(process.argv.slice(1)).catch(e=>{{console.error(e.message);process.exitCode=1;}});", serde_json::to_string(HELPER)?, HELPER.split_once('\n').map_or(HELPER, |(_, body)| body))).arg("--");
