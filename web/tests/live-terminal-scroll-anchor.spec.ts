@@ -235,9 +235,15 @@ test("Codex scrollback does not blink blank or clip during history refresh", asy
 
 test.describe("phone history", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  test("row 255 stays in place after Chat changes the terminal height", async ({ page }) => {
-    const line = lineKinds[0].line;
-    const handle = await mockTerminalApis(page, { tool: "codex", liveHistory: HISTORY, liveHistoryLine: line });
+  async function readBeforeChat(page: Page) {
+    // At 80 columns these fit. Narrowing to 76 adds twenty rows above the reader.
+    const line = (i: number) => (i <= 20 ? lineKinds[0].line(i).padEnd(79, "x") : lineKinds[0].line(i));
+    const handle = await mockTerminalApis(page, {
+      tool: "codex",
+      liveHistory: HISTORY,
+      liveHistoryLine: line,
+      extraSessions: [{ id: "other", title: "other-pane" }],
+    });
     await page.route("**/api/sessions/*/reading?*", (r) =>
       r.fulfill({ json: { available: true, messages: [{ role: "user", offset: 1, text: "Check the log" }] } }),
     );
@@ -264,21 +270,98 @@ test.describe("phone history", () => {
     await el.evaluate((n, offset) => (n.scrollTop += offset + 4), (await lineOffset(page, "0255"))!);
     await expect.poll(() => topLine(page)).toBe("0255");
     const before = (await lineOffset(page, "0255"))!;
-    for (const height of [892, 844]) {
-      const rows = handle.livePaneRows.at(-1);
+    const resize = async (width: number, height: number) => {
+      const count = handle.livePaneRows.length;
       await page.getByTestId("terminal-show-reading").tap();
       await expect(el).toHaveCount(0);
-      await page.setViewportSize({ width: 390, height });
+      await page.setViewportSize({ width, height });
       await open.tap();
-      await expect.poll(() => handle.livePaneRows.at(-1)).not.toBe(rows);
+      await expect.poll(() => handle.livePaneRows.length).toBeGreaterThan(count);
       await expect.poll(() => topLine(page)).toBe("0255");
-      // A pane repaint may briefly report a complete history shorter than the saved row.
-      await publish(189);
-      expect(await topLine(page)).toBe("0255");
-      await publish();
+    };
+    const refill = async () => {
+      const cols = handle.livePaneCols.at(-1)!;
+      const lines = Array.from({ length: HISTORY }, (_, k) => line(k + 1)).flatMap((v) =>
+        v.match(new RegExp(".{1," + cols + "}", "g"))!,
+      );
+      expect(lines.length).toBe(420);
+      await handle.pushLiveFrame({
+        ...makeLiveFrame({
+          rows: handle.livePaneRows.at(-1)!,
+          history: lines.length,
+          window: 4000,
+          line: (i) => lines[i - 1]!,
+        }),
+        cols,
+      });
+    };
+    const check = async () => {
       await expect.poll(() => topLine(page)).toBe("0255");
       expect(Math.abs((await lineOffset(page, "0255"))! - before)).toBeLessThan(1);
       await expect(page.locator("[data-live-cursor]")).toHaveCount(0);
+    };
+    return { resize, check, refill, handle, el, publish };
+  }
+
+  test("row 255 stays in place after Chat changes the terminal height", async ({ page }) => {
+    const { resize, check, handle, publish } = await readBeforeChat(page);
+    for (const height of [892, 844]) {
+      const rows = handle.livePaneRows.at(-1);
+      await resize(390, height);
+      expect(handle.livePaneRows.at(-1)).not.toBe(rows);
+      await publish(189);
+      expect(await topLine(page)).toBe("0255");
+      if (height === 892) {
+        // Wait for the short capture to replace the saved page, beyond the redraw timer.
+        await expect.poll(() => lineOffset(page, "0255")).toBeNull();
+      }
+      await publish();
+      await check();
     }
   });
+
+  test("row 255 returns after Chat narrows the grid and a short capture precedes the rewrap", async ({ page }) => {
+    const { resize, check, refill, publish } = await readBeforeChat(page);
+    await resize(370, 844);
+    await publish(189);
+    expect(await topLine(page)).toBe("0255");
+    await expect.poll(() => lineOffset(page, "0255")).toBeNull();
+    await refill();
+    await check();
+  });
+
+  for (const action of ["scroll", "type", "toolbar", "clear", "change pane"]) {
+    test("after Chat a late refill respects " + action, async ({ page }) => {
+      const { resize, refill, publish, el, handle } = await readBeforeChat(page);
+      await resize(370, 844);
+      await publish(189);
+      await expect.poll(() => lineOffset(page, "0255")).toBeNull();
+      if (action === "scroll") {
+        await el.hover();
+        await page.mouse.wheel(0, -600);
+        await expect.poll(() => el.evaluate((n) => n.scrollTop)).toBeLessThan(1500);
+        const chosen = await topLine(page);
+        expect(chosen).not.toBeNull();
+        await refill();
+        await expect.poll(() => topLine(page)).toBe(chosen);
+        return;
+      }
+      if (action === "clear") await publish(0);
+      if (action === "change pane") {
+        const count = handle.livePaneRows.length;
+        await openMobileSidebar(page);
+        await clickSidebarSession(page, "other-pane");
+        await page.getByTestId("reading-show-terminal").tap();
+        await expect.poll(() => handle.livePaneRows.length).toBeGreaterThan(count);
+      }
+      if (action === "type" || action === "toolbar") {
+        if (action === "type") await page.getByLabel("Live terminal input").press("x");
+        else await page.getByRole("button", { name: "Tab", exact: true }).tap();
+        await expect.poll(() => handle.liveInput.at(-1)?.toString()).toBe(action === "type" ? "x" : "\t");
+      }
+      await refill();
+      await expect.poll(() => el.evaluate((n) => n.scrollHeight - n.clientHeight - n.scrollTop)).toBeLessThan(2);
+      await expect(page.locator("[data-live-cursor]")).toHaveCount(1);
+    });
+  }
 });

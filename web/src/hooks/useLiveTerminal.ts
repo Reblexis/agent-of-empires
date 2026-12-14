@@ -483,12 +483,12 @@ export function useLiveTerminal(
             }, wait);
         }
         syncWindow();
-        // A height change can briefly expose a complete but truncated capture while the
+        // A grid change can briefly expose a complete but truncated capture while the
         // agent redraws. Keep the saved page through one refresh, without blocking live input.
         const redrawing =
           saved &&
-          saved.rows !== incoming.rows &&
-          saved.cols === incoming.cols &&
+          (saved.rows !== incoming.rows || saved.cols !== incoming.cols) &&
+          incoming.history > 0 &&
           !incoming.altScreen &&
           saved.history + saved.rows > incoming.history + incoming.rows;
         if (merged.complete) {
@@ -603,6 +603,16 @@ export function useLiveTerminal(
     ws.send(encodeControl({ type: "claim" }));
   }, []);
 
+  const returnToLive = useCallback(
+    (rows: number) => {
+      if (!readingRef.current) return;
+      readingRef.current = false;
+      if (rows > 0) setWindowInternal(rows);
+      setState((prev) => ({ ...prev, reading: false }));
+    },
+    [setState, setWindowInternal],
+  );
+
   const sendInput = useCallback(
     (message: Uint8Array<ArrayBuffer> | string): boolean => {
       const ws = wsRef.current;
@@ -610,6 +620,7 @@ export function useLiveTerminal(
         claimSize();
         if (typeof message !== "string") inputSeqRef.current += 1;
         ws.send(message);
+        returnToLive(0);
         return true;
       }
       const size = (item: Uint8Array | string) =>
@@ -618,9 +629,10 @@ export function useLiveTerminal(
       const used = pending.reduce((total, item) => total + size(item), 0);
       if (size(message) > MAX_PENDING_INPUT_BYTES - used) return false;
       pending.push(message);
+      returnToLive(0);
       return true;
     },
-    [claimSize],
+    [claimSize, returnToLive],
   );
 
   const sendData = useCallback((data: string) => sendInput(new TextEncoder().encode(data)), [sendInput]);
@@ -676,16 +688,6 @@ export function useLiveTerminal(
     readingRef.current = true;
     setState((prev) => ({ ...prev, reading: true }));
   }, [setState]);
-
-  const returnToLive = useCallback(
-    (rows: number) => {
-      if (!readingRef.current) return;
-      readingRef.current = false;
-      if (rows > 0) setWindowInternal(rows);
-      setState((prev) => ({ ...prev, reading: false }));
-    },
-    [setState, setWindowInternal],
-  );
 
   const manualReconnect = useCallback(() => {
     if (retryTimerRef.current) clearTimeout(retryTimerRef.current);

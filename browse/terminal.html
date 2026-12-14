@@ -311,13 +311,16 @@ half the frame's history lines, since a few lines (a blank row, a
 repeated tool line) can match by chance. Anything shorter downloads the
 copy again.</li>
 <li>Returning from Chat keeps the same history line at the same offset
-while the terminal adjusts to a new viewport height. A shorter history
-during redraw gets one refresh interval to recover before replacing the
-saved view. While you are scrolled up, your reading position stays where
-it is when a new turn prints, however much arrives at once and even when
-the agent prints an earlier reply again below it; the view follows the
-newest line only when you were already at the bottom, and the "Back to
-live" pill takes you there.</li>
+through height changes and width rewraps. A shorter history can replace
+the saved view after a refresh interval. If the missing lines return
+later, the terminal restores the reader’s place by matching the text in
+that pane. Scrolling, sending input, returning to live, clearing history
+or changing panes cancels the pending recovery. While you are scrolled
+up, your reading position stays where it is when a new turn prints,
+however much arrives at once and even when the agent prints an earlier
+reply again below it; the view follows the newest line only when you
+were already at the bottom, and the "Back to live" pill takes you
+there.</li>
 <li>New output never empties the view above it: a message arriving while
 you read leaves every line before it in place. A downloaded copy stays
 whole as new lines join it, so it is not downloaded again only because

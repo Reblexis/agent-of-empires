@@ -228,7 +228,7 @@
     {
       "id": "terminal.live-scroll-anchor",
       "kind": "mocked-playwright",
-      "risk": "medium",
+      "risk": "high",
       "specs": [
         "tests/live-terminal-scroll-anchor.spec.ts",
         "src/components/live-terminal/pacing.test.ts",

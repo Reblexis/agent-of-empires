@@ -12,6 +12,8 @@ import { useTerminalGestureBoundary } from "../hooks/useTerminalGestureBoundary"
 import { useSelectionHold } from "../hooks/useSelectionHold";
 import {
   anchoredScrollTop,
+  recoveredScrollTop,
+  type ScrollAnchor,
   FrameTimingProbe,
   mountedBlocks,
   scrollAnchor,
@@ -789,12 +791,16 @@ export function MobileLiveTerminal({
   // Loaded lines wrap to more rows than the spacer rows they replace, and trimming the oldest scrollback removes
   // rows, so either would move a detached reader's text; restore the line they were reading.
   const anchorLayoutRef = useRef<{
+    key: string | undefined;
     spacer: number;
     layout: RowLayout;
     lineH: number;
     top: number;
     cols: number;
   } | null>(null);
+  // The browser clamps the scroller when the saved page disappears. Keep just its
+  // text context and fractional offset until the same pane supplies those lines again.
+  const missingRef = useRef<ScrollAnchor | null>(null);
   // Jump report (docs/guides/web/terminal.md, `live-terminal.jump`): a move up of more than a row with no upward
   // wheel, press, or touch on the scroller in the last JUMP_INTENT_MS is logged with the scroll geometry.
   const upIntentAtRef = useRef(Number.NEGATIVE_INFINITY);
@@ -804,10 +810,15 @@ export function MobileLiveTerminal({
     const el = scrollerRef.current;
     if (!el) return;
     const mark = () => {
+      missingRef.current = null;
       upIntentAtRef.current = performance.now();
     };
     const onWheelIntent = (e: WheelEvent) => {
       if (e.deltaY < 0) mark();
+      else if (e.deltaY > 0 && missingRef.current) {
+        missingRef.current = null;
+        if (atBottom()) jumpToLatest();
+      }
     };
     el.addEventListener("wheel", onWheelIntent, {
       capture: true,
@@ -820,7 +831,7 @@ export function MobileLiveTerminal({
       el.removeEventListener("pointerdown", mark, { capture: true });
       el.removeEventListener("touchstart", mark, { capture: true });
     };
-  }, []);
+  }, [atBottom, jumpToLatest]);
   const jumpStateRef = useRef({
     spacer: 0,
     lines: 0,
@@ -871,6 +882,11 @@ export function MobileLiveTerminal({
   const restorePendingRef = useRef(initialReadingRow != null);
   const onScrollerScroll = useCallback(() => {
     if (restorePendingRef.current) return;
+    if (missingRef.current) {
+      // Only ignore the scroll caused by this layout. A scrollbar drag wins.
+      if (anchorLayoutRef.current?.top === scrollerRef.current?.scrollTop) return;
+      missingRef.current = null;
+    }
     if (anchorLayoutRef.current && scrollerRef.current) anchorLayoutRef.current.top = scrollerRef.current.scrollTop;
     if (scrollerRef.current && !forwardModeRef.current) reportJumpIfUnasked(scrollerRef.current);
     onScroll();
@@ -900,18 +916,50 @@ export function MobileLiveTerminal({
         } else returnToLive(rowsRef.current * LIVE_WINDOW_SCREENS);
       }
     }
-    pinIfWasAtBottom();
     const el = scrollerRef.current;
-    const prev = anchorLayoutRef.current;
+    const previous = anchorLayoutRef.current;
+    const prev = previous?.key === scrollMemoryKey ? previous : null;
+    const cleared = altScreen || (frame?.history === 0 && !!prev?.layout.screenStart);
+    if (!reading || cleared || !prev || !active) missingRef.current = null;
+    if (el && readingRef.current && (cleared || !reading)) {
+      liveDetachedRef.current = false;
+      if (scrollMemoryKey) forgetReadingRow(scrollMemoryKey);
+      if (reading) returnToLive(rowsRef.current * LIVE_WINDOW_SCREENS);
+      el.scrollTop = liveScrollTarget(el);
+    }
+    pinIfWasAtBottom();
     if (el && prev && liveDetachedRef.current && !forwardMode && (keepColumns || prev.lineH === lineH)) {
       // Shrunken content has already clamped scrollTop to the bottom; the last known position predates that.
       const clamped = el.scrollTop >= el.scrollHeight - el.clientHeight - 1;
       const from = clamped ? Math.max(el.scrollTop, prev.top) : el.scrollTop;
-      const anchor = scrollAnchor(from, el.clientHeight, prev.spacer, prev.layout, prev.lineH);
-      const top = anchor && anchoredScrollTop(anchor, effectiveSpacerLines, visual, lineH, prev.cols === renderCols);
-      if (top != null && Math.abs(top - el.scrollTop) >= 1) el.scrollTop = top;
+      if (!missingRef.current) {
+        const anchor = scrollAnchor(from, el.clientHeight, prev.spacer, prev.layout, prev.lineH);
+        const top = anchor && anchoredScrollTop(anchor, effectiveSpacerLines, visual, lineH, prev.cols === renderCols);
+        if (top != null && Math.abs(top - el.scrollTop) >= 1) el.scrollTop = top;
+        if (
+          active &&
+          reading &&
+          initialReadingRow != null &&
+          !cleared &&
+          clamped &&
+          prev.top > el.scrollTop + 1 &&
+          anchor?.probe === 0 &&
+          anchor.context.length &&
+          (top == null || top > el.scrollTop + 1)
+        ) {
+          missingRef.current = anchor;
+        }
+      }
+      if (missingRef.current && !effectiveSpacerLines && visual !== prev.layout) {
+        const restored = recoveredScrollTop(missingRef.current, visual, lineH);
+        if (restored != null && restored <= el.scrollHeight - el.clientHeight) {
+          el.scrollTop = restored;
+          missingRef.current = null;
+        }
+      }
     }
     anchorLayoutRef.current = {
+      key: scrollMemoryKey,
       spacer: effectiveSpacerLines,
       layout: visual,
       lineH,
@@ -934,6 +982,12 @@ export function MobileLiveTerminal({
     liveDetachedRef,
     pinIfWasAtBottom,
     syncView,
+    active,
+    reading,
+    frame?.history,
+    altScreen,
+    scrollMemoryKey,
+    liveScrollTarget,
     initialReadingRow,
     connected,
     atBottom,

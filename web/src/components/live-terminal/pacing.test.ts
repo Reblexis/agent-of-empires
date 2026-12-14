@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anchoredScrollTop, scrollAnchor, type RowLayout } from "./pacing";
+import { anchoredScrollTop, recoveredScrollTop, scrollAnchor, type RowLayout } from "./pacing";
 
 const LINE_H = 10;
 /** Three rows tall. */
@@ -232,4 +232,16 @@ describe("scroll anchor across a relayout", () => {
     const pastTheEnd = { line: 9, fromEnd: -5, wrap: 0, fraction: 0, probe: 0, context: [] };
     expect(anchoredScrollTop(pastTheEnd, 2, layout([1, 1]), LINE_H)).toBeNull();
   });
+});
+
+it("a late refill must match the missing history, even after rewrap", () => {
+  const anchor = scrollAnchor(42, VIEW_H, 0, layout(ones(20)), LINE_H)!;
+  const unrelated = LINES.map((v) => "other " + v);
+  // Neither the old row number, an incomplete match, nor live screen text proves a refill.
+  for (const candidate of [layout(ones(20), unrelated), layout(ones(5)), layout(ones(20), LINES, 16)]) {
+    expect(recoveredScrollTop(anchor, candidate, LINE_H)).toBeNull();
+  }
+  expect(recoveredScrollTop(anchor, layout(ones(20)), LINE_H)).toBeCloseTo(42);
+  const wrapped = wrapAt(LINES, 4);
+  expect(recoveredScrollTop(anchor, layout(ones(wrapped.length), wrapped), LINE_H)).toBeCloseTo(82);
 });

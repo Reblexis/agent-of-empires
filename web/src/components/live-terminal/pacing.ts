@@ -247,6 +247,18 @@ export function anchoredScrollTop(
 ): number | null {
   const local = anchorLine(anchor, spacerLines, layout.keys, sameWidth);
   if (local < 0) return Math.max(0, spacerLines + local + anchor.fraction) * lineH;
+  return topForLine(anchor, local, spacerLines, layout, lineH);
+}
+
+/** A late refill needs a positive match in history. A reused row number or a partial
+ *  match at the end of a shorter capture is not enough to move the reader. */
+export function recoveredScrollTop(anchor: ScrollAnchor, layout: RowLayout, lineH: number): number | null {
+  const keys = layout.keys.slice(0, layout.screenStart);
+  const local = rewrappedRow(anchor.context, keys, [anchor.line]);
+  return local == null ? null : topForLine(anchor, local, 0, layout, lineH);
+}
+
+function topForLine(anchor: ScrollAnchor, local: number, spacerLines: number, layout: RowLayout, lineH: number) {
   const first = layout.lineStartRow[local];
   if (first == null) return null;
   const rows = (layout.lineStartRow[local + 1] ?? layout.source.length) - first;
