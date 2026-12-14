@@ -55,7 +55,9 @@ The session count opens the command palette with only those owners. Each name
 has a unique ID prefix. Selecting a session switches to it. Escape closes the
 palette without leaving the task. With no owner, the current session stays selected.
 Back restores the previous task, session, scroll position and focus on the link
-that opened the child. Read-only navigation grants no writes.
+that opened the child. The first Back selects the parent’s session, even when
+Timeline started in a different session. The next Back restores that original
+session. Read-only navigation grants no writes.
 Its top switches between **Tasks** and **Replay** (the choice is kept per
 browser). **Replay** plays back a day minute by minute, and loads only when chosen: the session in front, its
 task, what he sent and what came back ([activity log](../activity-log.md#replay)).

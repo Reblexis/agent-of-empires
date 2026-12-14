@@ -384,7 +384,7 @@ export function TaskBrowser({
     setTrail(next);
     if (
       sessionId &&
-      sessionId !== props.session?.id &&
+      (sessionId !== props.session?.id || sessionId !== trail.at(-1)?.sessionId) &&
       props.sessions.some((s) => s.id === sessionId && !s.archived_at && !s.trashed_at)
     ) {
       requestOpenSession(sessionId, undefined, onBack ? [] : next);

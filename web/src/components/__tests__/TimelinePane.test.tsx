@@ -425,26 +425,37 @@ it("shared task links open a unique live owner and never guess between independe
   try {
     const base = { ...snapshot.tasks[0]!, number: 2801, title: "Block", description: "Work in this block: #2813" };
     const child = { ...base, id: "b", number: 2813, title: "Build chat", description: "" };
-    get.mockResolvedValue({ ...snapshot, tasks: [base, child] });
+    const nested = { ...child, number: 2814, parent: 2813, title: "Verify chat", id: "c" };
+    get.mockResolvedValue({ ...snapshot, tasks: [base, child, nested] });
     const parent = { id: "parent01", title: "Plan", task: 2801, created_at: "2026-10-25" };
     const owner = { ...parent, id: "686cce84a1234567", title: "Chat", task: 2813 };
     const sessions = [
       parent,
       owner,
+      { ...owner, id: "verifier", task: 2814 },
       { ...owner, id: "nested01", parent_session_id: owner.id },
       { ...owner, id: "archived", archived_at: "2026-10-25" },
     ];
-    const { rerender } = render(<TimelinePane sessions={sessions as never} />);
+    const { rerender } = render(<TimelinePane sessions={sessions as never} openSessionId={parent.id} />);
     await flush();
     fireEvent.click(screen.getByRole("link", { name: "Build chat" }));
     await flush();
     expect(opened).toEqual([owner.id]);
+    rerender(<TimelinePane sessions={sessions as never} openSessionId={owner.id} />);
+    fireEvent.click(screen.getByRole("link", { name: /Verify chat/ }));
+    await flush();
+    // Back can beat the router committing the child selection.
+    fireEvent.click(screen.getByText("← #2813"));
+    await flush();
+    rerender(<TimelinePane sessions={sessions as never} openSessionId={owner.id} />);
     fireEvent.click(screen.getByRole("button", { name: "Back to Timeline" }));
+    expect(opened).toEqual([owner.id, "verifier", owner.id, parent.id]);
+    opened.length = 0;
     rerender(<TimelinePane sessions={[...sessions, { ...owner, id: "686cce84f8d14563" }] as never} />);
     await flush();
     fireEvent.click(screen.getByRole("link", { name: "Build chat" }));
     await flush();
-    expect(opened).toEqual([owner.id]);
+    expect(opened).toEqual([]);
     const choose = screen.getByRole("button", { name: "2 sessions" });
     fireEvent.click(choose);
     const dialog = screen.getByRole("dialog", { name: "Command palette" });
@@ -456,13 +467,13 @@ it("shared task links open a unique live owner and never guess between independe
     fireEvent.keyDown(within(dialog).getByRole("combobox"), { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("heading", { name: "Build chat" })).toBeTruthy();
-    expect(opened).toEqual([owner.id]);
+    expect(opened).toEqual([]);
     fireEvent.click(choose);
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "686cce84f8d14563" } });
     expect(screen.getAllByRole("option")).toHaveLength(1);
     fireEvent.click(screen.getByText("686cce84f · Chat"));
     await flush();
-    expect(opened).toEqual([owner.id, "686cce84f8d14563"]);
+    expect(opened).toEqual(["686cce84f8d14563"]);
   } finally {
     window.removeEventListener("aoe-open-session", listener);
   }
