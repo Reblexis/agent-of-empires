@@ -21,6 +21,8 @@ export interface UtilityEstimate {
   terms: string[];
   stop: number[];
   finish: number[];
+  uncertainty?: string | null;
+  shared_effects?: string | null;
 }
 
 export interface UtilitySnapshot {

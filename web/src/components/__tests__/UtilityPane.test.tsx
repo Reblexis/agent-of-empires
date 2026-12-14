@@ -366,3 +366,39 @@ it("completed task names and live status stay in the work list through connectio
   await act(async () => vi.advanceTimersByTimeAsync(5000));
   expect(screen.queryByText(/stale/i)).toBeNull();
 });
+
+it("keeps fractional weights and forecast inputs visible so the formula reproduces both totals", async () => {
+  get.mockResolvedValue({
+    ...snapshot,
+    utility: {
+      terms: snapshot.utility.terms.map((t, i) => ({ ...t, weight: i ? 0.06 : 0.02, inverse: false })),
+      divisor: 1.25,
+    },
+    estimate: { ...snapshot.estimate, stop: [40.01, 60], finish: [200, 70] },
+  });
+  render(<UtilityPane session={session} sessions={[session]} readOnly />);
+  await flush();
+  const pane = screen.getByTestId("utility-pane").textContent;
+  for (const value of ["0.02 ×", "0.06 ×", "40.01 → 200", "/ 1.25", "3.52", "6.56", "+3.04"]) {
+    expect(pane).toContain(value);
+  }
+});
+
+it("keeps uncertainty and shared effects with the viewed forecast and never adds sibling gains", async () => {
+  const evidence = { uncertainty: "Trial renewals vary", shared_effects: "Same renewal as #17, counted once" };
+  for (const [notes, unknowns] of [
+    [{}, 2],
+    [evidence, 0],
+    [{ ...evidence, uncertainty: " " }, 1],
+  ] as const) {
+    get.mockResolvedValue({ ...snapshot, source: 17, estimate: { ...snapshot.estimate, ...notes } });
+    render(<UtilityPane session={session} sessions={[session]} readOnly />);
+    await flush();
+    expect(screen.queryAllByText("Unknown")).toHaveLength(unknowns);
+    expect(screen.getByText("45.09")).toBeTruthy();
+    expect(screen.getByText("46.01")).toBeTruthy();
+    if (unknowns < 2) expect(screen.getByText(evidence.shared_effects)).toBeTruthy();
+    if (!unknowns) expect(screen.getByText(evidence.uncertainty)).toBeTruthy();
+    cleanup();
+  }
+});

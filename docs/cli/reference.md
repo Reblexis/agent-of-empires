@@ -425,7 +425,7 @@ Record a task's utility estimate when its refresh asks for one (docs/guides/task
 
 Record your best estimate of each term of a task's utility, in the order the latest refresh request listed them: the market's value at the term's date if work on the task stops now, and if it is finished. Run it whenever you think the estimate changed, asked or not
 
-**Usage:** `aoe utility estimate --stop <STOP> --finish <FINISH> <TASK>`
+**Usage:** `aoe utility estimate [OPTIONS] --stop <STOP> --finish <FINISH> <TASK>`
 
 ###### **Arguments:**
 
@@ -435,6 +435,8 @@ Record your best estimate of each term of a task's utility, in the order the lat
 
 * `--stop <STOP>` — One value per term if work stops now, comma separated
 * `--finish <FINISH>` — One value per term if the task is finished, comma separated
+* `--uncertainty <UNCERTAINTY>` — What could change this forecast. Omit if unknown
+* `--shared-effects <SHARED_EFFECTS>` — Effects counted in other tasks and the evidence for overlap. Omit if unknown
 
 
 

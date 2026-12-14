@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Task utility</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Task utility</h1>
+</header>
+<h1 id="task-utility">Task utility</h1>
+<p>The <strong>Utility</strong> section of <strong>Task info</strong>
+shows the utility of the selected session’s task: its formula, and the
+owning agent’s best estimate of it if work on the task stops now and if
+the task is finished.</p>
+<h2 id="the-formula">The formula</h2>
+<p>A task’s utility is the <code>utility</code> field the planner keeps
+on the task; aoe only reads it and never writes it. It holds
+<code>terms</code>, a <code>divisor</code> and <code>pricedBy</code>
+(the proposal that priced the task, or <code>null</code>). Each term
+names one existing market: a metric on a workspace at one of that
+metric’s own dates.</p>
+<p>The tab writes the formula as the planner holds it:</p>
+<pre><code>U = ( 90 × (1000 − Fears[2027-01-01])
+    + 30 × Social influence[2027-03-01]
+    + w × feedglade-3:Activated accounts, last 30 days[2027-01-01] ) / 800</code></pre>
+<p>A term is its weight times the metric at its date, or, for an inverse
+term, its weight times 1000 minus the metric. The workspace prefix
+appears for a market on telarchy.com (<code>feedglade-3:</code>,
+<code>telarchy:</code>); My Utility’s terms, on the fleet instance, have
+none. Each term carries its own date; there is no shared date. A term
+without a weight shows <code>w</code>, and the totals are not computed
+until every weight is set. Weights, the divisor and individual forecasts
+retain their precision. Only totals and their difference round to two
+decimals.</p>
+<p>A task without its own formula inherits the nearest ancestor’s
+formula. The source task is linked. Without either, the section shows
+that it has none. Estimates, manual and scheduled requests and progress
+belong to the viewed task. Gains are never combined. The selected
+session’s task follows <a href="session-tasks.md">session tasks</a>.</p>
+<h2 id="the-estimate">The estimate</h2>
+<p>For every term the estimate holds two values: the market’s value at
+the term’s date if work on the task stops now, and if the task is
+finished. The tab shows each term’s two values, the two totals
+(<code>Stop now</code>, <code>Finish</code>) and their difference, when
+the estimate was made and by which session, and when the next refresh is
+due.</p>
+<p>An estimate belongs to the terms it was asked for. When the task’s
+terms have changed since, the tab shows the formula without values and
+the next refresh.</p>
+<p>Each current forecast carries two independent notes.
+<strong>Uncertainty</strong> describes what could change the estimate.
+<strong>Shared effects</strong> identifies work counted in more than one
+task and the evidence for it. Each missing or blank note reads
+<code>Unknown</code>, including on older forecasts. A new estimate
+replaces both notes. A change to either note wakes a resting
+schedule.</p>
+<p>Each total uses only the viewed task’s individual term forecasts. A
+parent forecasts the joint outcome directly, counting each effect once.
+Related tasks can share a market without sharing an effect. Neither
+matching markets nor the difference between parent and child gains
+establishes overlap. Notes never adjust a total.</p>
+<h2 id="refresh">Refresh</h2>
+<p>The owning session refreshes the estimate and the task’s completion
+whenever it thinks either has changed, without being asked. aoe also
+asks it on a schedule, as a safety net.</p>
+<p>A request goes to the task’s main session (the oldest live session on
+the task whose parent is not on the same task). aoe sends it one
+message, through the same queue as <code>aoe send</code>, that lists the
+terms in order and asks it to start from each market’s price and from
+the task’s priced proposal when it has one, to set the task’s completion
+on the planner, and to record its estimate:</p>
+<pre><code>aoe utility estimate &lt;task&gt; --stop &lt;v1,v2,...&gt; --finish &lt;v1,v2,...&gt;</code></pre>
+<p>The command records the values for the terms of the latest request,
+in their order, with the time and the session it runs in, whether or not
+a request is waiting. It refuses a task that was never asked, a count of
+values that does not match the terms, and a value that is not a finite
+number.</p>
+<p>Optional <code>--uncertainty &lt;text&gt;</code> and
+<code>--shared-effects &lt;text&gt;</code> describe the forecast. The
+refresh request asks for these only where supported.</p>
+<p>A refresh is asked:</p>
+<ul>
+<li><strong>on schedule</strong>: 15 minutes after the last estimate, or
+at once for a task with no estimate for its current terms, while the
+task is active. A task is active while it is open and a live session on
+it, or on a task inside it, is running or waiting for an answer. The
+daemon checks every 5 minutes.</li>
+<li><strong>by hand</strong>: the tab’s <strong>Refresh</strong> button
+asks at once. It is not shown in read-only mode, and a task without a
+live main session cannot be refreshed.</li>
+</ul>
+<p>The schedule rests after two scheduled refreshes in a row change
+nothing: both answers repeat the previous estimate and the task’s
+completion stayed the same. It wakes when the session records a
+different estimate, the completion changes, the terms change, or the
+Refresh button is used.</p>
+<p>A request that has not been answered blocks the schedule for 30
+minutes, so a busy session is not asked twice; the tab shows when it was
+asked. The next refresh shown is 15 minutes after the last estimate, or
+the time the waiting request expires, or <code>now</code>; none is shown
+while the task is not active or the schedule rests.</p>
+<h2 id="storage-and-api">Storage and API</h2>
+<p>Requests, estimates, the completion last seen and the count of
+refreshes in a row that changed nothing are kept in
+<code>task-utility.json</code> in the app directory, by task number; aoe
+writes nothing to the planner or to the markets.</p>
+<ul>
+<li><code>GET /api/task-utility/{task}</code>:
+<code>{utility, source, terms, estimate, asked, next_at,   can_refresh}</code>,
+where <code>source</code> is the formula owner’s task number or null and
+<code>next_at</code> is <code>null</code> when no refresh is scheduled,
+<code>utility</code> is the planner’s field or <code>null</code>,
+<code>estimate</code> is <code>{at, session, terms, stop, finish}</code>
+or <code>null</code>, and <code>asked</code> is
+<code>{at, session, terms}</code> or <code>null</code>.
+<code>terms</code> are the term keys
+(<code>workspace:metric[date]</code>).</li>
+<li><code>POST /api/task-utility/{task}/refresh</code>: asks the main
+session now. <code>202</code> with <code>asked</code>; <code>404</code>
+when the planner has no utility for the task; <code>409</code> when the
+task has no live main session; refused in read-only mode.</li>
+</ul>
+</body>
+</html>

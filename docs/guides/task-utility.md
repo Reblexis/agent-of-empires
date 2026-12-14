@@ -22,7 +22,8 @@ its weight times 1000 minus the metric. The workspace prefix appears for a
 market on telarchy.com (`feedglade-3:`, `telarchy:`); My Utility's terms, on the fleet instance, have
 none. Each term carries its own date; there is no
 shared date. A term without a weight shows `w`, and the totals are not computed
-until every weight is set.
+until every weight is set. Weights, the divisor and individual forecasts
+retain their precision. Only totals and their difference round to two decimals.
 
 A task without its own formula inherits the nearest ancestor’s formula. The source task is linked. Without either, the section shows that it has none. Estimates, manual and scheduled requests and progress belong to the viewed task. Gains are never combined. The selected
 session's task follows [session tasks](session-tasks.md).
@@ -37,6 +38,18 @@ refresh is due.
 
 An estimate belongs to the terms it was asked for. When the task's terms have
 changed since, the tab shows the formula without values and the next refresh.
+
+Each current forecast carries two independent notes. **Uncertainty** describes
+what could change the estimate. **Shared effects** identifies work counted in
+more than one task and the evidence for it. Each missing or blank note reads
+`Unknown`, including on older forecasts. A new estimate replaces both notes.
+A change to either note wakes a resting schedule.
+
+Each total uses only the viewed task's individual term forecasts. A parent
+forecasts the joint outcome directly, counting each effect once. Related
+tasks can share a market without sharing an effect. Neither matching markets
+nor the difference between parent and child gains establishes overlap.
+Notes never adjust a total.
 
 ## Refresh
 
@@ -57,6 +70,9 @@ The command records the values for the terms of the latest request, in their
 order, with the time and the session it runs in, whether or not a request is
 waiting. It refuses a task that was never asked, a count of values that does
 not match the terms, and a value that is not a finite number.
+
+Optional `--uncertainty <text>` and `--shared-effects <text>` describe the
+forecast. The refresh request asks for these only where supported.
 
 A refresh is asked:
 
