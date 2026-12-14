@@ -57,6 +57,21 @@ for (const phone of [false, true])
       await expect(page.locator('[data-term="agent"]').first()).toBeVisible();
       if (phone) {
         const nav = page.getByRole("navigation", { name: "Workspace views" });
+        await expect(nav.getByText("Chat")).toHaveAttribute("aria-pressed", "true");
+        await page.evaluate(() => {
+          window.addEventListener(
+            "aoe:show-chat",
+            (event) => {
+              document.body.dataset.chatEvent = event.constructor.name;
+            },
+            { once: true },
+          );
+        });
+        await nav.getByText("Chat").tap();
+        await expect(page.locator("body")).toHaveAttribute("data-chat-event", "CustomEvent");
+        await expect(field).toHaveValue("Keep the next build private.");
+        await page.getByTestId("reading-show-terminal").click();
+        await expect(page.locator('[data-term="agent"]').first()).toBeVisible();
         await nav.getByText("Task info").click();
         await nav.getByText("Chat").click();
       } else await page.getByTestId("terminal-show-reading").click();

@@ -2675,11 +2675,13 @@ function AppContent({
             onPick={(view) => {
               if (view === "agent") {
                 // Activate the conversation before asking its session to leave Terminal.
-                flushSync(() => {
-                  setSidebarOpen(false);
-                  handlePickView(view);
-                });
-                window.dispatchEvent(new Event("aoe:show-chat"));
+                if (sidebarOpen || rightPanelView !== "agent") {
+                  flushSync(() => {
+                    setSidebarOpen(false);
+                    handlePickView(view);
+                  });
+                }
+                window.dispatchEvent(new CustomEvent("aoe:show-chat"));
                 return;
               }
               setSidebarOpen(view === "sessions");
