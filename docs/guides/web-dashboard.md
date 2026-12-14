@@ -262,7 +262,7 @@ is never returned in settings, logs, errors, browser assets or planner responses
 The URL must be HTTPS (HTTP is permitted only on loopback); redirects are refused.
 No browser-supplied URL, query, method or credential is forwarded.
 `GET /api/planner/timeline` requires normal dashboard authentication and remains
-available in read-only mode, but is refused in CityHall mode. Task info supplies an optional `task` number to include that task and up to 50 distinct references in its description and local notes within the same linked read limit. Only the requested task carries its profile’s [notes and agent log](web/dashboard.md#writing-task-notes), and only when the planner returns that task.
+available in read-only mode, but is refused in CityHall mode. Task info supplies an optional `task` number to include that task and up to 50 distinct references in its description and local notes within the same linked read limit. A detail request spends the individual read budget on the requested task first, then its distinct references and their parents. It reuses valid results from the newest 500 tasks before fetching missing numbers. Unrelated sessions cannot displace them. Only the requested task carries its profile’s [notes and agent log](web/dashboard.md#writing-task-notes), and only when the planner returns that task.
 
 `POST /api/planner/tasks/{number}/status` with `{"status": "done" | "missed" |
 "open"}` is the only write. It sets that one field of that one task on the
@@ -275,7 +275,7 @@ errors return a generic 502 with no upstream body or secret. Responses are
 `Cache-Control: no-store`.
 
 The server reads the planner's help (`usage=1`) for `timeZone`, and its open and
-missed tasks (`status=open|missed`, `limit=500`), then by number (`id=`) each
+missed tasks (`status=open|missed`, `limit=500`), then, for the full Timeline, by number (`id=`) each
 task a listed session carries that those did not include, and the parents of
 every task it has, until none is missing (at most 100 such reads). These come
 back as `linked`, projected like `tasks`, with any status but templates.

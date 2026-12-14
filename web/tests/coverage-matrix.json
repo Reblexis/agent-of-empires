@@ -74,7 +74,7 @@
         "web/src/components/TaskInfoPane.tsx",
         "web/src/components/TaskRowParts.tsx"
       ],
-      "description": "Task info on phone and desktop, isolated HTML notes shared across sessions and restarts, concurrent agent updates, profile separation, task switching, Timeline hover, unfinished block work, independent block clock, live task buttons, agent reasons, planner history and full utility: formula of metric futures, stop-now and finish estimates, last and next refresh, manual Refresh asking the main session."
+      "description": "Task info on phone and desktop, isolated HTML notes shared across sessions and restarts, concurrent agent updates, profile separation, task switching, Timeline hover, unfinished block work, independent block clock, native work lists with completed names, live status and reconnect recovery, agent reasons, planner history and full utility: precise formula inputs, task-specific stop and finish estimates, uncertainty and shared effects with unknowns, last and next refresh, manual Refresh asking the main session."
     },
     {
       "id": "activity.log",

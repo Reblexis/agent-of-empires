@@ -441,8 +441,10 @@ test("Task info reads a finished reference and inherits its nearest formula in r
     { number: 3, id: "3", title: "Root", status: "done", utility: { ...formula, divisor: 1 } },
     { number: 4, id: "4", title: "Independent", status: "done", responsible: "Morgan", doneAt: "2025-05-14T21:00:00Z" },
   ];
+  const individual: string[] = [];
   const upstream = createServer((req, res) => {
     const q = new URL(req.url!, "http://localhost").searchParams;
+    if (q.has("id")) individual.push(q.get("id")!);
     res.setHeader("Content-Type", "application/json");
     res.end(
       JSON.stringify(
@@ -450,7 +452,7 @@ test("Task info reads a finished reference and inherits its nearest formula in r
           ? { timeZone: "UTC" }
           : q.has("id")
             ? rows[Number(q.get("id")) - 1]
-            : { tasks: q.get("status") === "open" ? [child] : [] },
+            : { tasks: q.get("status") === "open" ? [child] : q.has("status") ? [] : [rows[3]] },
       ),
     );
   });
@@ -497,6 +499,8 @@ test("Task info reads a finished reference and inherits its nearest formula in r
     expect((await fetch(api + "/planner/timeline?task=1")).status).toBe(401);
     const timeline = await (await fetch(api + "/planner/timeline?task=1", { headers })).json();
     expect(timeline.tasks[0].notes.html).toContain("Try preview");
+    expect(individual).not.toContain("4");
+    expect(timeline.linked.map((task: { number: number }) => task.number).sort()).toEqual([2, 3, 4]);
     for (const suffix of ["", "?task=4"]) {
       const other = await (await fetch(api + "/planner/timeline" + suffix, { headers })).json();
       expect(other.tasks.find((t: { number: number }) => t.number === 1)).not.toHaveProperty("notes");

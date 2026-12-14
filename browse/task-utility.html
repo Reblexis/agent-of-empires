@@ -187,12 +187,14 @@ appears for a market on telarchy.com (<code>feedglade-3:</code>,
 <code>telarchy:</code>); My Utility’s terms, on the fleet instance, have
 none. Each term carries its own date; there is no shared date. A term
 without a weight shows <code>w</code>, and the totals are not computed
-until every weight is set.</p>
+until every weight is set. Weights, the divisor and individual forecasts
+retain their precision. Only totals and their difference round to two
+decimals.</p>
 <p>A task without its own formula inherits the nearest ancestor’s
 formula. The source task is linked. Without either, the section shows
 that it has none. Estimates, manual and scheduled requests and progress
 belong to the viewed task. Gains are never combined. The selected
-session’s task follows <a href="session-tasks.md">session tasks</a>.</p>
+session’s task follows <a href="../docs/guides/session-tasks.md">session tasks</a>.</p>
 <h2 id="the-estimate">The estimate</h2>
 <p>For every term the estimate holds two values: the market’s value at
 the term’s date if work on the task stops now, and if the task is
@@ -203,6 +205,18 @@ due.</p>
 <p>An estimate belongs to the terms it was asked for. When the task’s
 terms have changed since, the tab shows the formula without values and
 the next refresh.</p>
+<p>Each current forecast carries two independent notes.
+<strong>Uncertainty</strong> describes what could change the estimate.
+<strong>Shared effects</strong> identifies work counted in more than one
+task and the evidence for it. Each missing or blank note reads
+<code>Unknown</code>, including on older forecasts. A new estimate
+replaces both notes. A change to either note wakes a resting
+schedule.</p>
+<p>Each total uses only the viewed task’s individual term forecasts. A
+parent forecasts the joint outcome directly, counting each effect once.
+Related tasks can share a market without sharing an effect. Neither
+matching markets nor the difference between parent and child gains
+establishes overlap. Notes never adjust a total.</p>
 <h2 id="refresh">Refresh</h2>
 <p>The owning session refreshes the estimate and the task’s completion
 whenever it thinks either has changed, without being asked. aoe also
@@ -225,6 +239,9 @@ in their order, with the time and the session it runs in, whether or not
 a request is waiting. It refuses a task that was never asked, a count of
 values that does not match the terms, and a value that is not a finite
 number.</p>
+<p>Optional <code>--uncertainty &lt;text&gt;</code> and
+<code>--shared-effects &lt;text&gt;</code> describe the forecast. The
+refresh request asks for these only where supported.</p>
 <p>A refresh is asked:</p>
 <ul>
 <li><strong>on schedule</strong>: 15 minutes after the last estimate, or
@@ -257,11 +274,12 @@ writes nothing to the planner or to the markets.</p>
 where <code>source</code> is the formula owner’s task number or null and
 <code>next_at</code> is <code>null</code> when no refresh is scheduled,
 <code>utility</code> is the planner’s field or <code>null</code>,
-<code>estimate</code> is <code>{at, session, terms, stop, finish}</code>
+<code>estimate</code> is
+<code>{at, session, terms, stop, finish, uncertainty, shared_effects}</code>
 or <code>null</code>, and <code>asked</code> is
-<code>{at, session, terms}</code> or <code>null</code>.
-<code>terms</code> are the term keys
-(<code>workspace:metric[date]</code>).</li>
+<code>{at, session, terms, scheduled}</code> or <code>null</code>.
+Missing forecast notes are <code>null</code>. <code>terms</code> are the
+term keys (<code>workspace:metric[date]</code>).</li>
 <li><code>POST /api/task-utility/{task}/refresh</code>: asks the main
 session now. <code>202</code> with <code>asked</code>; <code>404</code>
 when the planner has no utility for the task; <code>409</code> when the

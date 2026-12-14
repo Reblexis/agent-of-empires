@@ -30,6 +30,14 @@ pub struct Estimate {
     pub terms: Vec<String>,
     pub stop: Vec<f64>,
     pub finish: Vec<f64>,
+    #[serde(flatten)]
+    pub notes: ForecastNotes,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ForecastNotes {
+    pub uncertainty: Option<String>,
+    pub shared_effects: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -132,7 +140,7 @@ pub fn request_message(task: u64, utility: &Value) -> Option<String> {
         .map(|n| format!(" and from proposal #{n}'s approved and declined prices"))
         .unwrap_or_default();
     Some(format!(
-        "Utility refresh for task #{task}. Its terms, in order:\n{}\nFor each term give your best estimate of the market's value at its date if work on the task stops now, and if the task is finished. Start from each market's price{priced}. Record them in this order: aoe utility estimate {task} --stop <v1,v2,...> --finish <v1,v2,...>\nSet the task's completion too: tasks edit {task} --progress <0-100> (skill vcihal-tasks). Do both again, unasked, whenever you think either changed.",
+        "Utility refresh for task #{task}. Its terms, in order:\n{}\nFor each term give your best estimate of the market's value at its date if work on the task stops now, and if the task is finished. Start from each market's price{priced}. Estimate this task alone. For a parent forecast the joint outcome directly, counting each effect once. Record the values in this order: aoe utility estimate {task} --stop <v1,v2,...> --finish <v1,v2,...>\nInclude --uncertainty <text> for what could change the forecast and --shared-effects <text> for effects also counted elsewhere and why. Omit unknowns. Never infer overlap from matching markets or differences between gains.\nSet the task's completion too: tasks edit {task} --progress <0-100> (skill vcihal-tasks). Do both again, unasked, whenever you think either changed.",
         lines.join("\n")
     ))
 }
@@ -174,6 +182,7 @@ pub fn record(
     task: u64,
     stop: Vec<f64>,
     finish: Vec<f64>,
+    notes: ForecastNotes,
     session: Option<String>,
     now: DateTime<Utc>,
 ) -> Result<(), String> {
@@ -193,8 +202,9 @@ pub fn record(
         return Err("every value must be a finite number".to_owned());
     }
     let previous = entry.estimate.as_ref();
-    let changed =
-        previous.is_none_or(|p| p.terms != asked.terms || p.stop != stop || p.finish != finish);
+    let changed = previous.is_none_or(|p| {
+        p.terms != asked.terms || p.stop != stop || p.finish != finish || p.notes != notes
+    });
     let answers_schedule = asked.scheduled && previous.is_none_or(|p| asked.at > p.at);
     if changed {
         entry.quiet = 0;
@@ -207,6 +217,7 @@ pub fn record(
         terms: asked.terms.clone(),
         stop,
         finish,
+        notes,
     });
     Ok(())
 }
@@ -277,6 +288,9 @@ mod tests {
             "proposal #638",
             "aoe utility estimate 2330 --stop",
             "tasks edit 2330 --progress",
+            "--uncertainty",
+            "--shared-effects",
+            "joint outcome",
             "unasked, whenever you think either changed",
         ] {
             assert!(message.contains(part), "{part:?} in {message}");
@@ -293,6 +307,7 @@ mod tests {
             2330,
             vec![1.0, 2.0],
             vec![1.0, 2.0],
+            ForecastNotes::default(),
             None,
             at(0)
         )
@@ -305,12 +320,45 @@ mod tests {
         ];
         for (stop, finish, ok) in cases {
             assert_eq!(
-                record(&mut store, 2330, stop.clone(), finish, None, at(0)).is_ok(),
+                record(
+                    &mut store,
+                    2330,
+                    stop.clone(),
+                    finish,
+                    ForecastNotes::default(),
+                    None,
+                    at(0)
+                )
+                .is_ok(),
                 ok,
                 "{stop:?}"
             );
         }
         assert_eq!(store[&2330].estimate.as_ref().unwrap().terms, keys);
+        store.get_mut(&2330).unwrap().quiet = QUIET_LIMIT;
+        let notes = ForecastNotes {
+            uncertainty: Some("Trial renewals vary".into()),
+            shared_effects: Some("Same renewal as #17".into()),
+        };
+        record(
+            &mut store,
+            2330,
+            vec![600.0, 7.0],
+            vec![592.0, 8.0],
+            notes,
+            None,
+            at(1),
+        )
+        .unwrap();
+        assert_eq!(store[&2330].quiet, 0);
+        let mut wire = json!(store[&2330].estimate);
+        assert_eq!(wire["uncertainty"], "Trial renewals vary");
+        assert_eq!(wire["shared_effects"], "Same renewal as #17");
+        for field in ["uncertainty", "shared_effects"] {
+            wire.as_object_mut().unwrap().remove(field);
+        }
+        let legacy: Estimate = serde_json::from_value(wire).unwrap();
+        assert_eq!(legacy.notes, ForecastNotes::default());
     }
 
     // Viktor, 7 Dec 2026 (via Block 2): refreshed whenever the owning session thinks it changed, plus a 15-min
@@ -339,6 +387,7 @@ mod tests {
             1,
             vec![600.0, 7.0],
             vec![592.0, 8.0],
+            ForecastNotes::default(),
             None,
             m(1),
         )
@@ -352,6 +401,7 @@ mod tests {
                 1,
                 vec![600.0, 7.0],
                 vec![592.0, 8.0],
+                ForecastNotes::default(),
                 None,
                 m(min + 1),
             )
@@ -370,6 +420,7 @@ mod tests {
             1,
             vec![600.0, 7.0],
             vec![590.0, 8.0],
+            ForecastNotes::default(),
             None,
             m(70),
         )
@@ -394,6 +445,7 @@ mod tests {
             1,
             vec![600.0, 7.0],
             vec![590.0, 8.0],
+            ForecastNotes::default(),
             None,
             m(96),
         )

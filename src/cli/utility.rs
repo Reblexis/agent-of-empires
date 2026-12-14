@@ -24,6 +24,12 @@ pub struct EstimateArgs {
     /// One value per term if the task is finished, comma separated.
     #[arg(long, value_delimiter = ',', required = true)]
     pub finish: Vec<f64>,
+    /// What could change this forecast. Omit if unknown.
+    #[arg(long)]
+    pub uncertainty: Option<String>,
+    /// Effects counted in other tasks and the evidence for overlap. Omit if unknown.
+    #[arg(long)]
+    pub shared_effects: Option<String>,
 }
 
 pub fn run(command: UtilityCommands) -> Result<()> {
@@ -43,6 +49,10 @@ fn estimate(args: EstimateArgs) -> Result<()> {
         args.task,
         args.stop,
         args.finish,
+        task_utility::ForecastNotes {
+            uncertainty: args.uncertainty,
+            shared_effects: args.shared_effects,
+        },
         session,
         chrono::Utc::now(),
     ) {
