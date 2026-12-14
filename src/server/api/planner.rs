@@ -34,6 +34,8 @@ struct Task {
     clock_minutes: Option<f64>,
     #[serde(default)]
     description: Option<String>,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    notes: Option<crate::session::task_notes::Notes>,
     responsible: Option<String>,
     created_at: Option<String>,
     progress_at: Option<String>,
@@ -54,7 +56,7 @@ struct Task {
 }
 
 const DONE_WHEN_MAX: usize = 600;
-const DESCRIPTION_MAX: usize = 4000;
+const DESCRIPTION_MAX: usize = 5000;
 
 /// The description's paragraph that starts `Done when:`, without those words: the task's done criteria.
 fn done_when(text: &str) -> Option<String> {
@@ -164,6 +166,7 @@ async fn snapshot(
     token: String,
     mut wanted: Vec<u64>,
     viewed: Option<u64>,
+    profile: &str,
     can_mark: bool,
 ) -> Result<serde_json::Value, ()> {
     let client = client()?;
@@ -205,14 +208,34 @@ async fn snapshot(
     loop {
         if let Some(task) = viewed
             .filter(|_| !expanded)
-            .and_then(|n| tasks.iter().chain(&linked).find(|t| t.number == n))
+            .and_then(|n| tasks.iter_mut().chain(&mut linked).find(|t| t.number == n))
         {
             expanded = true;
             static REFS: std::sync::LazyLock<regex::Regex> =
                 std::sync::LazyLock::new(|| regex::Regex::new(r"#([1-9]\d{0,8})\b").unwrap());
+            let number = task.number;
+            let profile = profile.to_owned();
+            match tokio::task::spawn_blocking(move || {
+                crate::session::task_notes::read(&profile, number)
+            })
+            .await
+            {
+                Ok(Ok(notes)) => task.notes = notes,
+                _ => tracing::warn!(number, "could not read local task notes"),
+            }
+            let mut seen_refs = std::collections::HashSet::new();
+            let documents = task
+                .notes
+                .iter()
+                .flat_map(|notes| [notes.html.as_str(), notes.details.as_str()]);
             wanted.extend(
-                REFS.captures_iter(task.description.as_deref().unwrap_or_default())
+                task.description
+                    .as_deref()
+                    .into_iter()
+                    .chain(documents)
+                    .flat_map(|text| REFS.captures_iter(text))
                     .filter_map(|m| m[1].parse::<u64>().ok())
+                    .filter(|n| seen_refs.insert(*n))
                     .take(50),
             );
         }
@@ -467,6 +490,7 @@ pub async fn get_planner_timeline(
             token,
             wanted,
             query.task,
+            &state.profile,
             !state.read_only && write_token_file().is_some(),
         )
         .await

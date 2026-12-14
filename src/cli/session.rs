@@ -51,6 +51,9 @@ pub enum SessionCommands {
     /// the planner. See docs/guides/session-tasks.md.
     Task(TaskArgs),
 
+    /// Show local task notes as JSON, replace HTML or append a dated agent update.
+    TaskNotes(TaskNotesArgs),
+
     /// Attach another repo to an existing session, creating a worktree for it
     /// and restarting the agent. Moving the session's working directory is
     /// refused while its resume target is a known conversation bound to that
@@ -388,6 +391,54 @@ fn home_profile(profile: &str, id: &str) -> Result<String> {
         .unwrap_or_else(|| profile.to_string()))
 }
 
+#[derive(Args)]
+pub struct TaskNotesArgs {
+    /// Planner task number.
+    task: std::num::NonZeroU64,
+    /// Main UTF-8 HTML document, up to 2 MiB. An empty file clears it.
+    #[arg(long)]
+    html_file: Option<std::path::PathBuf>,
+    /// Optional supporting HTML, with the same limit and clearing rule.
+    #[arg(long)]
+    details_file: Option<std::path::PathBuf>,
+    /// Who recorded the update.
+    #[arg(long, requires = "update")]
+    agent: Option<String>,
+    /// What changed.
+    #[arg(long, requires_all = ["why", "agent"])]
+    update: Option<String>,
+    /// Why it changed.
+    #[arg(long, requires = "update")]
+    why: Option<String>,
+}
+
+fn task_notes(profile: &str, args: TaskNotesArgs) -> Result<()> {
+    use crate::session::task_notes;
+    let profile = crate::session::resolve_existing_profile(profile)?;
+    let task = args.task.get();
+    if args.html_file.is_none() && args.details_file.is_none() && args.update.is_none() {
+        println!(
+            "{}",
+            serde_json::to_string(&task_notes::read(&profile, task)?.unwrap_or_default())?
+        );
+        return Ok(());
+    }
+    let entry = args
+        .agent
+        .zip(args.update)
+        .zip(args.why)
+        .map(|((agent, update), why)| (agent, update, why));
+    task_notes::save(
+        &profile,
+        task,
+        args.html_file.as_deref(),
+        args.details_file.as_deref(),
+        entry,
+    )?;
+    println!("Saved notes for #{task}");
+    Ok(())
+}
+
 async fn task_session(profile: &str, args: TaskArgs) -> Result<()> {
     let task = parse_task_arg(&args.task)?;
     let env_id = std::env::var("AOE_INSTANCE_ID").ok();
@@ -581,6 +632,7 @@ pub async fn run(profile: &str, command: SessionCommands) -> Result<()> {
         SessionCommands::Current(args) => current_session(args).await,
         SessionCommands::Link(args) => link_session(profile, args).await,
         SessionCommands::Task(args) => task_session(profile, args).await,
+        SessionCommands::TaskNotes(args) => task_notes(profile, args),
         SessionCommands::SetSessionId(args) => set_session_id(profile, args).await,
         SessionCommands::VerifyPointers => verify_pointers(profile).await,
         SessionCommands::AddProject(args) => add_project(profile, args).await,

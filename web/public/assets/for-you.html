@@ -23,7 +23,24 @@
   function show(event) {
     if (event.source !== parent || parent === window || typeof event.data !== "string") return;
     removeEventListener("message", show);
-    document.querySelector("iframe").srcdoc = event.data;
+    const frame = document.querySelector("iframe");
+    if (location.hash !== "#notes") {
+      frame.srcdoc = event.data;
+      return;
+    }
+    // A note may report only its own layout size. Navigation stays outside both sandboxes.
+    addEventListener("message", (e) => {
+      if (e.source === frame.contentWindow && Number.isFinite(e.data)) {
+        parent.postMessage({ noteHeight: Math.ceil(e.data) }, "*");
+      }
+    });
+    frame.srcdoc =
+      `<!doctype html><meta charset="utf-8">
+      <style>body{display:flow-root;margin:0;color:#e4e4e7;background:#1e1e21;font:14px/1.5 system-ui;overflow-wrap:anywhere}
+      body>:first-child{margin-top:0}body>:last-child{margin-bottom:0}img,svg,video{max-width:100%}</style>
+      <script>addEventListener("DOMContentLoaded", () => {
+        new ResizeObserver(() => parent.postMessage(document.body.getBoundingClientRect().bottom, "*")).observe(document.body);
+      });<\/script>` + event.data;
   }
   addEventListener("message", show);
 </script>

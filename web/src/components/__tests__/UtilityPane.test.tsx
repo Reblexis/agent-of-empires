@@ -130,6 +130,48 @@ it("Task info shows the full inherited forecast and follows references without c
   expect(screen.getByText("No task assigned")).toBeTruthy();
 });
 
+it("switching away and back never replays stale HTML or log entries while loading", async () => {
+  const { TaskInfoPane } = await import("../TaskInfoPane");
+  const pending = Promise.withResolvers<Awaited<ReturnType<typeof api.getPlannerTimeline>>>();
+  const response = (update: string) => ({
+    tasks: [
+      {
+        id: "a",
+        number: 2330,
+        title: "Draft",
+        description: "See #23",
+        status: "open" as const,
+        startDate: null,
+        dueDate: null,
+        priority: null,
+        notes: {
+          html: "<b>" + update + "</b>",
+          details: "",
+          entries: [{ at: "2026-12-06T21:00:00Z", agent: "Codex", update, why: "Review" }],
+        },
+      },
+    ],
+    timeZone: "UTC",
+    fetchedAt: new Date().toISOString(),
+    truncated: false,
+  });
+  vi.mocked(api.getPlannerTimeline)
+    .mockResolvedValueOnce(response("Old"))
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce(response("New"));
+  render(<TaskInfoPane session={session} sessions={[session]} readOnly />);
+  await flush();
+  expect(screen.getByText(/Codex · Old/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("link", { name: "#23" }));
+  fireEvent.click(screen.getByRole("link", { name: "← #2330" }));
+  expect(screen.queryByTitle("Task notes")).toBeNull();
+  expect(screen.queryByText(/Codex · Old/)).toBeNull();
+  await flush();
+  pending.resolve(response("Late"));
+  await flush();
+  expect(screen.getByText(/Codex · New/)).toBeTruthy();
+});
+
 it("a late task and estimate cannot replace the newly assigned task", async () => {
   const { TaskInfoPane } = await import("../TaskInfoPane");
   const timeline = vi.mocked(api.getPlannerTimeline);
@@ -165,4 +207,99 @@ it("a late task and estimate cannot replace the newly assigned task", async () =
   expect(screen.queryByText("Task 2330")).toBeNull();
   expect(screen.queryByText("45.09")).toBeNull();
   expect(screen.getByText("Task 7")).toBeTruthy();
+});
+
+it("block work stays above legacy detail and refreshes the same linked task without stale time", async () => {
+  const { TaskInfoPane } = await import("../TaskInfoPane");
+  const task = {
+    id: "a",
+    number: 2330,
+    title: "Plan",
+    status: "open" as const,
+    priority: null,
+    startDate: null,
+    dueDate: null,
+    description:
+      "Choose the plan.\n\nDone when: Agreed.\n\nBackground\nEarlier context.\n\nWork in this block: #23 #23",
+    notes: { html: "<style>p{color:#123}</style><p>#23</p><p>Evidence</p>", details: "", entries: [] },
+  };
+  const planner = (progress: number) => ({
+    tasks: [
+      task,
+      {
+        ...task,
+        id: "b",
+        number: 23,
+        title: "Linked",
+        dueDate: "2026-12-06T23:15",
+        progress,
+        description: "",
+        notes: undefined,
+      },
+    ],
+    timeZone: "UTC",
+    fetchedAt: new Date().toISOString(),
+    truncated: false,
+  });
+  vi.mocked(api.getPlannerTimeline).mockResolvedValueOnce(planner(40)).mockResolvedValue(planner(75));
+  get.mockResolvedValue(snapshot);
+  const { container } = render(<TaskInfoPane session={session} sessions={[session]} readOnly />);
+  await flush();
+  const link = screen.getByRole("link", { name: /Linked/ });
+  expect(link.textContent).toContain("40% · 15m left");
+  expect(container.querySelector("header")?.textContent).toContain("Done when: Agreed.");
+  expect(container.textContent).not.toContain("#123");
+  expect(container.textContent).not.toContain("#23 #23");
+  expect(
+    link.compareDocumentPosition(screen.getByText(/Earlier context/)) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  await act(async () => vi.advanceTimersByTimeAsync(60_000));
+  expect(link.textContent).toContain("75% · 14m left");
+});
+
+it("unfinished main work leads the block even when most workers are done", async () => {
+  const { TaskInfoPane } = await import("../TaskInfoPane");
+  const task = {
+    id: "block",
+    number: 2330,
+    title: "Choose a date",
+    priority: null,
+    status: "open" as const,
+    startDate: "2026-12-06T22:12",
+    dueDate: "2026-12-06T23:12",
+  };
+  vi.mocked(api.getPlannerTimeline).mockResolvedValue({
+    tasks: [
+      {
+        ...task,
+        description: "Done when we agree.\n\nSupporting work: #4 #5\nMain work: #3 #2",
+        notes: { html: "<p>Schedule options</p>", details: "", entries: [] },
+      },
+      { ...task, number: 2, id: "2", title: "Pick the date", progress: 30, dueDate: "2026-12-06T23:08" },
+      ...[3, 4, 5].map((number) => ({
+        ...task,
+        id: String(number),
+        number,
+        title: "Check " + number,
+        status: "done" as const,
+      })),
+    ],
+    timeZone: "UTC",
+    fetchedAt: new Date().toISOString(),
+    truncated: false,
+  });
+  get.mockResolvedValue(snapshot);
+  const { container } = render(<TaskInfoPane session={session} sessions={[session]} readOnly />);
+  await flush();
+  expect(container.querySelector("header")?.textContent).toContain("12m left");
+  expect(container.querySelector("header")?.textContent).not.toContain("%");
+  expect(screen.getByText("1 unfinished")).toBeTruthy();
+  const items = container.querySelectorAll("section:first-of-type a, section:first-of-type iframe");
+  expect(Array.from(items, (item) => item.textContent || item.getAttribute("title"))).toEqual([
+    expect.stringContaining("Pick the date#2 · 30% · 8m left"),
+    expect.stringContaining("Check 3"),
+    "Task notes",
+    expect.stringContaining("Check 4"),
+    expect.stringContaining("Check 5"),
+  ]);
 });

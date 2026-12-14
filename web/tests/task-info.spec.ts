@@ -9,6 +9,7 @@ for (const phone of [false, true])
       isMobile: phone,
     });
     test("saved Utility opens the full forecast and linked work opens in place", async ({ page }) => {
+      await page.clock.setFixedTime(new Date("2025-05-14T13:48:00Z"));
       await mockTerminalApis(page, { sessionFields: { task: 12 } });
       const task = {
         id: "a",
@@ -17,11 +18,16 @@ for (const phone of [false, true])
         type: "controller",
         responsible: "Morgan",
         status: "open",
-        startDate: null,
+        startDate: "2025-05-14T13:00",
         dueDate: "2025-05-14T14:00",
         priority: null,
         description:
-          "Done when the window ends and Morgan confirms the work. Review at 13:45. Work in this block: #23.\n\nSee #23.",
+          "Review the launch plan. Done when the window ends and Morgan confirms the work. Review at 13:45. Work in this block: #23.\nSupporting work: #24.",
+        notes: {
+          html: "<p>Invitation ready</p>",
+          details: "<p>Extra evidence</p>",
+          entries: [{ at: "2025-05-14T14:01:00Z", agent: "Codex", update: "Checked copy", why: "The deadline moved" }],
+        },
         createdAt: "2025-05-14T14:00:00Z",
       };
       const tasks = [
@@ -32,6 +38,19 @@ for (const phone of [false, true])
           number: 23,
           title: "Review the invitation",
           description: "Done when: Ready.",
+          progress: 42,
+          dueDate: "2025-05-14T13:56",
+          notes: undefined,
+          type: "worker",
+        },
+        {
+          ...task,
+          id: "c",
+          number: 24,
+          title: "Check the list",
+          status: "done",
+          description: "",
+          notes: undefined,
           type: "worker",
         },
       ];
@@ -113,6 +132,34 @@ for (const phone of [false, true])
       await expect(info).toContainText("Inherited from #23");
       expect(await info.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
       const ref = info.getByRole("link", { name: /Review the invitation/ });
+      await expect(ref).toContainText("42%");
+      await expect(ref).toContainText("8m left");
+      await expect(info.locator("header")).toContainText("12m left");
+      await expect(info.locator("header")).not.toContainText("%");
+      await expect(info.locator("header")).toContainText("Review the launch plan. Done when");
+      await expect(info.getByRole("heading")).toHaveText([
+        task.title,
+        "Task notes",
+        /Main work\s*1 unfinished/,
+        "Supporting work",
+        "Utility",
+        "Task log",
+      ]);
+      await expect(info).toContainText("The deadline moved");
+      await expect(info).toContainText("Task created");
+      const note = info.frameLocator('iframe[title="Task notes"]').frameLocator("iframe");
+      await expect(note.getByText("Invitation ready")).toBeVisible();
+      const support = info.getByRole("link", { name: /Check the list/ });
+      await expect(support).toContainText("100% · done");
+      const frame = info.locator('iframe[title="Task notes"]');
+      expect((await ref.boundingBox())!.y).toBeLessThan((await frame.boundingBox())!.y);
+      expect((await frame.boundingBox())!.y).toBeLessThan((await support.boundingBox())!.y);
+      const extra = info.frameLocator('iframe[title="Supporting details"]').frameLocator("iframe");
+      await expect(extra.getByText("Extra evidence")).not.toBeVisible();
+      await info.getByText("Supporting details").click();
+      await expect(extra.getByText("Extra evidence")).toBeVisible();
+      // Wait for the sandbox to report its single line before targeting the row above it.
+      await expect(info.locator('iframe[title="Supporting details"]')).toHaveCSS("height", "32px");
       if (phone) await ref.tap();
       else {
         await ref.hover();
@@ -126,12 +173,6 @@ for (const phone of [false, true])
       await expect(info.getByRole("heading", { name: "Review the invitation" })).toBeVisible();
       await info.getByRole("link", { name: /← #12/ }).click();
       await expect(info.getByRole("heading", { name: task.title })).toBeVisible();
-      await info.getByText("Task notes").click();
-      await expect(info.locator("details").getByRole("link", { name: "#23" })).toHaveCount(2);
-      if (!phone) {
-        const note = info.locator("details").getByRole("link", { name: "#23" }).last();
-        await note.hover();
-        await expect(info.getByTestId("task-hover-card")).toBeInViewport({ ratio: 0.9, timeout: 1800 });
-      }
+      await expect(ref).toBeVisible();
     });
   });

@@ -57,9 +57,27 @@ for date precision, refresh, timezone and operator setup.
 
 ### Task info
 
-**Task info** follows the selected [session task](../session-tasks.md). It clears on a switch and shows when no task is assigned. It shows status, owner, due date, completion criteria, [Utility](../task-utility.md), notes and a dated log of planner events. Required subtasks come from planner parent links. A block lists independent work by number in its context. Those links never count toward completion.
+**Task info** follows the selected [session task](../session-tasks.md). It clears on every task change, including a return to a previous task, and shows when no task is assigned. Desktop and phone show the title and existing planner description, including Done when, together. Status, owner, progress and due date stay in the header. There is no separate outcome or brief.
 
-Task numbers open details in place with a way back. Hover or keyboard focus previews the Timeline card. Escape dismisses it. Opening the corresponding session is a separate action. A phone shares one strip between For you, Task info and Timeline.
+**Task notes** immediately follow. The opening HTML is visible without a click. Only supporting details fold. Existing plain text stays readable. In older descriptions the opening paragraph and completion criteria remain in the header, with subsequent context in notes. Work in a block comes from task mentions, never new parent links. Required subtasks and incoming block mentions remain visible in notes. The parent relationship still determines completion and inherited utility without a Required by row.
+
+In a block, Task notes lead with intended tasks. Unfinished main work is highlighted and counted before finished work. General HTML remains open below the intended tasks, followed by any explicitly labelled supporting work. The block clock shows time remaining and the elapsed share of its window. Only a reported block percentage or the block's own completion counts as block progress.
+
+The planner description can list `Main work: #21 #22` and `Supporting work: #23` on separate lines. Existing `Work in this block` and `Independent work in context` lists identify intended tasks. Unlabelled blocks show their mentions as intended tasks, unfinished first. A completed task keeps its role. Worker status never determines importance. The lists leave planner relationships intact.
+
+Task mentions in notes have buttons showing the current name, progress and Timeline time left, start countdown or status. Hover or keyboard focus previews the Timeline card. Escape dismisses it. A click or tap opens the task in place with a way back. Opening the corresponding session is a separate action. A phone shares one strip between For you, Task info and Timeline.
+
+**[Utility](../task-utility.md)** follows notes in full. **Task log** comes last, newest first. It combines dated agent updates and reasons with planner timestamps for creation, start, latest reported progress, required subtasks and completion.
+
+#### Writing task notes
+
+`aoe session task-notes 12 --html-file notes.html --details-file details.html --agent Codex --update "Checked both layouts" --why "The phone hid the last task"` replaces the supplied documents and appends a timestamped entry. The responsible agent records meaningful changes and their reasons. Each file is optional, self-contained UTF-8 up to 2 MiB. An empty file clears that document. Omitted documents and prior entries survive. An update requires all three text arguments. With just the number the command prints the stored JSON. The agent name is supplied by the local writer.
+
+Desktop and phone read the same notes from the same AoE daemon. The stable key is the profile and planner task number. Closing a session or restarting the daemon preserves the documents and log. Concurrent appends retain every entry. Only the authenticated detail for that task includes its notes. The planner stores none of this content.
+
+Run the command on the daemon host in its profile. Use `aoe -p work session task-notes 12` to check a named profile. See [when agents write updates](../session-tasks.md#recording-progress).
+
+Inline styles, scripts, embedded data, previews and visualizations run in the [For you sandbox](../session-for-you.md#interactive-html). The dashboard draws task buttons for visible text references like `#23` and separate, explicit work links for absolute HTTPS anchors below each document. The document cannot open links on the user's behalf or send dashboard commands.
 
 Saved templates and sessions replace Context and Utility with one Task info, preferring the selected location. Inbox resolves to For you. Old close entries and empty groups disappear. Other tabs, terminal numbers, widths and folds survive. The preferred tab and phone selection follow the same mapping. Later moves and closures persist.
 

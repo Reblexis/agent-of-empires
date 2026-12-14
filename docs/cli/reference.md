@@ -33,6 +33,7 @@ This document contains the help content for the `aoe` command-line program.
 * [`aoe session current`↴](#aoe-session-current)
 * [`aoe session link`↴](#aoe-session-link)
 * [`aoe session task`↴](#aoe-session-task)
+* [`aoe session task-notes`↴](#aoe-session-task-notes)
 * [`aoe session add-project`↴](#aoe-session-add-project)
 * [`aoe session set-session-id`↴](#aoe-session-set-session-id)
 * [`aoe session verify-pointers`↴](#aoe-session-verify-pointers)
@@ -516,6 +517,7 @@ Manage session lifecycle (start, stop, attach, etc.)
 * `current` — Auto-detect current session
 * `link` — Print the link text for a session: its title and its `aoe:<id>` token, which the web dashboard turns into a link that opens the session. An agent pastes it into its reply. See docs/guides/session-links.md
 * `task` — Assign the session to a planner task by its number, or `clear`. The web dashboard lists sessions under their task. Nothing is created in the planner. See docs/guides/session-tasks.md
+* `task-notes` — Show local task notes as JSON, replace HTML or append a dated agent update
 * `add-project` — Attach another repo to an existing session, creating a worktree for it and restarting the agent. Moving the session's working directory is refused while its resume target is a known conversation bound to that directory. Explicitly clear the resume target to start a new conversation after attaching. An implicitly preallocated ID is re-linked. See #3103
 * `set-session-id` — Set the resume target for a session; an agent whose exact native resume AoE cannot resolve is refused
 * `verify-pointers` — Check that every tab records the conversation it actually runs: no conversation on two tabs, no aoe one-shot recorded as a conversation, no pane running a different ID than recorded. Exits non-zero on any violation
@@ -708,6 +710,26 @@ Assign the session to a planner task by its number, or `clear`. The web dashboar
 ###### **Options:**
 
 * `--session <SESSION>` — Session ID or title. Defaults to `$AOE_INSTANCE_ID`
+
+
+
+## `aoe session task-notes`
+
+Show local task notes as JSON, replace HTML or append a dated agent update
+
+**Usage:** `aoe session task-notes [OPTIONS] <TASK>`
+
+###### **Arguments:**
+
+* `<TASK>` — Planner task number
+
+###### **Options:**
+
+* `--html-file <HTML_FILE>` — Main UTF-8 HTML document, up to 2 MiB. An empty file clears it
+* `--details-file <DETAILS_FILE>` — Optional supporting HTML, with the same limit and clearing rule
+* `--agent <AGENT>` — Who recorded the update
+* `--update <UPDATE>` — What changed
+* `--why <WHY>` — Why it changed
 
 
 

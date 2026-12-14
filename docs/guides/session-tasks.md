@@ -32,6 +32,17 @@ and `parent_session_id`; rule 3 is applied by the reader.
 `PATCH /api/sessions/{id}/task` takes `{"task": <number or null>}`; `400` for
 anything else, refused in read-only mode; `200` with the session.
 
+## Recording progress
+
+The responsible agent [writes a task log entry](web/dashboard.md#writing-task-notes) when progress changes, a blocker appears or clears, or the result is verified. Record the change and its reason on the work task, even if several sessions share it. Update the planner percentage separately.
+
+```sh
+aoe session task-notes 12 --agent Codex --update "Draft ready for review" --why "Both layouts passed"
+aoe session task-notes 12
+```
+
+Supply `--html-file notes.html` when the visible preview changes and `--details-file details.html` for optional background. Omit both for a log entry alone.
+
 ## Subsessions
 
 A subsession is a session with a parent session, and it may have subsessions
@@ -159,8 +170,11 @@ the day is a task like any other, and every level follows the same task rules.
 - **Main session.** Clicking a task's name opens its main session, when it has
   one.
 - **Percent.** Every task has one. A done task is 100. Otherwise the
-  planner's `progress` when set; otherwise the mean of its parts' percents;
-  otherwise 0.
+  planner's `progress` takes precedence. Without it, ordinary tasks use the
+  mean of their parts' percentages or zero without parts. Blocks never use
+  worker or subtask completion to infer progress. Their ring starts empty
+  without a report. A title beginning with Block or a block work list in
+  the [description](web/dashboard.md#task-info) identifies a block.
 - **Parts done.** The parts that are done, of its parts, counted one level
   down.
 - **Working.** The Running sessions on the task and on the tasks inside it.
