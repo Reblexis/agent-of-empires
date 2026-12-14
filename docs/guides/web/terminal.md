@@ -139,13 +139,39 @@ Assistant replies render Markdown and color closing boxes by state.
 Activity expands to show recorded tool names and text results matched by call ID.
 Results are plain text, capped at 2,000 characters each and 64,000 per reading.
 Tool arguments, binary content and unrelated results are excluded.
+Chat shows recorded Claude edit hunks and successful Codex patch results,
+plus child identifiers and status when the matching agent result reports them.
+It never infers an applied edit from the requested change. Model, effort,
+token counts and usage limits show only values reported by the selected
+conversation, with the time of the reading. **Stop** interrupts only the displayed Codex turn. It requires a writable
+terminal session, a declared native store, its verified thread and the same
+in-progress turn under the session lifecycle lock. A stale turn, unconfirmed
+outcome or unsupported client stays in Terminal. No stop sends keystrokes,
+stops the session or starts a process in its pane. Changing models uses Terminal. Chat follows changes to the recorded transcript while
+active. An unchanged transcript does not replace the displayed history.
+
+**Queue** stages a follow-up in this tab for this session, even while a
+decision is open. An unsent prompt can be edited, moved or removed. **Send
+next** sends only the first item when idle, without changing the current
+draft. A failed submission stays in place. An uncertain submission keeps
+its delivery ID and cannot be edited or moved until reconciled. Native
+receipts are read-only. Nothing in the local queue sends automatically.
+
+Select message or activity text to quote it beside the attachment button or from its menu.
+Escape clears the selection. Undo restores the previous draft until the next edit.
+Each selected line appends to the draft as a quote. Recorded activity shows
+each call separately with selectable child IDs and added and removed lines.
+Calls with details expand independently. The phone
+keyboard can dictate text. Codex offers `$` completion from installed skill
+roots for Codex on this host. Choosing a skill inserts text. It never sends.
+Claude slash commands remain in Terminal.
 
 A reply, including any attached picture paths, goes through the session's
 existing send route once. A failed send keeps the draft. A retry of the same
-submission reuses its delivery ID. After an uncertain send, a new matching history entry clears the unchanged draft without resending it. A later edit is preserved. Queued and recorded Codex replies are
+submission reuses its delivery ID. After an uncertain send, a new matching history entry clears the unchanged draft without resending it, even when history arrived before the receipt. A later edit is preserved. Queued and recorded Codex replies are
 distinguished until the message appears in history. Each history entry confirms only one submission, even when two replies are identical. Read-only viewers cannot
 send. Interactive prompts, approvals and slash commands use Terminal.
-The Codex startup description of `/permissions` does not count as an approval.
+The Codex startup description of `/permissions` does not count as an approval, even when it wraps after a terminal resize.
 A Claude reply requires an empty input box so it cannot submit a terminal draft or choose a dialog option.
 An empty, unavailable or failed reading opens Terminal without changing the
 browser preference. Unsupported agents and sandboxed sessions use Terminal.

@@ -61,6 +61,8 @@ export function TerminalView({ session, active = true, readOnly, workspaceForYou
             active={active && chat}
             readOnly={readOnly}
             tool={session.tool}
+            idle={session.status === "Idle"}
+            running={session.status === "Running"}
             waiting={session.status === "Waiting"}
             onShowTerminal={() => choose(false)}
             onUnavailable={() => setReading(false)}

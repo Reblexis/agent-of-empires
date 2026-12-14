@@ -20,6 +20,7 @@ async function fixture() {
   let result={};
   if(q.method==='initialize'){ const lock=path.join(root,`.instance-lifecycle-${sessionsId}.lock`);lockObservations.push(require('node:child_process').spawnSync('flock',['-n',lock,'true']).status);result={codexHome:store}; }
   else if(q.method==='thread/read') {if(rejectRead){ws.send(JSON.stringify({id:q.id,error:{message:'unknown thread'}}));return;} result={thread:{id:threadId,source:'cli',status:{type:status}}};}
+  else if(q.method==='turn/interrupt') {starts.push(q.params);history[0].status='interrupted';}
   else if(q.method==='thread/queue/list')result={data:queue,nextCursor:null};
   else if(q.method==='thread/turns/list')result={data:history,nextCursor:null};
   else if(q.method==='thread/queue/start') {starts.push(q.params);if(busyStart){status='active';ws.send(JSON.stringify({id:q.id,error:{message:'active turn'}}));return;}const index=queue.findIndex(x=>x.id===q.params.queuedSubmissionId);if(index<0)throw Error('foreign queue start');const item=queue.splice(index,1)[0];history.push({items:[{type:'userMessage',clientId:item.clientUserMessageId,content:item.input}]});status='active';if(dropStart){dropStart=false;ws.close();return;}result={turn:{id:'turn-started',status:'inProgress'}};}
@@ -171,4 +172,22 @@ test('lost queue-start acknowledgment reconciles history and never adds or start
 });
 test('active race and unknown states never steer or start a foreign packet',async()=>{
  for(const status of ['idle','notLoaded','systemError','unknown']){const f=await fixture();try {f.status=status;f.busyStart=true;if(status==='idle')await assert.rejects(implementation().deliver(f.packet,f.options));else await implementation().deliver(f.packet,f.options);assert.equal(f.starts.length,status==='idle'?1:0);await implementation().deliver(f.packet,f.options);assert.equal(f.starts.length,status==='idle'?1:0);assert.equal(f.adds,1);}finally{await f.close();}}
+});
+
+test('Stop interrupts only the verified active turn and never targets a newer one',async()=>{
+ const f=await fixture();
+ try{
+  const turnId='22222222-2222-4222-8222-222222222222';
+  const packet={sessionId:sessionsId,threadId,turnId};
+  f.history.push({id:turnId,status:'inProgress'});
+  const stop=body=>implementation().interrupt(body,f.options);
+  await assert.rejects(stop({...packet,turnId:threadId}),/turn changed/);
+  await assert.rejects(stop({...packet,threadId:turnId}),/identity/);
+  assert.deepEqual(f.starts,[]);
+  assert.deepEqual(await stop(packet),{threadId,turnId,status:'interrupted'});
+  await assert.rejects(stop(packet),/turn changed/);
+  assert.deepEqual(f.starts,[{threadId,turnId}]);
+  assert.equal(f.adds,0);
+  assert(f.lockObservations.every(code=>code!==0));
+ }finally{await f.close();}
 });

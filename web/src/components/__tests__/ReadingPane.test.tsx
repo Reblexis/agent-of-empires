@@ -28,7 +28,7 @@ beforeEach(() => {
   };
   fetchSpy = vi.fn(async (url: string) => {
     const body = /\/reading(\?|$)/.test(url)
-      ? reading
+      ? structuredClone(reading)
       : url.endsWith("/paste-image")
         ? { path: "/p/shot one.png" }
         : {};
@@ -219,6 +219,137 @@ describe("which view a session opens in", () => {
     expect(posted("/send")).toHaveLength(0);
   });
 
+  it("Stop sends only the displayed Codex turn and keeps the conversation draft", async () => {
+    fetchSpy.mockResolvedValueOnce({ ok: true, json: async () => ({ ...reading, info: { turn_id: "turn-1" } }) });
+    render(<TerminalView session={{ ...session, status: "Running" }} />);
+    const button = await screen.findByRole("button", { name: "Stop" });
+    const field = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    fireEvent.change(field, { target: { value: "continue" } });
+    fireEvent.click(button);
+    await screen.findByRole("alert");
+    expect(JSON.parse(posted("/interrupt-turn")[0]![1].body)).toEqual({ turn_id: "turn-1" });
+    expect(posted("/stop")).toHaveLength(0);
+    expect(posted("/send")).toHaveLength(0);
+    expect(field.value).toBe("continue");
+  });
+
+  it("stages during a question, reorders and edits unsent prompts, then sends one without losing the draft", async () => {
+    const view = render(<TerminalView session={{ ...session, status: "Waiting" }} />);
+    await screen.findByTestId("reading-user");
+    const field = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    for (const text of ["first", "second"]) {
+      fireEvent.change(field, { target: { value: text } });
+      fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+    }
+    expect(posted("/send")).toHaveLength(0);
+    expect(screen.queryByText("Send next")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Move prompt 2 up"));
+    fireEvent.click(screen.getByLabelText("Edit prompt 1"));
+    fireEvent.change(screen.getByLabelText("Prompt 1"), { target: { value: "changed" } });
+    fireEvent.click(screen.getByText("Save"));
+    fireEvent.change(field, { target: { value: "my draft" } });
+    view.unmount();
+    render(<TerminalView session={session} />);
+    await screen.findByTestId("reading-user");
+    fireEvent.click(screen.getByText("Send next"));
+    await vi.waitFor(() => expect(screen.queryByText("Up next · 1")).toBeTruthy());
+    expect(posted("/send")).toHaveLength(1);
+    expect(JSON.parse(posted("/send")[0]![1].body).message).toBe("changed");
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Message").value).toBe("my draft");
+    fireEvent.click(screen.getByLabelText("Remove prompt 1"));
+    expect(screen.queryByText("Send next")).toBeNull();
+  });
+
+  it("a rejected queue send stays editable while uncertain delivery waits for history across a reload", async () => {
+    const view = render(<TerminalView session={session} />);
+    await screen.findByTestId("reading-user");
+    const field = screen.getByLabelText("Message");
+    fireEvent.change(field, { target: { value: "follow up" } });
+    fireEvent.click(screen.getByText("Queue"));
+    for (const error of ["chat_terminal_busy", "native_delivery_held"]) {
+      fetchSpy.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error }) });
+      fireEvent.click(screen.getByText("Send next"));
+      await screen.findByRole("alert");
+    }
+    view.unmount();
+    render(<TerminalView session={session} />);
+    await screen.findByTestId("reading-user");
+    expect(screen.getByText("Unconfirmed")).toBeTruthy();
+    expect(screen.queryByLabelText("Edit prompt 1")).toBeNull();
+    reading.messages.push({ role: "user", text: "follow up" });
+    fireEvent.click(screen.getByTestId("reading-show-terminal"));
+    fireEvent.click(screen.getByTestId("terminal-show-reading"));
+    await vi.waitFor(() => expect(screen.queryByText("Unconfirmed")).toBeNull());
+    expect(posted("/send")).toHaveLength(2);
+  });
+
+  it("shows new recorded activity and provider measurements without inventing missing usage", async () => {
+    const info = {
+      model: "demo",
+      effort: "high",
+      tokens: 25,
+      context: 100,
+      weekly: 54.5,
+      measured_at: "2026-01-01T00:00:00Z",
+    };
+    fetchSpy.mockResolvedValueOnce({ ok: true, json: async () => ({ ...reading, revision: "v1", info }) });
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        ...reading,
+        revision: "v2",
+        info,
+        messages: [
+          ...reading.messages,
+          {
+            role: "assistant",
+            text: "Changed",
+            tools: [
+              { name: "Edit", diff: "-old\n+new" },
+              { name: "Agent", child: "child1", status: "completed" },
+            ],
+          },
+        ],
+      }),
+    });
+    render(<TerminalView session={session} />);
+    await screen.findByText("Changed");
+    expect(fetchSpy.mock.calls[1]![0]).toContain("after=v1");
+    fireEvent.click(screen.getByText("2 tool calls"));
+    fireEvent.click(screen.getByText("Edit"));
+    expect(screen.getByText(/-old/).closest("details")?.open).toBe(true);
+    expect(screen.getByText(/child1/).closest("details")?.open).toBe(false);
+    expect(screen.getByText(/child1/)).toBeTruthy();
+    expect(screen.getByText(/-old/).getAttribute("data-change")).toBe("removed");
+    fireEvent.click(screen.getByLabelText("Usage and limits"));
+    expect(screen.getByText(/54.5%/)).toBeTruthy();
+    expect(screen.getByText(/demo/)).toBeTruthy();
+  });
+
+  it("Codex only suggests skills installed in a compatible root and never sends the selection", async () => {
+    render(<TerminalView session={session} />);
+    await screen.findByTestId("reading-user");
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        roots: [{ id: "agents-standard", consumers: ["codex"] }],
+        skills: [
+          { directory: "review", name: "review", provenance: { kind: "external", root: "agents-standard" } },
+          {
+            directory: "review-private",
+            name: "review-private",
+            provenance: { kind: "external", root: "claude-user" },
+          },
+        ],
+      }),
+    });
+    const field = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    fireEvent.change(field, { target: { value: "Run $rev" } });
+    fireEvent.click(await screen.findByText("$review"));
+    expect(field.value).toBe("Run $review ");
+    expect(posted("/send")).toHaveLength(0);
+  });
+
   it("one transcript entry confirms only one of two identical queued replies", async () => {
     const view = pane();
     await screen.findByTestId("reading-user");
@@ -241,6 +372,35 @@ describe("which view a session opens in", () => {
       await screen.findByText(text);
       expect(screen.queryAllByText("Queued")).toHaveLength(1);
     }
+  });
+
+  it("reconciles an uncertain send when history arrived before the receipt", async () => {
+    let finish!: () => void;
+    const receipt = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    fetchSpy.mockImplementation(async (url: string) => {
+      if (url.endsWith("/send")) {
+        await receipt;
+        return { ok: false, status: 409, json: async () => ({ error: "native_delivery_held" }) };
+      }
+      const revision = String(reading.messages.length);
+      const unchanged = url.includes("after=" + revision);
+      return {
+        ok: true,
+        json: async () => (unchanged ? { unchanged, revision } : { ...structuredClone(reading), revision }),
+      };
+    });
+    pane();
+    await screen.findByTestId("reading-user");
+    const field = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    fireEvent.change(field, { target: { value: "arrived early" } });
+    fireEvent.click(screen.getByTestId("reading-send"));
+    reading.messages.push({ role: "user", text: "arrived early" });
+    await vi.waitFor(() => expect(screen.getAllByTestId("reading-user")).toHaveLength(2));
+    finish();
+    await vi.waitFor(() => expect(field.value).toBe(""));
+    expect(posted("/send")).toHaveLength(1);
   });
 
   it("uncertain delivery leaves no duplicate draft when the reply appears in history", async () => {

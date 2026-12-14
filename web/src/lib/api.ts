@@ -2309,10 +2309,32 @@ export async function getAskPage(id: string): Promise<string | null> {
   }
 }
 
+export async function interruptChatTurn(id: string, turnId: string): Promise<boolean> {
+  try {
+    const result = await send(
+      `/api/sessions/${encodeURIComponent(id)}/interrupt-turn`,
+      jsonInit("POST", { turn_id: turnId }),
+    );
+    return result.ok && result.payload?.interrupted === turnId;
+  } catch {
+    return false;
+  }
+}
+export interface ChatInfo {
+  turn_id?: string | null;
+  model?: string | null;
+  effort?: string | null;
+  tokens?: number | null;
+  context?: number | null;
+  weekly?: number | null;
+  resets_at?: number | null;
+  measured_at?: string | null;
+}
+
 export interface ReadingMessage {
   offset?: number;
   timestamp?: number | null;
-  tools?: { name: string; result?: string | null }[];
+  tools?: { name: string; result?: string | null; diff?: string; child?: string; status?: string }[];
   role: "user" | "assistant";
   text: string;
 }
@@ -2322,8 +2344,16 @@ export function getSessionReading(
   id: string,
   signal?: AbortSignal,
   count?: number,
-): Promise<{ available: boolean; messages: ReadingMessage[]; more?: boolean } | null> {
-  const query = count ? `?count=${count}` : "";
+  after?: string,
+): Promise<{
+  available: boolean;
+  messages: ReadingMessage[];
+  more?: boolean;
+  info?: ChatInfo;
+  revision?: string;
+  unchanged?: boolean;
+} | null> {
+  const query = count ? `?count=${count}${after ? "&after=" + encodeURIComponent(after) : ""}` : "";
   return fetchJson(`/api/sessions/${encodeURIComponent(id)}/reading${query}`, { signal, cache: "no-store" });
 }
 

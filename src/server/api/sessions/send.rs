@@ -758,6 +758,51 @@ pub async fn read_output(
     }
 }
 
+#[derive(serde::Deserialize)]
+pub struct InterruptTurn {
+    turn_id: String,
+}
+
+pub async fn interrupt_turn(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(request): Json<InterruptTurn>,
+) -> axum::response::Response {
+    if state.read_only {
+        return crate::server::api::read_only_response();
+    }
+    if let Some(resp) = crate::server::api::cityhall_block(&state) {
+        return resp;
+    }
+    if !state.instances.read().await.iter().any(|i| i.id == id) {
+        return session_not_found();
+    }
+    let lock = state.session_service.instance_lock(&id).await;
+    let _guard = lock.lock().await;
+    let Some(instance) = state
+        .instances
+        .read()
+        .await
+        .iter()
+        .find(|i| i.id == id)
+        .cloned()
+    else {
+        return session_not_found();
+    };
+    if instance.status == Status::Running
+        && crate::session::automated_delivery::interrupt_turn(&instance, &request.turn_id)
+            .await
+            .is_ok()
+    {
+        return Json(serde_json::json!({"interrupted":request.turn_id})).into_response();
+    }
+    (
+        StatusCode::CONFLICT,
+        Json(serde_json::json!({"error":"turn_unconfirmed"})),
+    )
+        .into_response()
+}
+
 #[cfg(test)]
 mod paste_image_tests {
     use super::*;

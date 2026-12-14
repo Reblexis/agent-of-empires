@@ -225,20 +225,26 @@ mod tests {
 
     #[test]
     fn codex_permissions_help_does_not_block_chat_but_a_real_approval_does() {
-        let help = "  /permissions - choose what Codex is allowed to do";
-        for (tail, expected) in [
-            ("› Ask Codex to do anything", Status::Idle),
-            ("Allow this command?", Status::Waiting),
-            ("Do you approve?", Status::Waiting),
+        for help in [
+            "  /permissions - choose what Codex is allowed to do",
+            "  /permissions - choose what Codex is allowed\nto do",
+            "  /permissions - choose what Codex is\nallowed to do",
+            "  /permissions - choose what\nCodex is allowed to do",
         ] {
-            let screen = format!("{help}\n{tail}");
-            assert_eq!(
-                detect("codex", &screen, &Observation::new("", None, true))
-                    .unwrap()
-                    .status,
-                Some(expected),
-                "{tail}"
-            );
+            for (tail, expected) in [
+                ("› Ask Codex to do anything", Status::Idle),
+                ("Allow this command?", Status::Waiting),
+                ("Do you approve?", Status::Waiting),
+            ] {
+                let screen = format!("{help}\n{tail}");
+                assert_eq!(
+                    detect("codex", &screen, &Observation::new("", None, true))
+                        .unwrap()
+                        .status,
+                    Some(expected),
+                    "{tail}"
+                );
+            }
         }
     }
 

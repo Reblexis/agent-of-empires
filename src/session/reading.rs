@@ -58,12 +58,152 @@ pub struct ChatMessage {
 pub struct ChatTool {
     pub name: String,
     pub result: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diff: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub child: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ChatInfo {
+    pub turn_id: Option<String>,
+    #[serde(skip)]
+    turn_seen: bool,
+    model: Option<String>,
+    effort: Option<String>,
+    tokens: Option<u64>,
+    context: Option<u64>,
+    weekly: Option<serde_json::Number>,
+    resets_at: Option<i64>,
+    measured_at: Option<String>,
+}
+
+impl ChatInfo {
+    fn observe(&mut self, tool: &str, entry: &Value) {
+        let p = &entry["payload"];
+        if !self.turn_seen
+            && tool == "codex"
+            && entry["type"] == "event_msg"
+            && matches!(
+                p["type"].as_str(),
+                Some("task_started" | "turn_aborted" | "task_complete" | "turn_complete")
+            )
+        {
+            self.turn_seen = true;
+            if p["type"] == "task_started" {
+                self.turn_id = p["turn_id"].as_str().map(str::to_owned);
+            }
+        }
+        let at = || entry["timestamp"].as_str().map(str::to_owned);
+        if tool == "claude"
+            && entry["type"] == "assistant"
+            && entry["isSidechain"] != true
+            && entry["isMeta"] != true
+        {
+            let msg = &entry["message"];
+            if self.model.is_none() {
+                self.model = msg["model"]
+                    .as_str()
+                    .filter(|m| !m.starts_with('<'))
+                    .map(str::to_owned);
+            }
+            if self.tokens.is_none() {
+                self.tokens = msg["usage"]["input_tokens"].as_u64();
+                if self.tokens.is_some() {
+                    self.measured_at = at();
+                }
+            }
+        } else if tool == "codex" && entry["type"] == "turn_context" && self.model.is_none() {
+            self.model = p["model"].as_str().map(str::to_owned);
+            self.effort = p["effort"].as_str().map(str::to_owned);
+        } else if tool == "codex"
+            && entry["type"] == "event_msg"
+            && p["type"] == "token_count"
+            && self.measured_at.is_none()
+            && entry["timestamp"].is_string()
+        {
+            self.tokens = p["info"]["last_token_usage"]["total_tokens"].as_u64();
+            self.context = p["info"]["model_context_window"].as_u64();
+            for window in ["primary", "secondary"] {
+                let w = &p["rate_limits"][window];
+                if w["window_minutes"] == 10080 {
+                    self.weekly = w["used_percent"].as_number().cloned();
+                    self.resets_at = w["resets_at"].as_i64();
+                }
+            }
+            if self.tokens.is_some() || self.weekly.is_some() {
+                self.measured_at = at();
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct Detail {
+    diff: Option<String>,
+    child: Option<String>,
+    status: Option<String>,
+}
+
+impl Activity {
+    fn detail(&mut self, id: &str, result: &Value) {
+        if self.chars >= 64000 {
+            return;
+        }
+        let mut lines = Vec::new();
+        if let Some(hunks) = result["structuredPatch"].as_array() {
+            for hunk in hunks.iter().take(40) {
+                if let Some(rows) = hunk["lines"].as_array() {
+                    lines.extend(rows.iter().take(400).filter_map(Value::as_str));
+                }
+            }
+            if !lines.is_empty() {
+                if let Some(path) = result["filePath"].as_str() {
+                    lines.insert(0, path);
+                }
+            }
+        } else if result["type"] == "patch_apply_end" && result["success"] == true {
+            if let Some(changes) = result["changes"].as_object() {
+                for (path, change) in changes.iter().take(40) {
+                    if let Some(diff) = change["unified_diff"].as_str() {
+                        lines.extend([path.as_str(), diff]);
+                    }
+                }
+            }
+        }
+        let mut detail = Detail::default();
+        if !lines.is_empty() {
+            let limit = (64000 - self.chars).min(8000);
+            let text: String = lines
+                .into_iter()
+                .flat_map(|line| line.chars().chain(std::iter::once('\n')))
+                .take(limit)
+                .collect();
+            self.chars += text.chars().count();
+            detail.diff = Some(text);
+        }
+        if let Some(child) = result["agentId"]
+            .as_str()
+            .or_else(|| result["agent_id"].as_str())
+        {
+            detail.child = Some(child.chars().take(128).collect());
+            detail.status = result["status"]
+                .as_str()
+                .map(|s| s.chars().take(64).collect());
+        }
+        if detail.child.is_some() || detail.diff.is_some() {
+            self.details.insert(id.to_owned(), detail);
+        }
+    }
 }
 
 // Reading backwards encounters results before their calls. Keep the newest
 // bounded excerpts across intervening prompts and chunk boundaries.
 #[derive(Default)]
 struct Activity {
+    details: std::collections::HashMap<String, Detail>,
     results: std::collections::HashMap<String, String>,
     chars: usize,
     calls: Vec<ChatTool>,
@@ -107,9 +247,26 @@ impl Activity {
             }
             "tool_use" | "function_call" | "custom_tool_call" => {
                 if let Some(name) = item["name"].as_str() {
+                    let result = id.and_then(|id| self.results.remove(id));
+                    if name == "spawn_agent" {
+                        if let (Some(id), Some(data)) = (
+                            id,
+                            result
+                                .as_deref()
+                                .and_then(|s| serde_json::from_str::<Value>(s).ok()),
+                        ) {
+                            self.detail(id, &data);
+                        }
+                    }
+                    let detail = id
+                        .and_then(|id| self.details.remove(id))
+                        .unwrap_or_default();
                     self.calls.push(ChatTool {
                         name: name.to_owned(),
-                        result: id.and_then(|id| self.results.remove(id)),
+                        result,
+                        diff: detail.diff,
+                        child: detail.child,
+                        status: detail.status,
                     });
                 }
             }
@@ -121,6 +278,7 @@ impl Activity {
 /// The last `count` messages of a transcript, newest last, and whether earlier ones exist.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reading {
+    pub info: ChatInfo,
     pub messages: Vec<ChatMessage>,
     pub more: bool,
 }
@@ -132,6 +290,7 @@ pub struct Reading {
 pub fn read_tail(tool: &str, path: &Path, count: usize) -> Reading {
     let count = count.clamp(1, MAX_MESSAGES);
     let none = Reading {
+        info: ChatInfo::default(),
         messages: Vec::new(),
         more: false,
     };
@@ -141,6 +300,7 @@ pub fn read_tail(tool: &str, path: &Path, count: usize) -> Reading {
     let len = file.metadata().map(|m| m.len()).unwrap_or(0);
     // Messages found so far, newest first, and the bytes of a line cut by the last piece read.
     let mut found = Vec::new();
+    let mut info = ChatInfo::default();
     let mut activity = Activity::default();
     let mut carry: Vec<u8> = Vec::new();
     let mut end = len;
@@ -171,6 +331,7 @@ pub fn read_tail(tool: &str, path: &Path, count: usize) -> Reading {
             let Ok(entry) = serde_json::from_slice::<Value>(line) else {
                 continue;
             };
+            info.observe(tool, &entry);
             let msg = match tool {
                 "claude" => {
                     if entry["isSidechain"] != true && entry["isMeta"] != true {
@@ -179,6 +340,11 @@ pub fn read_tail(tool: &str, path: &Path, count: usize) -> Reading {
                                 if (entry["type"] == "assistant" && item["type"] == "tool_use")
                                     || (entry["type"] == "user" && item["type"] == "tool_result")
                                 {
+                                    if items.len() == 1 && item["type"] == "tool_result" {
+                                        if let Some(id) = item["tool_use_id"].as_str() {
+                                            activity.detail(id, &entry["toolUseResult"]);
+                                        }
+                                    }
                                     activity.observe(item);
                                 }
                             }
@@ -189,6 +355,12 @@ pub fn read_tail(tool: &str, path: &Path, count: usize) -> Reading {
                 "codex" => {
                     if entry["type"] == "response_item" {
                         activity.observe(&entry["payload"]);
+                    } else if entry["type"] == "event_msg"
+                        && entry["payload"]["type"] == "patch_apply_end"
+                    {
+                        if let Some(id) = entry["payload"]["call_id"].as_str() {
+                            activity.detail(id, &entry["payload"]);
+                        }
                     }
                     codex_message(&entry)
                 }
@@ -218,6 +390,7 @@ pub fn read_tail(tool: &str, path: &Path, count: usize) -> Reading {
     found.truncate(count);
     found.reverse();
     Reading {
+        info,
         messages: found,
         more,
     }
@@ -516,6 +689,59 @@ mod tests {
             assert_ne!(rows[0]["offset"], rows[1]["offset"]);
             assert_eq!(rows[1]["tools"], json!([{"name":"Read","result":"readme"}]));
             assert!(!rows.to_string().contains("private"));
+        }
+    }
+
+    #[test]
+    fn chat_shows_only_reported_changes_and_child_runs_and_provider_usage() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("chat.jsonl");
+        for (tool, entries) in [
+            (
+                "codex",
+                vec![
+                    json!({"type":"turn_context","timestamp":"2026-01-01T00:00:00Z","payload":{"model":"demo","effort":"high"}}),
+                    json!({"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"edit"}]}}),
+                    json!({"type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","call_id":"c","input":"unverified"}}),
+                    json!({"type":"event_msg","payload":{"type":"patch_apply_end","call_id":"c","success":true,"changes":{"app.rs":{"type":"update","unified_diff":"-old\n+new"}}}}),
+                    json!({"type":"response_item","payload":{"type":"function_call","name":"spawn_agent","call_id":"a"}}),
+                    json!({"type":"response_item","payload":{"type":"function_call_output","call_id":"a","output":"{\"agent_id\":\"child1\"}"}}),
+                    json!({"type":"event_msg","timestamp":"2026-01-01T00:00:03Z","payload":{"type":"token_count","info":{"last_token_usage":{"total_tokens":25},"model_context_window":100},"rate_limits":{"secondary":{"used_percent":54.5,"window_minutes":10080,"resets_at":1797214700}}}}),
+                ],
+            ),
+            (
+                "claude",
+                vec![
+                    json!({"type":"user","message":{"content":"edit"}}),
+                    json!({"type":"assistant","timestamp":"2026-01-01T00:00:00Z","message":{"model":"demo","usage":{"input_tokens":25},"content":[{"type":"tool_use","id":"c","name":"Edit","input":{"new_string":"unverified"}}]}}),
+                    json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c","content":"ok"}]},"toolUseResult":{"filePath":"app.rs","structuredPatch":[{"oldStart":1,"newStart":1,"lines":["-old","+new"]}]}}),
+                    json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Agent"}]}}),
+                    json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"ok"}]},"toolUseResult":{"agentId":"child1","status":"completed"}}),
+                ],
+            ),
+        ] {
+            std::fs::write(&path, lines(&entries)).unwrap();
+            let read = read_tail(tool, &path, 10);
+            let calls = serde_json::to_value(&read.messages[0].tools).unwrap();
+            assert!(
+                calls[0]["diff"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .contains("-old\n+new"),
+                "{calls}"
+            );
+            assert_eq!(calls[1]["child"], "child1");
+            assert!(!calls.to_string().contains("unverified"));
+            let info = serde_json::to_value(&read.info).unwrap();
+            assert_eq!(info["model"], "demo");
+            assert_eq!(info["tokens"], 25);
+            if tool == "codex" {
+                assert_eq!(info["weekly"], 54.5);
+                assert_eq!(info["context"], 100);
+                assert_eq!(info["effort"], "high");
+            } else {
+                assert!(info["weekly"].is_null() && info["context"].is_null());
+            }
         }
     }
 

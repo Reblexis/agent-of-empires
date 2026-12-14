@@ -236,7 +236,33 @@ function lifecyclePath(packet, options) {
   return path.join(path.dirname(fs.realpathSync(options.sessionsFile)), `.instance-lifecycle-${packet.sessionId}.lock`);
 }
 
-async function deliver(packet, options) {
+function deliver(packet, options) { return withLifecycle(packet, options, 'send'); }
+function interrupt(packet, options) { return withLifecycle(packet, options, 'interrupt'); }
+
+async function interruptLocked(packet, options) {
+  const {sessionId, threadId, turnId} = packet;
+  const uuid = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+  if (!uuid.test(threadId) || !uuid.test(turnId) || owner(sessionId, options).agent_session_id !== threadId)
+    fail('Native turn identity changed');
+  const rpc = await connect(options, threadId);
+  try {
+    const current = async () => (await rpc.request('thread/turns/list', {
+      threadId, limit: 1, sortDirection: 'desc', itemsView: 'summary'
+    })).data?.[0];
+    const turn = await current();
+    if (turn?.id !== turnId || turn.status !== 'inProgress') fail('Native turn changed');
+    await rpc.request('turn/interrupt', {threadId, turnId});
+    for (let i=0; i<10; i++) {
+      const confirmed = await current();
+      if (confirmed?.id !== turnId) break;
+      if (confirmed.status === 'interrupted') return {threadId, turnId, status: 'interrupted'};
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    fail('Interrupt unconfirmed');
+  } finally { rpc.close(); }
+}
+
+async function withLifecycle(packet, options, action) {
   const lock = lifecyclePath(packet, options);
   const fd = fs.openSync(lock, fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_NOFOLLOW, 0o600);
   const source = 'const AOE_EMBEDDED_SOURCE=' + JSON.stringify(SELF_SOURCE) + ';\n' +
@@ -260,12 +286,12 @@ async function deliver(packet, options) {
       if (code !== 0) { reject(new Error('Lifecycle delivery locked or unavailable: ' + stderr.trim())); return; }
       try { resolve(JSON.parse(stdout)); } catch { reject(new Error('Lifecycle delivery receipt unavailable; retain original ID')); }
     });
-    child.stdin.end(JSON.stringify({packet, options}));
+    child.stdin.end(JSON.stringify({packet, options, action}));
   });
 }
 
 async function workerMain() {
-  const {packet, options} = JSON.parse(fs.readFileSync(0, 'utf8'));
+  const {packet, options, action} = JSON.parse(fs.readFileSync(0, 'utf8'));
   if (process.platform !== 'linux' || !process.connected) fail('Verified lifecycle worker unavailable');
   const held = fs.fstatSync(3), expected = fs.statSync(lifecyclePath(packet, options));
   const info = fs.readFileSync('/proc/self/fdinfo/3', 'utf8');
@@ -275,7 +301,7 @@ async function workerMain() {
   const disconnected = () => process.exit(75);
   process.on('disconnect', disconnected);
   try {
-    const receipt = await deliverLocked(packet, options);
+    const receipt = action === 'interrupt' ? await interruptLocked(packet, options) : await deliverLocked(packet, options);
     await new Promise(resolve => process.stdout.write(JSON.stringify(receipt), resolve));
   } finally {
     process.removeListener('disconnect', disconnected);
@@ -364,18 +390,21 @@ async function check(sessionId, options) {
 async function main(args) {
     const flags = {};
     for (let i = 0; i < args.length; i += 2) {
-      if (!['--packet', '--check', '--store', '--state-dir', '--sessions-file', '--ws-module'].includes(args[i]) || !args[i + 1]) fail('Supply named operator arguments');
+      if (!['--packet', '--interrupt-turn', '--check', '--store', '--state-dir', '--sessions-file', '--ws-module'].includes(args[i]) || !args[i + 1]) fail('Supply named operator arguments');
       flags[args[i]] = args[i + 1];
     }
     const options = {store: flags['--store'] || path.join(os.homedir(), '.codex'),
       stateDir: flags['--state-dir'], sessionsFile: flags['--sessions-file'] || path.join(os.homedir(), '.config/agent-of-empires/profiles/main/sessions.json'),
       wsModule: flags['--ws-module'] || 'ws', timeoutMs: 5000};
-    if (flags['--check']) console.log(JSON.stringify(await check(flags['--check'], options)));
+    if (flags['--interrupt-turn']) {
+      if (flags['--interrupt-turn'] !== '-' || flags['--packet'] || flags['--check']) fail('Interrupt requires its own private input');
+      console.log(JSON.stringify(await interrupt(JSON.parse(fs.readFileSync(0,'utf8')),options)));
+    } else if (flags['--check']) console.log(JSON.stringify(await check(flags['--check'], options)));
     else {
       if (!flags['--packet'] || !options.stateDir) fail('A private packet and durable state directory are required');
       const packet = JSON.parse(fs.readFileSync(flags['--packet'] === '-' ? 0 : flags['--packet'], 'utf8'));
       console.log(JSON.stringify({deliveryId: packet.deliveryId, textSha256: hash(packet.text), ...await deliver(packet, options)}));
     }
 }
-module.exports = {deliver, check, main, workerMain};
+module.exports = {deliver, interrupt, check, main, workerMain};
 if (require.main === module) main(process.argv.slice(2)).catch(error => { console.error(error.message); process.exitCode = 1; });

@@ -45,7 +45,28 @@ for (const phone of [false, true])
       const field = page.getByLabel("Message", { exact: true });
       await expect(page.getByTestId("reading-user")).toBeVisible();
       await page.getByText("Worked for 1m 11s").click();
-      await expect(page.getByText("Read Release hash matches running process. Bash")).toBeVisible();
+      await page.getByText("Read", { exact: true }).click();
+      await expect(page.getByText("Release hash matches running process.", { exact: true })).toBeVisible();
+      await field.fill("Original");
+      await page.getByTestId("reading-user").evaluate((el) => {
+        const selection = window.getSelection()!;
+        selection.removeAllRanges();
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        selection.addRange(range);
+      });
+      await expect(page.getByRole("button", { name: "Quote selection", exact: true })).toBeVisible();
+      await page.getByTestId("reading-picture").click();
+      await page.getByRole("button", { name: "Quote selection" }).click();
+      await expect(field).toHaveValue(/^Original\n\n> Read #2755 deployment record/);
+      await page.getByRole("button", { name: "Undo quote" }).click();
+      await expect(field).toHaveValue("Original");
+      await page.getByTestId("reading-picture").click();
+      await page.getByRole("button", { name: "Workspace file" }).click();
+      await expect(field).toHaveValue(/@$/);
+      await field.fill("Save this for later");
+      await page.getByRole("button", { name: "Queue", exact: true }).click();
+      await expect(page.getByText("Up next · 1")).toBeVisible();
       await field.fill("Keep the next build private.");
       if (phone) {
         await page.getByTestId("show-for-you").click();
@@ -56,7 +77,10 @@ for (const phone of [false, true])
       await expect(page.locator('[data-term="agent"]').first()).toBeVisible();
       await page.getByTestId("terminal-show-reading").click();
       await expect(field).toHaveValue("Keep the next build private.");
-      await expect(page.getByText("Read Release hash matches running process. Bash")).toBeVisible();
+      await expect(page.getByText("Release hash matches running process.", { exact: true })).toBeVisible();
+      await expect(page.getByText("Save this for later")).toBeVisible();
+      await page.getByLabel("Remove prompt 1").click();
+      expect(sent).toHaveLength(0);
       await page.getByTestId("reading-send").click();
       await expect(field).toHaveValue("");
       await expect(page.getByText("Queued", { exact: true })).toHaveCount(0);

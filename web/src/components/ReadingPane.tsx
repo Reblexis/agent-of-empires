@@ -14,7 +14,16 @@ import ReactMarkdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 
-import { getSessionReading, submitSessionMessage, type ReadingMessage } from "../lib/api";
+import { ChatFollowUps } from "./ChatFollowUps";
+import { submissionId, useFollowUps, type FollowUp } from "../hooks/useFollowUps";
+import {
+  interruptChatTurn,
+  fetchSkills,
+  type ChatInfo,
+  getSessionReading,
+  submitSessionMessage,
+  type ReadingMessage,
+} from "../lib/api";
 import { fuzzyFilter, useFilesIndex } from "./acp/useFilesIndex";
 import { imagesOf, usePastedImages, withImagePaths } from "../lib/usePastedImages";
 import { PastedImageChips } from "./PastedImageChips";
@@ -76,6 +85,7 @@ function MessageView({ message }: { message: ReadingMessage }) {
   if (message.role === "user") {
     return (
       <div
+        data-quotable
         data-testid="reading-user"
         className="ml-auto max-w-[80%] max-[660px]:max-w-[94%] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-lg border border-surface-700/40 bg-surface-800 px-[15px] py-[11px]"
       >
@@ -84,12 +94,39 @@ function MessageView({ message }: { message: ReadingMessage }) {
     );
   }
   return (
-    <div data-testid="reading-assistant" className="acp-markdown acp-markdown-body break-words leading-relaxed">
+    <div
+      data-quotable
+      data-testid="reading-assistant"
+      className="acp-markdown acp-markdown-body break-words leading-relaxed"
+    >
       <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={MD_COMPONENTS}>
         {message.text}
       </ReactMarkdown>
     </div>
   );
+}
+
+function SkillMatches({ query, insert }: { query: string; insert: (name: string) => void }) {
+  const [names, setNames] = useState<string[]>([]);
+  useEffect(() => {
+    let active = true;
+    void fetchSkills().then((data) => {
+      if (!active || !data?.roots || !data.skills) return;
+      const roots = new Set(data.roots.filter((r) => r.consumers.includes("codex")).map((r) => r.id));
+      setNames([
+        ...new Set(
+          data.skills
+            .filter((s) => s.provenance.kind === "external" && roots.has(s.provenance.root))
+            .map((s) => s.name)
+            .filter((s) => /^[a-zA-Z0-9._-]+$/.test(s)),
+        ),
+      ]);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  return <Matches labels={names.map((name) => "$" + name)} query={query} insert={insert} />;
 }
 
 function FileMatches({
@@ -102,12 +139,16 @@ function FileMatches({
   insert: (file: string) => void;
 }) {
   const { files, loading, error } = useFilesIndex(sessionId);
+  if (loading || error) return null;
+  return <Matches labels={files} query={query} insert={insert} />;
+}
+function Matches({ labels, query, insert }: { labels: string[]; query: string; insert: (name: string) => void }) {
   const matches = fuzzyFilter(
-    files.map((label) => ({ label })),
+    labels.map((label) => ({ label })),
     query,
     12,
   );
-  if (loading || error || !matches.length) return null;
+  if (!matches.length) return null;
   return (
     <div className="absolute bottom-full left-0 right-0 mb-2 z-30 max-h-52 overflow-y-auto rounded-lg border border-surface-700 bg-surface-850 shadow-xl">
       {matches.map(({ label }) => (
@@ -145,6 +186,8 @@ export function ReadingPane({
   onUnavailable,
   readOnly,
   waiting,
+  idle = true,
+  running,
   tool,
 }: {
   sessionId: string;
@@ -153,9 +196,24 @@ export function ReadingPane({
   onUnavailable: () => void;
   readOnly?: boolean;
   waiting?: boolean;
+  idle?: boolean;
+  running?: boolean;
   tool?: string;
 }) {
   const attempt = useRef<{ text: string; id: string; after: number } | null>(null);
+  const queue = useFollowUps(sessionId);
+  const [stopping, setStopping] = useState(false);
+  const [stopFailed, setStopFailed] = useState<string>();
+  const stop = async () => {
+    const turn = info?.turn_id;
+    if (!turn || !active || !running || readOnly || stopping || tool !== "codex") return;
+    setStopping(true);
+    const confirmed = await interruptChatTurn(sessionId, turn);
+    if (!confirmed) setStopFailed(turn);
+    setStopping(false);
+    refresh((n) => n + 1);
+  };
+  const [info, setInfo] = useState<ChatInfo>();
   const [pending, setPending] = useState<Pending[]>([]);
   const [revision, refresh] = useState(0);
   const [messages, setMessages] = useState<ReadingMessage[] | null>(null);
@@ -163,10 +221,13 @@ export function ReadingPane({
   const [draft, setDraft] = useState(() => savedText(draftKey));
   const recall = useRef<{ prompts: string[]; index: number; original: string } | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const skill = tool === "codex" ? /(?:^|\s)\$([^\s$]*)$/.exec(draft)?.[1] : undefined;
   const mention = /(?:^|\s)@([^\s@]*)$/.exec(draft)?.[1];
+  const [beforeQuote, setBeforeQuote] = useState<string | null>(null);
   const edit = useCallback(
     (text: string) => {
       recall.current = null;
+      setBeforeQuote(null);
       setDraft(text);
       try {
         if (text) sessionStorage.setItem(draftKey, text);
@@ -181,6 +242,55 @@ export function ReadingPane({
   const pasted = usePastedImages(sessionId);
   const [error, setError] = useState<string | null>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<string | null>(null);
+  const [selection, setSelection] = useState("");
+  if ((!active || readOnly) && (selection || menu !== null)) {
+    setSelection("");
+    setMenu(null);
+  }
+  useEffect(() => {
+    if (!active || readOnly) return;
+    const quotable = (node: Node | null) => {
+      const el = node instanceof Element ? node : node?.parentElement;
+      return el && scrollerRef.current?.contains(el) && el.closest("[data-quotable]");
+    };
+    const update = () => {
+      const sel = window.getSelection();
+      setSelection(sel && quotable(sel.anchorNode) && quotable(sel.focusNode) ? sel.toString().trim() : "");
+    };
+    document.addEventListener("selectionchange", update);
+    const clear = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setMenu(null);
+      if (quotable(window.getSelection()?.anchorNode ?? null)) window.getSelection()?.removeAllRanges();
+    };
+    document.addEventListener("keydown", clear);
+    return () => {
+      document.removeEventListener("selectionchange", update);
+      document.removeEventListener("keydown", clear);
+    };
+  }, [active, readOnly]);
+  const quote = (text: string) => {
+    const lines = text
+      .split("\n")
+      .map((line) => "> " + line)
+      .join("\n");
+    edit([draft, lines].filter(Boolean).join("\n\n") + "\n\n");
+    setBeforeQuote(draft);
+    setMenu(null);
+    window.getSelection()?.removeAllRanges();
+    field.current?.focus();
+    requestAnimationFrame(() => {
+      const input = field.current;
+      if (input) input.setSelectionRange(input.value.length, input.value.length);
+    });
+  };
+  const appendText = (suffix: string) => {
+    const prefix = draft && !/\s$/.test(draft) ? draft + " " : draft;
+    edit(prefix + suffix);
+    setMenu(null);
+    field.current?.focus();
+  };
   const fileRef = useRef<HTMLInputElement>(null);
   const pinnedRef = useRef(true);
   const [count, setCount] = useState(PAGE);
@@ -193,6 +303,15 @@ export function ReadingPane({
   }, [onUnavailable]);
 
   const confirmAttempt = useEffectEvent((rows: ReadingMessage[]) => {
+    const first = queue.items[0];
+    if (
+      !busy &&
+      first?.after != null &&
+      rows.some((row, i) => row.role === "user" && (row.offset ?? i) > first.after! && row.text === first.text)
+    ) {
+      queue.update(queue.items.slice(1));
+      setError(null);
+    }
     const current = attempt.current;
     if (!current || !error || busy || pasted.uploading) return;
     if (!rows.some((row, i) => row.role === "user" && (row.offset ?? i) > current.after && row.text === current.text))
@@ -207,10 +326,14 @@ export function ReadingPane({
 
   useEffect(() => {
     if (!active) return;
+    let cursor: string | undefined;
     const load = async (signal: AbortSignal) => {
-      const reading = await getSessionReading(sessionId, signal, count);
+      const reading = await getSessionReading(sessionId, signal, count, cursor);
       if (signal?.aborted) return;
+      cursor = reading?.revision;
+      if (reading?.unchanged) return;
       if (!reading?.available || !reading.messages?.length) return unavailableRef.current();
+      setInfo(reading.info);
       const rows = reading.messages;
       confirmAttempt(rows);
       setMore(reading.more === true && rows.length < 2000);
@@ -235,7 +358,7 @@ export function ReadingPane({
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
       await load(controller.signal);
-      if (!controller.signal.aborted) timer = setTimeout(tick, POLL_MS);
+      if (!controller.signal.aborted) timer = setTimeout(tick, cursor ? 100 : POLL_MS);
     };
     timer = setTimeout(tick, 0);
     return () => {
@@ -262,22 +385,34 @@ export function ReadingPane({
     setCount((c) => c + PAGE);
   };
 
+  const deliveryUncertain = error?.startsWith("Delivery uncertain") === true;
   const blocked = readOnly || waiting || draft.trimStart().startsWith("/");
-  const send = async () => {
+  const stage = () => {
     const text = withImagePaths(draft, pasted.images);
-    if (!text || busy || pasted.uploading || blocked || !active) return;
+    if (!text || readOnly || busy || pasted.uploading || !active || text.startsWith("/") || attempt.current) return;
+    queue.update([...queue.items, { id: submissionId(), text }]);
+    edit("");
+    pasted.clear();
+  };
+  const send = async (item?: FollowUp) => {
+    const text = item?.text ?? withImagePaths(draft, pasted.images);
+    if (!item && queue.items[0]?.after != null && queue.items[0].text === text) return;
+    if (!text || busy || readOnly || waiting || pasted.uploading || !active || text.startsWith("/")) return;
+    if (item && (!idle || item !== queue.items[0] || item.after != null || attempt.current)) return;
     const after = messages?.at(-1)?.offset ?? (messages?.length ?? 0) - 1;
-    if (attempt.current?.text !== text) {
-      const nonce = crypto.getRandomValues(new Uint32Array(4)).join("-");
-      attempt.current = { text, after, id: "aoe-chat-" + nonce };
-    }
+    if (!item && attempt.current?.text !== text) attempt.current = { text, after, id: submissionId() };
+    if (item) queue.update([{ ...item, after }, ...queue.items.slice(1)]);
     setBusy("send");
     setError(null);
-    const result = await submitSessionMessage(sessionId, text, attempt.current.id);
+    const result = await submitSessionMessage(sessionId, text, item?.id ?? attempt.current!.id);
     setBusy(null);
     if (result.error !== null) {
       const uncertain = result.error === "network_error" || result.error === "native_delivery_held";
-      if (!uncertain) attempt.current = null;
+      if (uncertain) refresh((n) => n + 1);
+      if (!uncertain) {
+        attempt.current = null;
+        if (item) queue.update(queue.items);
+      }
       setError(
         result.error === "chat_terminal_busy"
           ? "Finish the draft or prompt in Terminal first."
@@ -289,8 +424,11 @@ export function ReadingPane({
     }
     attempt.current = null;
     setPending((list) => [...list, { text, status: result.status, after }]);
-    edit("");
-    pasted.clear();
+    if (item) queue.update(queue.items.slice(1));
+    else {
+      edit("");
+      pasted.clear();
+    }
     pinnedRef.current = true;
     refresh((n) => n + 1);
   };
@@ -340,9 +478,56 @@ export function ReadingPane({
                         : m.tools.length + " tool " + (m.tools.length === 1 ? "call" : "calls")}
                       <ChevronRight size={14} className="group-open:rotate-90" />
                     </summary>
-                    <pre className="mt-2 whitespace-pre-wrap break-words rounded-md bg-surface-800 p-3">
-                      {m.tools.map((call) => (call.result ? call.name + "\n" + call.result : call.name)).join("\n")}
-                    </pre>
+                    {m.tools.map((call, index) =>
+                      call.child || call.diff || call.result ? (
+                        <details key={index} className="mt-2 rounded-md bg-surface-800 p-3 [overflow-wrap:anywhere]">
+                          <summary className="cursor-pointer font-medium text-text-primary">{call.name}</summary>
+                          <div data-quotable className="max-h-64 overflow-auto">
+                            {call.child && (
+                              <p className="select-text font-mono">
+                                Child {call.child}
+                                {call.status ? " · " + call.status : ""}
+                              </p>
+                            )}
+                            {call.diff && (
+                              <pre className="mt-1 whitespace-pre-wrap">
+                                {call.diff
+                                  .trimEnd()
+                                  .split("\n")
+                                  .map((line, i) => {
+                                    const change = line.startsWith("+")
+                                      ? "added"
+                                      : line.startsWith("-")
+                                        ? "removed"
+                                        : undefined;
+                                    return (
+                                      <span
+                                        key={i}
+                                        data-change={change}
+                                        className={
+                                          change === "added"
+                                            ? "bg-status-running/15 text-status-running"
+                                            : change === "removed"
+                                              ? "bg-status-error/15 text-status-error"
+                                              : ""
+                                        }
+                                      >
+                                        {line}
+                                        {"\n"}
+                                      </span>
+                                    );
+                                  })}
+                              </pre>
+                            )}
+                            {call.result && <pre className="mt-1 whitespace-pre-wrap">{call.result}</pre>}
+                          </div>
+                        </details>
+                      ) : (
+                        <p key={index} data-quotable className="mt-2">
+                          {call.name}
+                        </p>
+                      ),
+                    )}
                   </details>
                 )}
               </div>
@@ -369,12 +554,56 @@ export function ReadingPane({
             {waiting ? "Respond in Terminal" : "Run commands in Terminal"}
           </button>
         )}
+        {running && (
+          <div className="flex items-center gap-2 text-xs text-text-secondary">
+            Working
+            {stopFailed && stopFailed === info?.turn_id && <span role="alert">Stop unconfirmed.</span>}
+            {tool === "codex" && !readOnly && info?.turn_id && stopFailed !== info.turn_id ? (
+              <button
+                type="button"
+                disabled={stopping}
+                className="ml-auto min-h-8 px-2 text-text-primary"
+                onClick={() => void stop()}
+              >
+                {stopping ? "Stopping…" : "Stop"}
+              </button>
+            ) : (
+              <button type="button" className="ml-auto min-h-8" onClick={onShowTerminal}>
+                Open Terminal
+              </button>
+            )}
+          </div>
+        )}
+        {!readOnly && (
+          <ChatFollowUps
+            items={queue.items}
+            update={queue.update}
+            canSend={idle && !waiting && !deliveryUncertain && !!messages}
+            busy={!!busy}
+            send={(item) => void send(item)}
+          />
+        )}
         <fieldset
-          disabled={!!busy || readOnly || waiting}
+          disabled={!!busy || readOnly}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setMenu(null);
+          }}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) setMenu(null);
+          }}
           className="relative min-w-0 rounded-lg border border-surface-700 bg-surface-800/60 px-2.5 pt-2.5 pb-2 focus-within:border-text-dim"
         >
           <PastedImageChips images={pasted.images} onRemove={pasted.remove} />
-          {mention != null && !blocked && active && (
+          {skill != null && !readOnly && active && (
+            <SkillMatches
+              query={skill}
+              insert={(name) => {
+                edit(draft.slice(0, draft.lastIndexOf("$")) + name + " ");
+                field.current?.focus();
+              }}
+            />
+          )}
+          {mention != null && !readOnly && active && (
             <FileMatches
               sessionId={sessionId}
               query={mention}
@@ -394,10 +623,14 @@ export function ReadingPane({
             aria-label="Message"
             value={draft}
             rows={2}
-            onChange={(e) => edit(e.target.value)}
+            onFocus={() => setMenu(null)}
+            onChange={(e) => {
+              setMenu(null);
+              edit(e.target.value);
+            }}
             onPaste={pasted.onPaste}
-            disabled={!!busy || readOnly || waiting}
-            placeholder={readOnly ? "Read only" : "Ask anything"}
+            disabled={!!busy || readOnly}
+            placeholder={readOnly ? "Read only" : waiting ? "Draft a follow-up…" : "Ask anything"}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
               const el = e.currentTarget;
@@ -454,17 +687,110 @@ export function ReadingPane({
             />
             <button
               type="button"
-              aria-label="Add picture"
-              title="Add picture"
+              aria-label="Add picture, file or quote"
+              title="Add to prompt"
+              aria-expanded={menu !== null}
+              onPointerDown={(e) => e.preventDefault()}
               data-testid="reading-picture"
               className="grid size-8 place-items-center rounded-md hover:bg-surface-700"
-              onClick={() => fileRef.current?.click()}
+              onClick={() => setMenu(menu === null ? selection : null)}
             >
               <Plus size={18} />
             </button>
-            <span className="flex-1 text-xs text-text-secondary">
-              {tool === "codex" ? "Codex" : tool === "claude" ? "Claude" : ""}
+            {beforeQuote !== null && (
+              <button
+                type="button"
+                aria-label="Undo quote"
+                className="min-h-8 rounded-md px-2 text-xs hover:bg-surface-700"
+                onClick={() => {
+                  edit(beforeQuote);
+                  field.current?.focus();
+                }}
+              >
+                Undo
+              </button>
+            )}
+            {selection && menu === null && (
+              <button
+                type="button"
+                className="min-h-8 rounded-md bg-surface-700 px-2 text-xs"
+                aria-label="Quote selection"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => quote(selection)}
+              >
+                Quote
+              </button>
+            )}
+            {menu !== null && (
+              <div
+                role="group"
+                aria-label="Add to prompt"
+                className="absolute bottom-full left-0 z-40 mb-2 flex min-w-44 flex-col rounded-lg border border-surface-700 bg-surface-850 p-1 text-sm shadow-lg [&>button]:min-h-10 [&>button]:rounded-md [&>button]:px-3 [&>button]:text-left [&>button:hover]:bg-surface-700"
+              >
+                {menu && (
+                  <button type="button" onClick={() => quote(menu)}>
+                    Quote selection
+                  </button>
+                )}
+                {tool === "codex" && (
+                  <button type="button" onClick={() => appendText("$")}>
+                    Skills
+                  </button>
+                )}
+                <button type="button" onClick={() => appendText("@")}>
+                  Workspace file
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenu(null);
+                    fileRef.current?.click();
+                  }}
+                >
+                  Attach image
+                </button>
+              </div>
+            )}
+            <span className="min-w-0 flex-1 truncate text-xs text-text-secondary">
+              {info?.model
+                ? [info.model, info.effort].filter(Boolean).join(" · ")
+                : tool === "codex"
+                  ? "Codex"
+                  : tool === "claude"
+                    ? "Claude"
+                    : ""}
             </span>
+            {info?.measured_at && (
+              <details className="text-xs text-text-secondary">
+                <summary aria-label="Usage and limits" className="cursor-pointer list-none p-2">
+                  {info.tokens != null && info.context ? Math.round((100 * info.tokens) / info.context) + "%" : "Usage"}
+                </summary>
+                <div className="absolute bottom-full right-0 z-30 mb-2 rounded-lg border border-surface-700 bg-surface-850 p-3 shadow-xl">
+                  {info.tokens != null && (
+                    <p>
+                      {tool === "claude" ? "Input tokens" : "Last turn tokens"} · {info.tokens}
+                      {info.context ? " / " + info.context : ""}
+                    </p>
+                  )}
+                  {info.weekly != null && <p>Weekly used · {info.weekly}%</p>}
+                  {info.resets_at != null && <p>Resets {new Date(info.resets_at * 1000).toLocaleString()}</p>}
+                  <p>As of {new Date(info.measured_at).toLocaleString()}</p>
+                </div>
+              </details>
+            )}
+            <button
+              type="button"
+              className="min-h-8 rounded-md bg-surface-700 px-2 text-xs disabled:opacity-40"
+              disabled={
+                pasted.uploading ||
+                !(draft.trim() || pasted.ready) ||
+                draft.trimStart().startsWith("/") ||
+                deliveryUncertain
+              }
+              onClick={stage}
+            >
+              Queue
+            </button>
             <button
               type="button"
               aria-label={busy ? "Sending" : "Send"}
