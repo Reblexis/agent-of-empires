@@ -45,8 +45,14 @@ back to the agent view when that panel is unavailable.
 ### Timeline pane
 
 The **Timeline** tab shows the planner's now marker and its tasks as a tree,
-read-only: a task expands to its parts, the task on now shows its time in and
-time left, and clicking a task opens its main session.
+with expandable subtasks and the time spent and remaining on the current task.
+On desktop and phone, selecting a title opens [Task info](#task-info) in place,
+even without a session. Back returns through linked tasks to the same Timeline
+position and expanded rows. Timeline and Task info share a task link. Activating
+it by click, Enter or tap selects the task’s live owner and shows its details.
+With multiple independent owners the header lists each session by name and
+short ID for explicit selection. With none, the current session stays selected.
+Back restores the previous task and session. Read-only navigation grants no writes.
 Its top switches between **Tasks** and **Replay** (the choice is kept per
 browser). **Replay** plays back a day minute by minute, and loads only when chosen: the session in front, its
 task, what he sent and what came back ([activity log](../activity-log.md#replay)).
@@ -63,7 +69,7 @@ In a block, Task notes lead with intended tasks. Unfinished main work is highlig
 
 The planner description can list `Main work: #21 #22` and `Supporting work: #23` on separate lines. Existing `Work in this block` and `Independent work in context` lists identify intended tasks. A heading can also introduce consecutive lines starting with a task number and optional purpose. Only the leading number on each line belongs to that list. Each task appears once. References in the surrounding evidence remain inline. Unlabelled blocks show their mentions as intended tasks, unfinished first. A completed task keeps its role. Worker status never determines importance. The lists leave planner relationships intact.
 
-Task mentions in notes use native links. Each row keeps the current planner name, number, progress and status alongside any Timeline clock. Completed tasks stay visible as done at 100%. A missing task shows its number and an unavailable label. The visible pane checks for updates every five seconds without overlapping requests and checks again on reconnect or return. A failed refresh or a request that stalls for 15 seconds marks retained data stale until recovery. Updating a row preserves the open notes and navigation. Hover or keyboard focus previews the Timeline card. Escape dismisses it. A click or tap opens the task in place with a way back. Opening the corresponding session is a separate action. A phone shares one strip between For you, Task info and Timeline.
+Task mentions in notes use native links. Each row keeps the current planner name, number, progress and status alongside any Timeline clock. Completed tasks stay visible as done at 100%. A missing task shows its number and an unavailable label. The visible pane checks for updates every five seconds without overlapping requests and checks again on reconnect or return. A failed refresh or a request that stalls for 15 seconds marks retained data stale until recovery. Updating a row preserves the open notes and navigation. Hover or keyboard focus previews the Timeline card. Escape dismisses it. A click or tap follows the same task and session rules as Timeline. A phone shares one strip between For you, Task info and Timeline.
 
 **[Utility](../task-utility.md)** follows notes in full. **Task log** comes last, newest first. It combines dated agent updates and reasons with planner timestamps for creation, start, latest reported progress, required subtasks and completion.
 

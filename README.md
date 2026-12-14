@@ -135,6 +135,6 @@ Use [`aoe central`](docs/guides/central-pause.md) to check Central while its sid
 
 [For you](docs/guides/session-for-you.md#global-and-this-session) shows the same cards across the served profile or in one session. Plain `aoe serve` follows the default profile. Daily goals can rank them separately in Global.
 
-[Task info](docs/guides/web/dashboard.md#task-info) shows the task description, open HTML notes with live task names, status, progress and time left for intended work, including completed tasks, full Utility and a dated log. [Writing notes](docs/guides/web/dashboard.md#writing-task-notes) keeps updates and reasons with the task across sessions and daemon restarts. Desktop and phone share them within a profile.
+Select a task in Timeline or Task info to follow its session and open [Task info](docs/guides/web/dashboard.md#task-info) and go back without losing your place. Task info shows the task description, open HTML notes with live task names, status, progress and time left for intended work, including completed tasks, full Utility and a dated log. [Writing notes](docs/guides/web/dashboard.md#writing-task-notes) keeps updates and reasons with the task across sessions and daemon restarts. Desktop and phone share them within a profile.
 
 The [workspace](docs/guides/web/dashboard.md#layout) traces the open session through collapsed branches. Phones switch views from the bottom bar.

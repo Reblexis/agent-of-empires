@@ -3,20 +3,24 @@ import { getPlannerTimeline, setPlannerTaskStatus } from "../lib/api";
 import { bound, validPlannerSnapshot, wallNow, type PlannerSnapshot } from "../lib/plannerTimeline";
 import { safeGetItem, safeSetItem } from "../lib/safeStorage";
 import { requestOpenSession } from "../lib/sessionRoute";
-import { descriptionRest, doneSentence, timelineDetails, windowLabel } from "../lib/sessionTask";
+import { TaskBrowser, TaskLink } from "./TaskInfoPane";
+import { flushSync } from "react-dom";
+import { TimelineRing } from "./TimelinePreview";
+import { doneSentence, timelineDetails } from "../lib/sessionTask";
 import { buildTaskTree, orderParts, orphans, rowFacts, timelineSections, type TaskNode } from "../lib/taskTree";
 import type { SessionResponse } from "../lib/types";
 import { ReplaySection } from "./ReplaySection";
 
 const REPLAY_SHOWN = true;
-import { TaskCardBody, TaskRing, WindowBar } from "./TaskRowParts";
-import { useHoverCard } from "../hooks/useHoverCard";
+import { WindowBar } from "./TaskRowParts";
+
 import { useOwnSeconds } from "../hooks/useTaskGroups";
 
 const NO_SESSIONS: SessionResponse[] = [];
 const VIEW_KEY = "aoe.timeline.view";
 
 interface RowContext {
+  inspect: (number: number, title: HTMLAnchorElement, owner?: string) => void;
   now: string;
   timeZone: string;
   /** The task on now and every task above it: open at first. */
@@ -62,8 +66,6 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
   const orphan = ctx.orphans.has(task.number);
   const parts = orderParts(node, ctx.now);
   const showsAll = ctx.full.has(task.number);
-  const titleTone = node.done ? "text-text-dim" : "text-text-primary";
-  const title = `text-[13px] leading-[18px] break-words flex-1 min-w-0 text-left ${titleTone} ${depth === 0 ? "font-semibold" : ""}`;
   const window = !facts.on && facts.meta[0]?.match(/\d\d:\d\d/) ? facts.meta[0] : null;
   const factLine = [
     facts.working,
@@ -71,17 +73,14 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
     ...facts.meta.filter((m) => m !== window),
     facts.on ? facts.timeIn : [facts.timeIn, facts.timeLeft].filter(Boolean).join(" · ") || null,
   ].filter(Boolean);
-  const ring = (
-    <TaskRing percent={node.percent} done={node.done} running={node.working > 0} needsYou={needsYou(node)} />
-  );
+  const ring = <TimelineRing node={node} />;
   const due = bound(task.dueDate, true);
   const canMiss = !!ctx.mark && !node.done && task.status !== "missed" && !!due && due < ctx.now;
-  const hover = useHoverCard(() => <TimelinePreview node={node} details={details} />);
+
   return (
     <li data-testid={`timeline-task-${task.number}`}>
       <div
-        {...hover.handlers}
-        className={`relative flex items-start gap-1.5 rounded-md px-1.5 py-[13px] md:py-1.5 ${
+        className={`relative flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[13px] ${
           facts.on
             ? "bg-brand-400/10 before:absolute before:left-0 before:top-1.5 before:h-5 before:w-0.5 before:rounded-sm before:bg-brand-400"
             : node.here
@@ -110,7 +109,7 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
         ) : (
           <span className="w-3.5 shrink-0" />
         )}
-        {ctx.mark ? (
+        {ctx.mark && (
           <button
             type="button"
             aria-label={node.done ? `Open #${task.number} again` : `Mark #${task.number} done`}
@@ -119,33 +118,20 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
           >
             {ring}
           </button>
-        ) : (
-          ring
         )}
-        {depth === 0 && (
-          <span className="shrink-0 font-mono text-[11px] leading-[18px] text-text-dim">{task.number}</span>
-        )}
-        <div className="flex min-w-0 flex-1 flex-col">
-          {node.main ? (
-            <button
-              type="button"
-              className={`${title} cursor-pointer hover:underline`}
-              onClick={() => requestOpenSession(node.main!.id)}
-            >
-              {task.title}
-            </button>
-          ) : (
-            <div className={title}>{task.title}</div>
-          )}
-          {facts.on && facts.share != null && facts.timeLeft ? (
-            <WindowBar share={facts.share} left={facts.timeLeft} />
-          ) : (
-            (window || facts.soon || orphan) && (
-              <span className="mt-0.5 font-mono text-[11px] leading-[14px] text-text-dim">
-                {[window, facts.soon].filter(Boolean).join(" · ")}
-                {orphan && <span className="text-status-error">{window || facts.soon ? " · " : ""}orphan</span>}
-              </span>
-            )
+        <div className="min-w-0 flex-1">
+          <TaskLink
+            number={task.number}
+            node={node}
+            row={{ facts, highlight: facts.on || node.here, markable: !!ctx.mark, timeline: true }}
+            open={(anchor, owner) => ctx.inspect(task.number, anchor, owner)}
+          />
+          {facts.on && facts.share != null && facts.timeLeft && <WindowBar share={facts.share} left={facts.timeLeft} />}
+          {(window || orphan) && (
+            <span className="mt-0.5 font-mono text-[11px] leading-[14px] text-text-dim">
+              {window}
+              {orphan && <span className="text-status-error">{window ? " · " : ""}orphan</span>}
+            </span>
           )}
         </div>
         {canMiss && (
@@ -158,12 +144,6 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
             missed
           </button>
         )}
-        <span
-          className={`shrink-0 font-mono text-[11px] leading-[18px] ${node.done ? "text-text-dim" : "text-text-secondary"}`}
-        >
-          {node.percent}%
-        </span>
-        {hover.card}
       </div>
       {open && (
         <div className="ml-2 border-l border-surface-800 pl-0.5">
@@ -291,19 +271,30 @@ function FoldedRow({
   );
 }
 
-/** Whether a session on the task or inside it needs his answer. */
-function needsYou(node: TaskNode): boolean {
-  return node.sessions.some((s) => s.signal === "answer") || node.parts.some(needsYou);
-}
-
 export function TimelinePane({
   sessions = NO_SESSIONS,
   openSessionId = null,
+  readOnly = true,
 }: {
   sessions?: SessionResponse[];
+  readOnly?: boolean;
   /** The session open in this browser; its task is marked `here`. */
   openSessionId?: string | null;
 }) {
+  const [inspected, setInspected] = useState<number | null>(null);
+  const origin = useRef<{ anchor: HTMLAnchorElement; sessionId: string | null } | null>(null);
+  const returnToTimeline = () => {
+    flushSync(() => setInspected(null));
+    const previous = origin.current?.sessionId;
+    if (
+      previous &&
+      previous !== openSessionId &&
+      sessions.some((s) => s.id === previous && !s.archived_at && !s.trashed_at)
+    )
+      requestOpenSession(previous, undefined, []);
+    origin.current?.anchor.focus({ preventScroll: true });
+    origin.current = null;
+  };
   const [chosen, setView] = useState<"tasks" | "replay">(() =>
     safeGetItem(VIEW_KEY) === "replay" ? "replay" : "tasks",
   );
@@ -397,6 +388,11 @@ export function TimelinePane({
   const ctx: RowContext | null =
     snapshot && tree && wall
       ? {
+          inspect: (number, anchor, owner) => {
+            origin.current = { anchor, sessionId: openSessionId };
+            if (owner) requestOpenSession(owner, undefined, []);
+            setInspected(number);
+          },
           now: wall,
           timeZone: snapshot.timeZone,
           open: trees!.open,
@@ -417,11 +413,15 @@ export function TimelinePane({
               if (!next.delete(task)) next.add(task);
               return next;
             }),
-          mark: snapshot.canMark ? (task, status, was) => void mark(task, status, was) : null,
+          mark: !readOnly && snapshot.canMark ? (task, status, was) => void mark(task, status, was) : null,
         }
       : null;
-  return (
-    <div data-testid="planner-timeline" className="flex-1 min-h-0 overflow-y-auto bg-surface-900 text-left px-1 py-3">
+  const timeline = (
+    <div
+      hidden={inspected !== null}
+      data-testid="planner-timeline"
+      className="flex-1 min-h-0 overflow-y-auto bg-surface-900 text-left px-1 py-3"
+    >
       {!snapshot ? (
         <p className="text-xs text-text-secondary px-2" role="status">
           {failed ? "Timeline unavailable" : "Loading timeline..."}
@@ -524,27 +524,18 @@ export function TimelinePane({
       )}
     </div>
   );
-}
-
-export function TimelinePreview({ node, details }: { node: TaskNode; details?: string[] }) {
-  const { task } = node;
-  const hasParts = node.parts.length > 0;
-  const ring = (
-    <TaskRing percent={node.percent} done={node.done} running={node.working > 0} needsYou={needsYou(node)} />
-  );
-  const description = descriptionRest(task.description);
   return (
-    <TaskCardBody
-      number={task.number}
-      title={task.title}
-      ring={ring}
-      progress={`${node.percent}% done${hasParts ? ` · ${node.partsDone} of ${node.parts.length} parts` : ""}`}
-      doneWhen={task.doneWhen ? doneSentence(task.doneWhen) : null}
-      lines={
-        details ??
-        [windowLabel(task.startDate, task.dueDate), task.responsible ?? "", node.main?.title ?? ""].filter(Boolean)
-      }
-      more={description}
-    />
+    <>
+      {timeline}
+      {inspected !== null && (
+        <TaskBrowser
+          session={sessions.find((s) => s.id === openSessionId) ?? null}
+          sessions={sessions}
+          selected={inspected}
+          readOnly={readOnly}
+          onBack={returnToTimeline}
+        />
+      )}
+    </>
   );
 }

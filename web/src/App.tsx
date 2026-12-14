@@ -116,7 +116,7 @@ import { parseSystemHealthEnabled, SystemHealthEnabledContext } from "./lib/syst
 import { toastBus, reportError } from "./lib/toastBus";
 import { startPendingCreates } from "./lib/pendingCreates";
 import { isAbsolutePath, resolveToRepoRelative, type FileRef } from "./lib/fileRef";
-import { NAVIGATE_EVENT, OPEN_SESSION_EVENT } from "./lib/sessionRoute";
+import { NAVIGATE_EVENT, OPEN_SESSION_EVENT, type TaskVisit } from "./lib/sessionRoute";
 import { dispatchFocusTerminal, requestSessionInputFocus, setPendingTerminalFocus } from "./lib/terminalFocus";
 import {
   bindHiddenInput,
@@ -1187,14 +1187,19 @@ function AppContent({
   // the user taps it; navigate to the session that triggered the push.
   useEffect(() => {
     const onOpen = (e: Event) => {
-      const detail = (e as CustomEvent).detail as { sessionId?: string; path?: string } | undefined;
-      if (detail?.sessionId) {
+      const detail = (e as CustomEvent).detail as
+        | { sessionId?: string; path?: string; taskTrail?: TaskVisit[] }
+        | undefined;
+      if (detail?.sessionId && detail.taskTrail) {
+        // Keep the task pane in focus, including on a phone with an automatic keyboard.
+        navigate("/session/" + encodeURIComponent(detail.sessionId), { state: { taskTrail: detail.taskTrail } });
+      } else if (detail?.sessionId) {
         handleSelectSession(detail.sessionId, detail.path);
       }
     };
     window.addEventListener(OPEN_SESSION_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_SESSION_EVENT, onOpen);
-  }, [handleSelectSession]);
+  }, [handleSelectSession, navigate]);
 
   // A plugin-supplied link that resolves to aoe's own origin navigates via
   // the router instead of opening a new tab.
@@ -2022,7 +2027,8 @@ function AppContent({
         // session. See #3088 review.
         return <FilesPane key={activeSessionId ?? "none"} sessionId={activeSessionId} />;
       }
-      if (id === "timeline") return <TimelinePane sessions={sessions} openSessionId={activeSessionId} />;
+      if (id === "timeline")
+        return <TimelinePane sessions={sessions} openSessionId={activeSessionId} readOnly={!!serverAbout?.read_only} />;
       if (id === "foryou")
         return (
           <ForYouPane

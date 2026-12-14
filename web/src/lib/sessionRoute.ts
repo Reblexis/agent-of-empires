@@ -2,13 +2,15 @@
 // tree (toasts, plugin links). App listens on both and calls its router's
 // `navigate`.
 
+export type TaskVisit = { number: number; sessionId: string | null };
+
 export const OPEN_SESSION_EVENT = "aoe-open-session";
 
 /** `path`, when given, overrides the default `/session/<id>` route (e.g. a
  *  plugin link's own query string or hash), but must still resolve to `sessionId`'s route. */
-export function requestOpenSession(sessionId: string, path?: string): void {
+export function requestOpenSession(sessionId: string, path?: string, taskTrail?: TaskVisit[]): void {
   if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent(OPEN_SESSION_EVENT, { detail: { sessionId, path } }));
+  window.dispatchEvent(new CustomEvent(OPEN_SESSION_EVENT, { detail: { sessionId, path, taskTrail } }));
 }
 
 export const NAVIGATE_EVENT = "aoe-navigate";
