@@ -29,9 +29,13 @@ original owner, card number and submission time. Receipts stay in this browser
 and profile across reloads. They do not count as open items. Seen and Done
 never create receipts. Queued means accepted for delivery. Sent means handed
 to a terminal. Received requires the exact reply in the original Codex
-thread history. None of these states means read. Check looks up a queued
-Codex reply without submitting or starting anything. Missing proof shows
-Delivery unknown. A failed or uncertain send keeps the draft.
+thread history. None of these states means read. While For you is visible,
+both views automatically check saved and new Queued and Delivery unknown
+receipts with a reply digest. Checks run one at a time, spaced apart, with
+at most six attempts per receipt per visit. Returning to the page resumes
+checks. Check remains available manually. Neither path submits or starts
+anything. Missing proof shows Delivery unknown. Late results cannot replace
+a Received status, restore a dismissed receipt or cross profiles. A failed or uncertain send keeps the draft.
 An explicit Codex queue rejection says the queue rejected the reply. Only
 a busy lifecycle lock suggests trying again shortly. A lost acknowledgment
 stays unknown. Neither a rejection nor a missing acknowledgment triggers

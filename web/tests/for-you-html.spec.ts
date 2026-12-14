@@ -5,6 +5,59 @@ import { clickSidebarSession, openMobileSidebar } from "./helpers/sidebar";
 for (const phone of [false, true])
   test.describe(phone ? "phone" : "desktop", () => {
     test.use({ viewport: { width: phone ? 320 : 1440, height: 844 }, hasTouch: phone, isMobile: phone });
+    test("a queued reply refreshes automatically and rechecks after reload", async ({ page }) => {
+      await mockTerminalApis(page, { sessionFields: { for_you: 1 } });
+      const posted = "2026-12-10T18:00:00Z";
+      const digest = "a".repeat(64);
+      const item = {
+        session_id: "pinch-test",
+        session_title: "Origin",
+        n: 39,
+        global_score: 5,
+        posted_at: posted,
+        state: "answer",
+        score: 5,
+        line: "Reply here",
+        body: null,
+      };
+      let sends = 0;
+      const checks: string[] = [];
+      await page.route("**/for-you", (r) => r.fulfill({ json: { items: sends ? [] : [item] } }));
+      await page.route("**/for-you/answer", (r) => {
+        sends++;
+        return r.fulfill({ json: { sent: true, stage: "queued", digest } });
+      });
+      await page.route("**/for-you/receipt/**", (r) => {
+        checks.push(r.request().method() + " " + decodeURIComponent(new URL(r.request().url()).pathname));
+        return r.fulfill(
+          checks.length === 1 ? { status: 503, json: { error: "offline" } } : { json: { stage: "received" } },
+        );
+      });
+      async function open() {
+        await page.goto("/");
+        if (phone) await openMobileSidebar(page);
+        await clickSidebarSession(page, "pinch-test");
+        if (phone)
+          await page
+            .getByRole("navigation", { name: "Workspace views" })
+            .getByRole("button", { name: /For you/ })
+            .click();
+      }
+      await open();
+      const pane = page.getByTestId("for-you");
+      const box = pane.getByLabel("Answer", { exact: true });
+      await box.fill("One reply");
+      await box.press("Enter");
+      await expect(pane.getByText("Queued", { exact: true })).toBeVisible();
+      await expect(pane.getByText("Delivery unknown")).toBeVisible();
+      await open();
+      await pane.getByText("This session", { exact: true }).click();
+      await expect(pane.getByText("Received", { exact: true })).toBeVisible();
+      await pane.getByText("Global", { exact: true }).click();
+      await expect(pane.getByText("Received", { exact: true })).toBeVisible();
+      expect(sends).toBe(1);
+      expect(checks).toEqual(Array(2).fill(`GET /api/sessions/pinch-test/for-you/receipt/${posted}/${digest}`));
+    });
     test("interactive HTML stays isolated and replacing it keeps the reply", async ({ page }) => {
       await mockTerminalApis(page, {
         sessionFields: { for_you: 1 },

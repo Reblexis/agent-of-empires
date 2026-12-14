@@ -482,6 +482,7 @@ const labels = { queued: "Queued", received: "Received", sent: "Sent", unknown: 
 function loadReceipts(key: string): Receipt[] {
   try {
     const rows = JSON.parse(safeGetItem(key) ?? "[]") as Receipt[];
+    const seen = new Set<string>();
     return rows.filter(
       (r) =>
         r &&
@@ -491,15 +492,119 @@ function loadReceipts(key: string): Receipt[] {
         typeof r.posted === "string" &&
         typeof r.time === "string" &&
         typeof r.n === "number" &&
-        (!r.digest || typeof r.digest === "string"),
+        (!r.digest || typeof r.digest === "string") &&
+        !seen.has(receiptId(r)) &&
+        seen.add(receiptId(r)),
     );
   } catch {
     return [];
   }
 }
 
-function ReceiptRow({ receipt: r, update }: { receipt: Receipt; update: (stage?: Receipt["stage"]) => void }) {
-  const [checking, setChecking] = useState(false);
+function receiptId(r: Receipt) {
+  return JSON.stringify([r.owner, r.posted, r.digest, r.time]);
+}
+
+const retryDelays = [1000, 4000, 10000, 20000, 45000, 90000];
+
+function ReceiptList({ rows, change }: { rows: Receipt[]; change: (apply: (rows: Receipt[]) => Receipt[]) => void }) {
+  const [checking, setChecking] = useState<string | null>(null);
+  const availableAt = useRef(0);
+  const schedule = useRef(new Map<string, { attempt: number; due: number }>());
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  async function check(r: Receipt) {
+    const id = receiptId(r);
+    if (availableAt.current === Infinity) return;
+    availableAt.current = Infinity;
+    setChecking(id);
+    const stage = await checkForYouReceipt(r.owner, r.posted, r.digest!).catch(() => "unknown" as const);
+    if (!mounted.current) return;
+    availableAt.current = Date.now() + 1000;
+    setChecking(null);
+    change((current) =>
+      current.map((row) => (receiptId(row) === id && row.stage !== "received" ? { ...row, stage } : row)),
+    );
+  }
+
+  // Keep deadlines through queue rerenders and tab switches. Only the earliest
+  // visible receipt owns a timer, and the next waits for its lookup to finish.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    function plan() {
+      clearTimeout(timer);
+      if (document.hidden || checking) return;
+      let next: Receipt | undefined;
+      let earliest = Infinity;
+      const now = Date.now();
+      for (const row of rows) {
+        if (!row.digest || (row.stage !== "queued" && row.stage !== "unknown")) continue;
+        const id = receiptId(row);
+        const entry = schedule.current.get(id) ?? { attempt: 0, due: now + retryDelays[0]! };
+        schedule.current.set(id, entry);
+        if (entry.due < earliest) {
+          next = row;
+          earliest = entry.due;
+        }
+      }
+      if (!next) return;
+      const target = next;
+      timer = setTimeout(
+        () => {
+          if (document.hidden || availableAt.current > Date.now()) return;
+          const entry = schedule.current.get(receiptId(target))!;
+          entry.due = Date.now() + (retryDelays[++entry.attempt] ?? Infinity);
+          void check(target);
+        },
+        Math.max(earliest, availableAt.current) - now,
+      );
+    }
+    function resume() {
+      if (!document.hidden) schedule.current.clear();
+      plan();
+    }
+    plan();
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  });
+
+  return rows.map((r) => {
+    const id = receiptId(r);
+    return (
+      <ReceiptRow
+        key={id}
+        receipt={r}
+        checking={checking === id}
+        busy={checking !== null}
+        check={() => void check(r)}
+        dismiss={() => change((current) => current.filter((row) => receiptId(row) !== id))}
+      />
+    );
+  });
+}
+
+function ReceiptRow({
+  receipt: r,
+  checking,
+  busy,
+  check,
+  dismiss,
+}: {
+  receipt: Receipt;
+  checking: boolean;
+  busy: boolean;
+  check: () => void;
+  dismiss: () => void;
+}) {
   return (
     <div className="flex items-center gap-2 border-b border-surface-700 pb-2 text-xs">
       <div className="min-w-0 flex-1">
@@ -517,16 +622,11 @@ function ReceiptRow({ receipt: r, update }: { receipt: Receipt; update: (stage?:
           {r.n > 0 && <span className="shrink-0">· #{r.n}</span>}
         </div>
       </div>
-      {r.digest && r.stage !== "received" && (
+      {r.digest && (r.stage === "queued" || r.stage === "unknown") && (
         <button
           className="h-9 cursor-pointer px-2 text-text-secondary hover:text-text-primary"
-          disabled={checking}
-          onClick={async () => {
-            setChecking(true);
-            const stage = await checkForYouReceipt(r.owner, r.posted, r.digest!).catch(() => "unknown" as const);
-            setChecking(false);
-            update(stage);
-          }}
+          disabled={busy}
+          onClick={check}
         >
           {checking ? "Checking…" : "Check"}
         </button>
@@ -534,7 +634,7 @@ function ReceiptRow({ receipt: r, update }: { receipt: Receipt; update: (stage?:
       <button
         className="size-9 cursor-pointer text-text-secondary hover:text-text-primary"
         aria-label="Dismiss receipt"
-        onClick={() => update()}
+        onClick={dismiss}
       >
         ×
       </button>
@@ -659,25 +759,11 @@ export function ForYouPane({
       </div>
       {!readOnly && (
         <div className="max-h-[30%] shrink-0 overflow-y-auto px-3">
-          {receipts
-            .filter((r) => global || r.owner === sessionId)
-            .map((r) => {
-              const matches = (other: Receipt) =>
-                other.owner === r.owner && other.posted === r.posted && other.time === r.time;
-              return (
-                <ReceiptRow
-                  key={r.owner + r.posted + r.time}
-                  receipt={r}
-                  update={(stage) =>
-                    changeReceipts((rows) =>
-                      stage
-                        ? rows.map((row) => (matches(row) ? { ...row, stage } : row))
-                        : rows.filter((row) => !matches(row)),
-                    )
-                  }
-                />
-              );
-            })}
+          <ReceiptList
+            key={receiptKey}
+            rows={receipts.filter((r) => global || r.owner === sessionId)}
+            change={changeReceipts}
+          />
         </div>
       )}
       <div

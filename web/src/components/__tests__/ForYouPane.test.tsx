@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ForYouPane } from "../ForYouPane";
 import { saveForYouDraft } from "../../lib/forYouDrafts";
@@ -39,6 +39,9 @@ vi.mock("../../lib/api", () => ({
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  checkForYouReceipt.mockClear();
   closeForYou.mockClear();
   answerForYou.mockClear();
   getGlobalForYou.mockImplementation(() => Promise.resolve({ items: globalItems(items) }));
@@ -364,4 +367,109 @@ it("opens on Global while no session is selected", async () => {
   render(<ForYouPane sessionId={null} />);
   expect(await screen.findAllByTestId("for-you-item")).toHaveLength(2);
   expect(screen.getByRole("button", { name: /^Global/ }).getAttribute("aria-pressed")).toBe("true");
+});
+
+const receiptKey = "aoe.forYouReceipts.main";
+const stale = {
+  owner: "s1",
+  title: "Owner",
+  n: 39,
+  posted: items[0]!.posted_at,
+  time: items[0]!.posted_at,
+  digest: "b".repeat(64),
+  stage: "queued",
+};
+const advance = async (ms: number) => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+};
+
+it("refreshes stale Queued and Delivery unknown receipts without replaying replies or losing drafts", async () => {
+  vi.useFakeTimers();
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  localStorage.setItem(
+    receiptKey,
+    JSON.stringify([
+      stale,
+      stale,
+      { ...stale, owner: "s2", stage: "unknown" },
+      { ...stale, owner: "s3", stage: "sent" },
+      { ...stale, owner: "s4", digest: undefined },
+    ]),
+  );
+  saveForYouDraft("s1", items[0]!, LONG);
+  const pane = render(<ForYouPane sessionId="s1" profile="main" />);
+  await advance(5000);
+  expect(checkForYouReceipt).not.toHaveBeenCalled();
+  hidden.mockReturnValue(false);
+  fireEvent(document, new Event("visibilitychange"));
+  await advance(1000);
+  expect(checkForYouReceipt).toHaveBeenCalledTimes(1);
+  expect(screen.getAllByText("Received")).toHaveLength(1);
+  await advance(3000);
+  expect(screen.getAllByText("Received")).toHaveLength(2);
+  fireEvent.click(screen.getByText("This session"));
+  expect(screen.getAllByText("Received")).toHaveLength(1);
+  expect((screen.getAllByLabelText("Answer")[0] as HTMLTextAreaElement).value).toBe(LONG);
+  pane.unmount();
+  render(<ForYouPane sessionId="s1" profile="main" />);
+  await advance(5000);
+  expect(screen.getAllByText("Received")).toHaveLength(2);
+  expect(checkForYouReceipt).toHaveBeenCalledTimes(2);
+  expect(answerForYou).not.toHaveBeenCalled();
+  expect(closeForYou).not.toHaveBeenCalled();
+});
+
+it("bounds automatic checks after errors and keeps Check available", async () => {
+  vi.useFakeTimers();
+  localStorage.setItem(receiptKey, JSON.stringify([stale]));
+  checkForYouReceipt.mockRejectedValueOnce(new Error("offline"));
+  for (let i = 1; i < 6; i++) checkForYouReceipt.mockResolvedValueOnce("queued");
+  render(<ForYouPane sessionId="s1" profile="main" />);
+  await advance(1000);
+  expect(screen.getByText("Delivery unknown")).toBeTruthy();
+  for (let i = 0; i < 8; i++) await advance(130000);
+  expect(checkForYouReceipt).toHaveBeenCalledTimes(6);
+  fireEvent.click(screen.getByText("Check"));
+  await advance(0);
+  expect(screen.getByText("Received")).toBeTruthy();
+});
+
+it("ignores late receipt checks after dismissal or switching profiles", async () => {
+  vi.useFakeTimers();
+  localStorage.setItem(receiptKey, JSON.stringify([stale, { ...stale, owner: "s2" }]));
+  const first = Promise.withResolvers<"received">(),
+    second = Promise.withResolvers<"received">();
+  checkForYouReceipt.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+  const pane = render(<ForYouPane sessionId="s1" profile="main" />);
+  await advance(5000);
+  expect(checkForYouReceipt).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getAllByLabelText("Dismiss receipt")[0]!);
+  first.resolve("received");
+  await advance(0);
+  await advance(4000);
+  expect(checkForYouReceipt).toHaveBeenCalledTimes(2);
+  pane.rerender(<ForYouPane sessionId="s1" profile="other" />);
+  second.resolve("received");
+  await advance(0);
+  expect(screen.queryByText("Received")).toBeNull();
+  expect(JSON.parse(localStorage.getItem(receiptKey)!)).toEqual([{ ...stale, owner: "s2" }]);
+  expect(localStorage.getItem("aoe.forYouReceipts.other")).toBeNull();
+});
+
+it("keeps the refresh deadline through rerenders and never downgrades proof from another tab", async () => {
+  vi.useFakeTimers();
+  localStorage.setItem(receiptKey, JSON.stringify([stale]));
+  const pending = Promise.withResolvers<"unknown">();
+  checkForYouReceipt.mockReturnValueOnce(pending.promise);
+  const pane = render(<ForYouPane sessionId="s1" profile="main" />);
+  await advance(700);
+  pane.rerender(<ForYouPane sessionId="s1" profile="main" queued={1} />);
+  await advance(400);
+  expect(checkForYouReceipt).toHaveBeenCalledTimes(1);
+  localStorage.setItem(receiptKey, JSON.stringify([{ ...stale, stage: "received" }]));
+  pending.resolve("unknown");
+  await advance(0);
+  expect(screen.getByText("Received")).toBeTruthy();
 });
