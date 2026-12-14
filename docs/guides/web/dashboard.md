@@ -82,7 +82,7 @@ Saved templates and sessions replace Context and Utility with one Task info, pre
 ## Fields that send to a session take pictures
 
 Every field that sends text to a session takes pasted images: the terminal,
-the phone's Compose, the Read view's message box, the ask page, and every For you answer box. A pasted image is uploaded into the
+the phone's Compose, the Chat's message box, the ask page, and every For you answer box. A pasted image is uploaded into the
 session's `.aoe-pasted-images/` (`POST /api/sessions/{id}/paste-image`) and
 its path goes with the message, so the agent reads it as an image. A field
 with a Picture button attaches the same way.

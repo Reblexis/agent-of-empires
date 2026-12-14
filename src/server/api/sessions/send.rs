@@ -118,6 +118,13 @@ pub(crate) async fn send_terminal_message_with_images(
         return Err(SendKeysError::Blocked(blocked));
     }
 
+    // Chat never uses the terminal as an answer to a menu, even if the
+    // browser's session status has not caught up with the current prompt.
+    let chat = delivery_id.is_some_and(|id| id.starts_with("aoe-chat-"));
+    if chat && instance.status == Status::Waiting {
+        return Err(SendKeysError::Transient(Status::Waiting));
+    }
+
     if crate::session::automated_delivery::is_native_codex(&instance) {
         let paths = prepared.images.to_vec();
         let images = tokio::task::spawn_blocking(move || {
@@ -213,6 +220,19 @@ pub(crate) async fn send_terminal_message_with_images(
                 return Err(Box::new((inst_owned, outcome, err)));
             }
         };
+        if chat && tool == "claude" {
+            use crate::session::send_queue::{claude_input_box, InputBox};
+            let empty = tmux_session
+                .capture_pane(0)
+                .is_ok_and(|pane| claude_input_box(&pane) == InputBox::Empty);
+            if !empty {
+                return Err(Box::new((
+                    inst_owned,
+                    outcome,
+                    SendKeysError::Transient(Status::Waiting),
+                )));
+            }
+        }
         let delay = crate::agents::send_keys_enter_delay(&tool);
         if let Err(e) = tmux_session.send_keys_with_delay(&message, delay) {
             return Err(Box::new((inst_owned, outcome, SendKeysError::Tmux(e))));
@@ -380,6 +400,10 @@ pub async fn send_message(
             })),
         )
             .into_response(),
+        Err(SendKeysError::Transient(Status::Waiting)) => (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({"error":"chat_terminal_busy"})),
+        ).into_response(),
         Err(SendKeysError::Transient(status)) => (
             StatusCode::CONFLICT,
             Json(serde_json::json!({

@@ -124,6 +124,8 @@ for (const phone of [false, true])
       ])
         await expect(pane).toContainText(label);
       const info = page.getByTestId("task-info");
+      // Allow the note above Utility to finish sizing before clicking Refresh on a phone.
+      await expect(info.locator('iframe[title="Task notes"]')).toHaveCSS("height", "32px");
       const refresh = page.waitForRequest(
         (r) => r.method() === "POST" && r.url().endsWith("/api/task-utility/12/refresh"),
       );
@@ -155,7 +157,8 @@ for (const phone of [false, true])
       expect((await ref.boundingBox())!.y).toBeLessThan((await frame.boundingBox())!.y);
       expect((await frame.boundingBox())!.y).toBeLessThan((await support.boundingBox())!.y);
       const extra = info.frameLocator('iframe[title="Supporting details"]').frameLocator("iframe");
-      await expect(extra.getByText("Extra evidence")).not.toBeVisible();
+      await expect(info.locator("details")).toHaveJSProperty("open", false);
+      await expect(info.locator('iframe[title="Supporting details"]')).not.toBeVisible();
       await info.getByText("Supporting details").click();
       await expect(extra.getByText("Extra evidence")).toBeVisible();
       // Wait for the sandbox to report its single line before targeting the row above it.

@@ -138,3 +138,5 @@ Use [`aoe central`](docs/guides/central-pause.md) to check Central while its sid
 [Task info](docs/guides/web/dashboard.md#task-info) shows the task description, open HTML notes with live task names, status, progress and time left for intended work, including completed tasks, full Utility and a dated log. [Writing notes](docs/guides/web/dashboard.md#writing-task-notes) keeps updates and reasons with the task across sessions and daemon restarts. Desktop and phone share them within a profile.
 
 The [workspace](docs/guides/web/dashboard.md#layout) traces the open session through collapsed branches. Phones switch views from the bottom bar.
+
+[Chat](docs/guides/web/terminal.md#chat) opens Claude and Codex conversations on desktop and phone. Switch to Terminal for approvals without losing the chat draft.

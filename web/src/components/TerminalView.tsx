@@ -1,63 +1,73 @@
-import { PhoneViewSwitch } from "./PhoneViewSwitch";
-import { useState } from "react";
+import { canChat } from "../lib/session";
+import { type Ref, useEffect, useCallback, useImperativeHandle, useState } from "react";
 import { useIsCoarsePointer } from "../hooks/useIsCoarsePointer";
 import { safeGetItem, safeSetItem } from "../lib/safeStorage";
 import type { SessionResponse } from "../lib/types";
 import { LiveTerminalView } from "./LiveTerminalView";
+import { PhoneViewSwitch } from "./PhoneViewSwitch";
 import { ReadingPane } from "./ReadingPane";
 
 interface Props {
   session: SessionResponse;
   active?: boolean;
-  onShowForYou?: (canRead: boolean) => void;
+  readOnly?: boolean;
+  workspaceForYou?: boolean;
+  chooseView?: Ref<(read: boolean) => void>;
+  onShowForYou?: () => void;
 }
 
-/** Per browser: "terminal" once the reader chose the terminal on a touch device; anything else is the Read view. */
 export const PHONE_VIEW_KEY = "aoe-phone-session-view";
 
-/**
- * Agent terminal: the capture-snapshot live view (the TUI's live-mode architecture, native scroll, send-keys
- * input, no PTY attach). A touch device opens the Read view first (docs/guides/web/terminal.md); the terminal is
- * not mounted while it shows, so the phone does not resize the pane. On a touch device For you, the session's
- * queue (docs/guides/session-for-you.md), is one tap from either.
- */
-export function TerminalView({ session, active = true, onShowForYou }: Props) {
+export function TerminalView({ session, active = true, readOnly, workspaceForYou, onShowForYou, chooseView }: Props) {
   const coarse = useIsCoarsePointer();
   const [reading, setReading] = useState(() => safeGetItem(PHONE_VIEW_KEY) !== "terminal");
-  // Sessions whose transcript aoe cannot read fall back to the terminal, without changing the stored choice.
-  const [unreadable, setUnreadable] = useState<string | null>(null);
-  const choose = (next: boolean) => {
+  const supported = canChat(session);
+  const chat = supported && reading;
+  const choose = useCallback((next: boolean) => {
     setReading(next);
     safeSetItem(PHONE_VIEW_KEY, next ? "read" : "terminal");
-  };
-  const count = session.for_you ?? 0;
-  const canRead = unreadable !== session.id;
-
-  if (coarse && reading && canRead) {
-    return (
-      <ReadingPane
-        sessionId={session.id}
-        active={active}
-        onShowTerminal={() => choose(false)}
-        onShowForYou={() => onShowForYou?.(canRead)}
-        forYouCount={count}
-        onUnavailable={() => setUnreadable(session.id)}
-      />
-    );
-  }
+  }, []);
+  useEffect(() => {
+    if (!active || !supported) return;
+    const show = () => choose(true);
+    window.addEventListener("aoe:show-chat", show);
+    return () => window.removeEventListener("aoe:show-chat", show);
+  }, [active, supported, choose]);
+  useImperativeHandle(chooseView, () => choose);
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
-      <LiveTerminalView session={session} active={active} />
-      {coarse && (
-        <PhoneViewSwitch
-          reading={false}
-          forYouCount={count}
-          onRead={canRead ? () => choose(true) : undefined}
-          onTerminal={() => {}}
-          onForYou={() => onShowForYou?.(canRead)}
-          className="absolute right-2 top-2 z-20"
-        />
+    <div className="flex min-h-0 flex-1 flex-col bg-surface-900">
+      {(supported || coarse) && (
+        <div className="flex shrink-0 items-center justify-end border-b border-surface-700/50 px-3 py-1">
+          <span
+            className="mr-auto min-w-0 truncate pr-2 text-[13px] font-medium text-text-primary"
+            title={session.title}
+          >
+            {session.title}
+          </span>
+          <PhoneViewSwitch
+            reading={chat}
+            onRead={supported ? () => choose(true) : undefined}
+            onTerminal={() => choose(false)}
+            onForYou={coarse && !workspaceForYou ? onShowForYou : undefined}
+            forYouCount={session.for_you}
+          />
+        </div>
       )}
+      {supported && (
+        <div className={chat ? "min-h-0 flex-1" : "hidden"}>
+          <ReadingPane
+            key={session.id}
+            sessionId={session.id}
+            active={active && chat}
+            readOnly={readOnly}
+            tool={session.tool}
+            waiting={session.status === "Waiting"}
+            onShowTerminal={() => choose(false)}
+            onUnavailable={() => setReading(false)}
+          />
+        </div>
+      )}
+      {!chat && <LiveTerminalView session={session} active={active} />}
     </div>
   );
 }

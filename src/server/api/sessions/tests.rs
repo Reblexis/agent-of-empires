@@ -3951,6 +3951,33 @@ async fn send_strips_bracketed_paste_escape_from_captured_snippet() {
     assert!(captured.contains(expected), "{captured:?}");
     assert!(!captured.contains('\x1b'), "{captured:?}");
 }
+#[tokio::test]
+async fn chat_cannot_answer_a_waiting_prompt_even_if_the_browser_is_stale() {
+    let mut inst = make_test_instance();
+    inst.status = Status::Waiting;
+    let id = inst.id.clone();
+    let state = crate::server::test_support::build_test_app_state(vec![inst]);
+    let response = send_message(
+        State(state),
+        Path(id),
+        Ok(Json(SendMessageRequest {
+            delivery_id: Some("aoe-chat-123".into()),
+            message: "yes".into(),
+            revive: false,
+        })),
+    )
+    .await
+    .into_response();
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    let bytes = axum::body::to_bytes(response.into_body(), 1024)
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["error"],
+        "chat_terminal_busy"
+    );
+}
+
 /// #4116: web `/send` rechecks the stored row under the lifecycle lock, so a peer's archive or
 /// purge of a session with a live pane refuses the keystrokes, and an archive survives the send.
 #[tokio::test]

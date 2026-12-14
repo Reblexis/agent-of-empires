@@ -1,12 +1,22 @@
-import { PhoneViewSwitch } from "./PhoneViewSwitch";
-import { Children, isValidElement, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowUp, ChevronRight, Plus } from "lucide-react";
+import {
+  Children,
+  isValidElement,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 
-import { getSessionReading, sendSessionMessage, type ReadingMessage } from "../lib/api";
-import { usePastedImages, withImagePaths } from "../lib/usePastedImages";
+import { getSessionReading, submitSessionMessage, type ReadingMessage } from "../lib/api";
+import { fuzzyFilter, useFilesIndex } from "./acp/useFilesIndex";
+import { imagesOf, usePastedImages, withImagePaths } from "../lib/usePastedImages";
 import { PastedImageChips } from "./PastedImageChips";
 import { readingBoxOf, type ReadingBox } from "../lib/readingBox";
 
@@ -67,7 +77,7 @@ function MessageView({ message }: { message: ReadingMessage }) {
     return (
       <div
         data-testid="reading-user"
-        className="ml-8 whitespace-pre-wrap break-words rounded-lg bg-surface-800 px-3 py-2"
+        className="ml-auto max-w-[80%] max-[660px]:max-w-[94%] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-lg border border-surface-700/40 bg-surface-800 px-[15px] py-[11px]"
       >
         {message.text}
       </div>
@@ -82,28 +92,91 @@ function MessageView({ message }: { message: ReadingMessage }) {
   );
 }
 
-/**
- * The phone's Read view (docs/guides/web/terminal.md): the conversation as wrapped text from the agent's
- * transcript, with a message box. `onUnavailable` fires when the session has no readable transcript.
- */
+function FileMatches({
+  sessionId,
+  query,
+  insert,
+}: {
+  sessionId: string;
+  query: string;
+  insert: (file: string) => void;
+}) {
+  const { files, loading, error } = useFilesIndex(sessionId);
+  const matches = fuzzyFilter(
+    files.map((label) => ({ label })),
+    query,
+    12,
+  );
+  if (loading || error || !matches.length) return null;
+  return (
+    <div className="absolute bottom-full left-0 right-0 mb-2 z-30 max-h-52 overflow-y-auto rounded-lg border border-surface-700 bg-surface-850 shadow-xl">
+      {matches.map(({ label }) => (
+        <button
+          type="button"
+          className="block w-full truncate px-3 py-2 text-left text-xs hover:bg-surface-800"
+          key={label}
+          onClick={() => insert(label)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function savedText(key: string) {
+  try {
+    return sessionStorage.getItem(key) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+interface Pending {
+  text: string;
+  status: string;
+  after: number;
+}
+
 export function ReadingPane({
   sessionId,
   active,
   onShowTerminal,
-  onShowForYou,
-  forYouCount = 0,
   onUnavailable,
+  readOnly,
+  waiting,
+  tool,
 }: {
   sessionId: string;
   active: boolean;
   onShowTerminal: () => void;
-  /** Opens the session's For you queue (docs/guides/session-for-you.md). */
-  onShowForYou?: () => void;
-  forYouCount?: number;
   onUnavailable: () => void;
+  readOnly?: boolean;
+  waiting?: boolean;
+  tool?: string;
 }) {
+  const attempt = useRef<{ text: string; id: string; after: number } | null>(null);
+  const [pending, setPending] = useState<Pending[]>([]);
+  const [revision, refresh] = useState(0);
   const [messages, setMessages] = useState<ReadingMessage[] | null>(null);
-  const [draft, setDraft] = useState("");
+  const draftKey = "aoe.chat." + sessionId;
+  const [draft, setDraft] = useState(() => savedText(draftKey));
+  const recall = useRef<{ prompts: string[]; index: number; original: string } | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const mention = /(?:^|\s)@([^\s@]*)$/.exec(draft)?.[1];
+  const edit = useCallback(
+    (text: string) => {
+      recall.current = null;
+      setDraft(text);
+      try {
+        if (text) sessionStorage.setItem(draftKey, text);
+        else sessionStorage.removeItem(draftKey);
+      } catch {
+        /* Storage can be disabled. */
+      }
+    },
+    [draftKey],
+  );
   const [busy, setBusy] = useState<"send" | null>(null);
   const pasted = usePastedImages(sessionId);
   const [error, setError] = useState<string | null>(null);
@@ -119,44 +192,68 @@ export function ReadingPane({
     unavailableRef.current = onUnavailable;
   }, [onUnavailable]);
 
-  const load = useCallback(
-    async (signal?: AbortSignal) => {
-      const reading = await getSessionReading(sessionId, signal, count);
-      if (!reading || signal?.aborted) return;
-      if (!reading.available) return unavailableRef.current();
-      setMore(reading.more === true);
-      setMessages((prev) =>
-        prev && prev.length === reading.messages.length && prev.at(-1)?.text === reading.messages.at(-1)?.text
-          ? prev
-          : reading.messages,
-      );
-    },
-    [sessionId, count],
-  );
+  const confirmAttempt = useEffectEvent((rows: ReadingMessage[]) => {
+    const current = attempt.current;
+    if (!current || !error || busy || pasted.uploading) return;
+    if (!rows.some((row, i) => row.role === "user" && (row.offset ?? i) > current.after && row.text === current.text))
+      return;
+    attempt.current = null;
+    setError(null);
+    if (withImagePaths(draft, pasted.images) === current.text) {
+      edit("");
+      pasted.clear();
+    }
+  });
 
   useEffect(() => {
     if (!active) return;
+    const load = async (signal: AbortSignal) => {
+      const reading = await getSessionReading(sessionId, signal, count);
+      if (signal?.aborted) return;
+      if (!reading?.available || !reading.messages?.length) return unavailableRef.current();
+      const rows = reading.messages;
+      confirmAttempt(rows);
+      setMore(reading.more === true && rows.length < 2000);
+      setMessages((prev) => (JSON.stringify(prev) === JSON.stringify(rows) ? prev : rows));
+      setPending((previous) => {
+        if (!previous.length) return previous;
+        const remaining = previous.map((item) => ({ ...item }));
+        rows.forEach((row, index) => {
+          if (row.role !== "user") return;
+          const i = remaining.findIndex((item) => (row.offset ?? index) > item.after && item.text === row.text);
+          if (i < 0) return;
+          remaining.splice(i, 1);
+          // A refresh must not count this same transcript entry a second time.
+          for (const item of remaining) {
+            if (item.text === row.text) item.after = Math.max(item.after, row.offset ?? index);
+          }
+        });
+        return remaining;
+      });
+    };
     const controller = new AbortController();
-    const tick = () => void load(controller.signal);
-    const first = setTimeout(tick, 0);
-    const timer = setInterval(tick, POLL_MS);
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      await load(controller.signal);
+      if (!controller.signal.aborted) timer = setTimeout(tick, POLL_MS);
+    };
+    timer = setTimeout(tick, 0);
     return () => {
       controller.abort();
-      clearTimeout(first);
-      clearInterval(timer);
+      clearTimeout(timer);
     };
-  }, [active, load]);
+  }, [active, sessionId, count, revision]);
 
   // Follow the conversation while the reader is at its end; leave them alone once they scroll up.
   useLayoutEffect(() => {
     const el = scrollerRef.current;
-    if (!el) return;
+    if (!el || !active) return;
     const keep = keepFromBottomRef.current;
     if (keep != null && messages && messages.length > 0) {
       keepFromBottomRef.current = null;
       el.scrollTop = el.scrollHeight - keep;
     } else if (pinnedRef.current) el.scrollTop = el.scrollHeight;
-  }, [messages]);
+  }, [messages, active, pending]);
 
   // Scrolled to the top with earlier messages left: load them above, keeping what is on screen in place.
   const loadEarlier = (el: HTMLDivElement) => {
@@ -165,32 +262,53 @@ export function ReadingPane({
     setCount((c) => c + PAGE);
   };
 
+  const blocked = readOnly || waiting || draft.trimStart().startsWith("/");
   const send = async () => {
     const text = withImagePaths(draft, pasted.images);
-    if (!text || busy || pasted.uploading) return;
+    if (!text || busy || pasted.uploading || blocked || !active) return;
+    const after = messages?.at(-1)?.offset ?? (messages?.length ?? 0) - 1;
+    if (attempt.current?.text !== text) {
+      const nonce = crypto.getRandomValues(new Uint32Array(4)).join("-");
+      attempt.current = { text, after, id: "aoe-chat-" + nonce };
+    }
     setBusy("send");
     setError(null);
-    const failure = await sendSessionMessage(sessionId, text);
+    const result = await submitSessionMessage(sessionId, text, attempt.current.id);
     setBusy(null);
-    if (failure) return setError("The message was not sent. Try again.");
-    setDraft("");
+    if (result.error !== null) {
+      const uncertain = result.error === "network_error" || result.error === "native_delivery_held";
+      if (!uncertain) attempt.current = null;
+      setError(
+        result.error === "chat_terminal_busy"
+          ? "Finish the draft or prompt in Terminal first."
+          : uncertain
+            ? "Delivery uncertain. Check Terminal before retrying."
+            : "The message was not sent. " + result.error,
+      );
+      return;
+    }
+    attempt.current = null;
+    setPending((list) => [...list, { text, status: result.status, after }]);
+    edit("");
     pasted.clear();
     pinnedRef.current = true;
-    void load();
+    refresh((n) => n + 1);
   };
 
-  const button = "h-10 rounded-md px-3 text-sm transition-colors disabled:opacity-40";
+  const width = "mx-auto w-full max-w-[46rem] px-[clamp(18px,2.1vw,34px)] max-[660px]:px-3.5";
   return (
-    <div data-testid="reading-pane" className="flex h-full min-h-0 flex-col bg-surface-900 text-text-primary">
-      <div className="flex justify-end border-b border-surface-700/40 px-2 py-1.5">
-        <PhoneViewSwitch
-          reading
-          onRead={() => {}}
-          onTerminal={onShowTerminal}
-          onForYou={onShowForYou}
-          forYouCount={forYouCount}
-        />
-      </div>
+    <div
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        if (active && !blocked && !busy) pasted.add(imagesOf(e.dataTransfer));
+      }}
+      data-testid="reading-pane"
+      className="flex h-full min-h-0 flex-col bg-surface-900 text-text-primary"
+    >
       <div
         ref={scrollerRef}
         data-testid="reading-scroller"
@@ -199,89 +317,166 @@ export function ReadingPane({
           pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
           loadEarlier(el);
         }}
-        className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-3 py-3 text-[16px]"
+        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain text-[14px] leading-[1.55]"
       >
-        {messages === null ? (
-          <p className="text-sm text-text-dim">Loading…</p>
-        ) : messages.length === 0 ? (
-          <p className="text-sm text-text-dim">No messages yet.</p>
-        ) : (
-          <>
-            {messages.map((m, i) => (
-              <MessageView key={`${messages.length - i}-${m.role}-${m.text.length}`} message={m} />
-            ))}
-          </>
-        )}
+        <div className={width + " space-y-4 pt-[22px] pb-2.5"}>
+          {!messages && <p className="text-sm text-text-dim">Loading…</p>}
+          {messages?.map((m, i) => {
+            const next = messages[i + 1]?.role === "assistant" ? messages[i + 1]?.timestamp : undefined;
+            const seconds = m.timestamp && next ? Math.floor((next - m.timestamp) / 1000) : 0;
+            return (
+              <div key={m.offset ?? i}>
+                <MessageView message={m} />
+                {m.role === "user" && m.timestamp != null && (
+                  <div className="ml-auto mt-1.5 w-fit text-[11px] text-text-dim">
+                    {new Date(m.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  </div>
+                )}
+                {!!m.tools?.length && (
+                  <details className="group mt-1.5 text-xs text-text-secondary">
+                    <summary className="flex h-[33px] cursor-pointer items-center gap-1 border-b border-surface-700/60">
+                      {seconds > 0
+                        ? "Worked for " + (seconds >= 60 ? Math.floor(seconds / 60) + "m " : "") + (seconds % 60) + "s"
+                        : m.tools.length + " tool " + (m.tools.length === 1 ? "call" : "calls")}
+                      <ChevronRight size={14} className="group-open:rotate-90" />
+                    </summary>
+                    <pre className="mt-2 whitespace-pre-wrap break-words rounded-md bg-surface-800 p-3">
+                      {m.tools.map((call) => (call.result ? call.name + "\n" + call.result : call.name)).join("\n")}
+                    </pre>
+                  </details>
+                )}
+              </div>
+            );
+          })}
+          {pending.map((m, i) => (
+            <div key={i}>
+              <MessageView message={{ role: "user", text: m.text }} />
+              <div role="status" className="ml-auto mt-1 w-fit text-xs text-text-secondary">
+                {m.status}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
-      {error && (
-        <p role="alert" className="px-3 pb-1 text-xs text-status-error">
-          {error}
-        </p>
-      )}
-      <div className="flex flex-col gap-2 border-t border-surface-700/40 p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
-        <div className="rounded-md border border-surface-700 bg-surface-950 focus-within:border-brand-600">
+      <div className={width + " pt-2.5 pb-[calc(1rem+env(safe-area-inset-bottom))]"}>
+        {error && (
+          <p role="alert" className="pb-1 text-xs text-status-error">
+            {error}
+          </p>
+        )}
+        {blocked && !readOnly && (
+          <button type="button" className="pb-2 text-sm text-brand-400" onClick={onShowTerminal}>
+            {waiting ? "Respond in Terminal" : "Run commands in Terminal"}
+          </button>
+        )}
+        <fieldset
+          disabled={!!busy || readOnly || waiting}
+          className="relative min-w-0 rounded-lg border border-surface-700 bg-surface-800/60 px-2.5 pt-2.5 pb-2 focus-within:border-text-dim"
+        >
           <PastedImageChips images={pasted.images} onRemove={pasted.remove} />
+          {mention != null && !blocked && active && (
+            <FileMatches
+              sessionId={sessionId}
+              query={mention}
+              insert={(path) => {
+                edit(
+                  draft.slice(0, draft.lastIndexOf("@")) +
+                    "@" +
+                    (path.includes(" ") ? JSON.stringify(path) : path) +
+                    " ",
+                );
+                field.current?.focus();
+              }}
+            />
+          )}
           <textarea
+            ref={field}
             aria-label="Message"
             value={draft}
             rows={2}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => edit(e.target.value)}
             onPaste={pasted.onPaste}
-            placeholder="Message this session"
-            // 16px stops iOS from zooming the page on focus.
-            style={{ fontSize: "16px" }}
-            className="block max-h-[30vh] w-full resize-none rounded-md bg-transparent px-2 py-1.5 text-text-primary placeholder:text-text-dim focus:outline-none"
-          />
-        </div>
-        <div className="flex items-center gap-2">
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            multiple
-            hidden
-            data-testid="reading-picture-input"
-            onChange={(e) => {
-              const files = Array.from(e.currentTarget.files ?? []);
-              e.currentTarget.value = "";
-              pasted.add(files);
+            disabled={!!busy || readOnly || waiting}
+            placeholder={readOnly ? "Read only" : "Ask anything"}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              const el = e.currentTarget;
+              const up = e.key === "ArrowUp";
+              if (
+                (up || e.key === "ArrowDown") &&
+                !e.shiftKey &&
+                !e.ctrlKey &&
+                !e.altKey &&
+                !e.metaKey &&
+                el.selectionStart === el.selectionEnd
+              ) {
+                if (up ? draft.slice(0, el.selectionStart).includes("\n") : draft.slice(el.selectionEnd).includes("\n"))
+                  return;
+                if (up && !recall.current) {
+                  const prompts = messages?.filter((row) => row.role === "user").map((row) => row.text) ?? [];
+                  if (prompts.length) recall.current = { prompts, index: prompts.length, original: draft };
+                }
+                const cursor = recall.current;
+                if (!cursor) return;
+                e.preventDefault();
+                cursor.index = Math.max(0, cursor.index + (up ? -1 : 1));
+                const text = cursor.prompts[cursor.index];
+                setDraft(text ?? cursor.original);
+                if (text === undefined) recall.current = null;
+                return;
+              }
+              if (
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing &&
+                !e.repeat &&
+                !window.matchMedia?.("(pointer: coarse)")?.matches
+              ) {
+                e.preventDefault();
+                void send();
+              }
             }}
+            className="block max-h-[30vh] w-full resize-none bg-transparent px-1.5 py-0.5 text-sm max-[660px]:text-base placeholder:text-text-dim focus:outline-none"
           />
-          <button
-            type="button"
-            disabled={busy !== null}
-            data-testid="reading-picture"
-            className={`${button} border border-surface-700 text-text-primary active:bg-surface-800`}
-            onClick={() => fileRef.current?.click()}
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <svg
-                aria-hidden="true"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <rect x="3" y="3" width="18" height="18" rx="2" />
-                <circle cx="9" cy="9" r="2" />
-                <path d="m21 15-5-5L5 21" />
-              </svg>
-              Add picture
+          <div className="flex items-center gap-2">
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              data-testid="reading-picture-input"
+              onChange={(e) => {
+                const files = Array.from(e.currentTarget.files ?? []);
+                e.currentTarget.value = "";
+                pasted.add(files);
+              }}
+            />
+            <button
+              type="button"
+              aria-label="Add picture"
+              title="Add picture"
+              data-testid="reading-picture"
+              className="grid size-8 place-items-center rounded-md hover:bg-surface-700"
+              onClick={() => fileRef.current?.click()}
+            >
+              <Plus size={18} />
+            </button>
+            <span className="flex-1 text-xs text-text-secondary">
+              {tool === "codex" ? "Codex" : tool === "claude" ? "Claude" : ""}
             </span>
-          </button>
-          <span className="flex-1" />
-          <button
-            type="button"
-            disabled={busy !== null || pasted.uploading || !(draft.trim() || pasted.ready)}
-            data-testid="reading-send"
-            className={`${button} bg-brand-600 px-4 font-semibold text-white active:bg-brand-700`}
-            onClick={() => void send()}
-          >
-            {busy === "send" ? "Sending…" : "Send"}
-          </button>
-        </div>
+            <button
+              type="button"
+              aria-label={busy ? "Sending" : "Send"}
+              data-testid="reading-send"
+              disabled={!!blocked || !!busy || pasted.uploading || !(draft.trim() || pasted.ready)}
+              className="grid size-8 place-items-center rounded-full bg-text-primary text-surface-950 disabled:opacity-40"
+              onClick={() => void send()}
+            >
+              <ArrowUp size={18} />
+            </button>
+          </div>
+        </fieldset>
       </div>
     </div>
   );

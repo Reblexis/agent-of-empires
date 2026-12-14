@@ -9,8 +9,7 @@ pub struct ReadingQuery {
     count: Option<usize>,
 }
 
-/// The conversation as text for the phone's Read view. See
-/// docs/guides/web/terminal.md, "Read view".
+/// Transcript and tool activity for Chat on desktop and phone.
 pub async fn get_session_reading(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,

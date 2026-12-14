@@ -59,7 +59,11 @@ for (const phone of [false, true])
       await page.goto("/");
       if (phone) await openMobileSidebar(page);
       await clickSidebarSession(page, "pinch-test");
-      if (phone) await page.getByTestId("show-for-you").click();
+      if (phone)
+        await page
+          .getByRole("navigation", { name: "Workspace views" })
+          .getByRole("button", { name: /For you/ })
+          .click();
       const card = page.getByTestId("for-you-item").filter({ hasText: "Compare" });
       await expect(card).toContainText("Plain fallback");
       const box = card.getByRole("textbox");

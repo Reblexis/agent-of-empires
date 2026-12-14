@@ -233,7 +233,7 @@ Only successful actions remove an open card from both counts. Global only
 shows saved drafts belonging to sessions in the current profile.
 
 - **Desktop**: **For you** starts first in the shared right dock. Its tab shows the open count. Closing or moving it is remembered.
-- **Phone**: **For you** in the bottom bar shows the count and opens the queue full screen.
+- **Phone**: **For you** in the bottom bar shows the count and opens the queue full screen. The Chat header leaves this action to the workspace.
 - **Session list**: a row whose session has open items shows their number.
 - **This session order**: Needs you items first, then For you and Done items, each group
   under its heading with its count; within each, highest score first, then

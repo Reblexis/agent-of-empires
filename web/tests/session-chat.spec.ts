@@ -1,0 +1,72 @@
+import { test, expect } from "./helpers/mockedTest";
+import { mockTerminalApis } from "./helpers/terminal-mocks";
+import { clickSidebarSession, openMobileSidebar } from "./helpers/sidebar";
+
+for (const phone of [false, true])
+  test.describe(phone ? "phone" : "desktop", () => {
+    test.use({ viewport: { width: phone ? 390 : 1280, height: 844 }, hasTouch: phone, isMobile: phone });
+    test("Chat keeps history and draft across a live Terminal switch and submits once", async ({ page }) => {
+      await mockTerminalApis(page, {
+        tool: phone ? "claude" : "codex",
+        sessionFields: { title: "Deploy verified AoE sidebar build" },
+      });
+      const messages = [
+        {
+          offset: 1,
+          role: "user",
+          text: "Read #2755 deployment record. #2765 is staging privately on 53c5b4635. No second install planned.",
+          timestamp: 1797199320000,
+        },
+        {
+          offset: 2,
+          role: "assistant",
+          text: "I’ll check the #2755 deployment record and leave #2765 in private staging.",
+          timestamp: 1797199321000,
+          tools: [{ name: "Read", result: "Release hash matches running process." }, { name: "Bash" }],
+        },
+        {
+          offset: 3,
+          role: "assistant",
+          text: "The release hash matches the running process. All 87 protected session IDs are unchanged.\n\n> **✓ DONE, CLOSE ME**\n> The sidebar build is live.",
+          timestamp: 1797199392000,
+        },
+      ];
+      await page.route("**/api/sessions/*/reading?*", (r) => r.fulfill({ json: { available: true, messages } }));
+      const sent: string[] = [];
+      await page.route("**/api/sessions/*/send", (r) => {
+        const { message, delivery_id } = r.request().postDataJSON();
+        sent.push(delivery_id);
+        messages.push({ role: "user", text: message, offset: 4, timestamp: Date.now() });
+        return r.fulfill({ json: { sent: true, queued: true } });
+      });
+      await page.goto("/");
+      if (phone) await openMobileSidebar(page);
+      await clickSidebarSession(page, "Deploy verified AoE sidebar build");
+      const field = page.getByLabel("Message", { exact: true });
+      await expect(page.getByTestId("reading-user")).toBeVisible();
+      await page.getByText("Worked for 1m 11s").click();
+      await expect(page.getByText("Read Release hash matches running process. Bash")).toBeVisible();
+      await field.fill("Keep the next build private.");
+      if (phone) {
+        await expect(page.getByRole("button", { name: /For you/ })).toHaveCount(1);
+        await page.getByRole("navigation", { name: "Workspace views" }).getByText("For you").click();
+        await page.getByRole("navigation", { name: "Workspace views" }).getByText("Chat").click();
+        await expect(field).toHaveValue("Keep the next build private.");
+      }
+      await page.getByTestId("reading-show-terminal").click();
+      await expect(page.locator('[data-term="agent"]').first()).toBeVisible();
+      if (phone) {
+        const nav = page.getByRole("navigation", { name: "Workspace views" });
+        await nav.getByText("Task info").click();
+        await nav.getByText("Chat").click();
+      } else await page.getByTestId("terminal-show-reading").click();
+      await expect(field).toHaveValue("Keep the next build private.");
+      await expect(page.getByText("Read Release hash matches running process. Bash")).toBeVisible();
+      await page.getByTestId("reading-send").click();
+      await expect(field).toHaveValue("");
+      await expect(page.getByText("Queued", { exact: true })).toHaveCount(0);
+      await expect(page.getByText("Keep the next build private.", { exact: true })).toHaveCount(1);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toBeTruthy();
+    });
+  });

@@ -7,7 +7,7 @@
       "kind": "mocked-playwright",
       "risk": "high",
       "specs": ["tests/for-you-html.spec.ts"],
-      "components": ["web/src/components/ForYouPane.tsx", "web/src/components/PhoneViewSwitch.tsx"],
+      "components": ["web/src/components/ForYouPane.tsx", "web/src/components/WorkspaceViews.tsx"],
       "notes": "Inline sandbox isolation, touch, saved replies, replacement and text fallback."
     },
     {
@@ -1078,12 +1078,20 @@
       "components": ["web/src/components/live-terminal/TermRow.tsx", "web/src/lib/liveTermLines.ts"]
     },
     {
-      "id": "terminal.phone-read-view",
+      "id": "terminal.session-chat-switch",
+      "kind": "mocked-playwright",
+      "risk": "high",
+      "specs": ["tests/session-chat.spec.ts"],
+      "components": ["web/src/components/TerminalView.tsx", "web/src/components/ReadingPane.tsx"]
+    },
+    {
+      "id": "terminal.session-chat",
       "kind": "vitest",
       "risk": "medium",
       "specs": ["src/components/__tests__/ReadingPane.test.tsx", "src/lib/readingBox.test.ts"],
       "components": [
         "web/src/components/PhoneViewSwitch.tsx",
+        "web/src/components/TerminalSessionStack.tsx",
         "web/src/components/ReadingPane.tsx",
         "web/src/components/TerminalView.tsx"
       ]

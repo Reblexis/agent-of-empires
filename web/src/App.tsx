@@ -2117,6 +2117,7 @@ function AppContent({
                       </Suspense>
                     ) : (
                       <TerminalSessionStack
+                        workspaceForYou
                         profile={serverAbout?.profile}
                         readOnly={!!serverAbout?.read_only}
                         activeSessionId={activeSessionId!}

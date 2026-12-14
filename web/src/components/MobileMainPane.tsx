@@ -159,6 +159,7 @@ export function MobileMainPane({
               // Clear the home indicator without changing the keyboard-open lift.
               <div className="home-indicator-clearance flex-1 flex flex-col min-h-0 overflow-hidden">
                 <TerminalSessionStack
+                  workspaceForYou
                   profile={profile}
                   readOnly={readOnly}
                   active={view === "agent"}

@@ -224,6 +224,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn codex_permissions_help_does_not_block_chat_but_a_real_approval_does() {
+        let help = "  /permissions - choose what Codex is allowed to do";
+        for (tail, expected) in [
+            ("› Ask Codex to do anything", Status::Idle),
+            ("Allow this command?", Status::Waiting),
+            ("Do you approve?", Status::Waiting),
+        ] {
+            let screen = format!("{help}\n{tail}");
+            assert_eq!(
+                detect("codex", &screen, &Observation::new("", None, true))
+                    .unwrap()
+                    .status,
+                Some(expected),
+                "{tail}"
+            );
+        }
+    }
+
+    #[test]
     fn manifests_compile() {
         for (agent, source, adapter) in MANIFEST_SOURCES {
             Manifest::parse(source, adapter.evidence_names)
