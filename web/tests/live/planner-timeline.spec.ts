@@ -272,9 +272,10 @@ test("timeline tab survives navigation, reload and mobile with an honest unavail
   await page.getByRole("button", { name: "Toggle timeline pane", exact: true }).click();
   await expect(tab).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
-  // The same registry supplies the mobile pane picker, without a second navigation system.
-  await page.getByRole("button", { name: "Toggle panels", exact: true }).click();
-  await page.getByRole("button", { name: "Timeline", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspace views" })
+    .getByRole("button", { name: "Timeline", exact: true })
+    .click();
   await expect(page.getByText("Timeline unavailable", { exact: true })).toBeVisible();
 });
 
@@ -519,6 +520,7 @@ test("Task info reads a finished reference and inherits its nearest formula in r
     expect((await fetch(api + "/task-utility/1/refresh", { method: "POST", headers })).status).toBe(403);
     await page.goto(serve.baseUrl + "/?token=" + serve.authToken);
     await clickSidebarSession(page, "Task-synthetic");
+    await page.getByTestId("pane-tab-taskinfo").click();
     const pane = page.getByTestId("task-info");
     await expect(pane).toContainText("Inherited from #2");
     await expect(pane).toContainText("Discipline[2027-03]");
@@ -546,6 +548,7 @@ test("Task info reads a finished reference and inherits its nearest formula in r
     try {
       await phone.addInitScript(() => localStorage.setItem("aoe-mobile-panel", "taskinfo"));
       await phone.goto(page.url().split("?")[0] + "?token=" + serve.authToken);
+      await phone.getByRole("navigation", { name: "Workspace views" }).getByRole("button", { name: "Task info" }).tap();
       const mobile = phone.getByTestId("task-info");
       await expect(mobile).toContainText("Names changed");
       await expect(
