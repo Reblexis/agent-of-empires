@@ -44,9 +44,15 @@ for (const phone of [false, true])
       await clickSidebarSession(page, "Deploy verified AoE sidebar build");
       const field = page.getByLabel("Message", { exact: true });
       await expect(page.getByTestId("reading-user")).toBeVisible();
-      await page.getByText("Worked for 1m 11s").click();
-      await page.getByText("Read", { exact: true }).click();
-      await expect(page.getByText("Release hash matches running process.", { exact: true })).toBeVisible();
+      const activity = page.locator("details").filter({ hasText: "Worked for 1m 11s" });
+      await activity.locator(":scope > summary").click();
+      const read = activity.locator("details").filter({ has: page.locator("summary", { hasText: /^Read$/ }) });
+      const result = read.getByText("Release hash matches running process.", { exact: true });
+      await expect(read).toBeVisible();
+      await expect(result).toBeHidden();
+      await read.locator(":scope > summary").click();
+      await expect(result).toBeVisible();
+      await expect(activity.getByText("Bash", { exact: true })).toBeVisible();
       await field.fill("Original");
       await page.getByTestId("reading-user").evaluate((el) => {
         const selection = window.getSelection()!;
@@ -133,7 +139,7 @@ for (const phone of [false, true])
         await expect(page.locator('[data-term="agent"]')).toHaveCount(0);
       } else await page.getByTestId("terminal-show-reading").click();
       await expect(field).toHaveValue("Keep the next build private.");
-      await expect(page.getByText("Release hash matches running process.", { exact: true })).toBeVisible();
+      await expect(result).toBeVisible();
       await expect(page.getByText("Save this for later")).toBeVisible();
       await page.getByLabel("Remove prompt 1").click();
       expect(sent).toHaveLength(0);

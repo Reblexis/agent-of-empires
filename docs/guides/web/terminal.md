@@ -136,7 +136,8 @@ Chat shows the latest 60 transcript messages, newest last. It follows new
 messages at the bottom. Scrolling to the top adds 60 older messages above
 the reader's position, up to 2,000. User messages wrap on the right.
 Assistant replies render Markdown and color closing boxes by state.
-Activity expands to show recorded tool names and text results matched by call ID.
+Activity expands to show recorded tool names. Each tool with a recorded result
+opens independently to show the text matched by call ID.
 Results are plain text, capped at 2,000 characters each and 64,000 per reading.
 Tool arguments, binary content and unrelated results are excluded.
 Chat shows recorded Claude edit hunks and successful Codex patch results,

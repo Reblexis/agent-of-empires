@@ -1086,6 +1086,7 @@
     },
     {
       "id": "terminal.session-chat-switch",
+      "notes": "Tool results open independently inside activity and stay open across Terminal switches.",
       "kind": "mocked-playwright",
       "risk": "high",
       "specs": ["tests/session-chat.spec.ts"],
