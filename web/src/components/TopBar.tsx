@@ -138,7 +138,9 @@ export function TopBar({
          header instead of cutting across it; otherwise it keeps the shared bottom border like the rest. */}
       <div
         className={`flex items-center gap-2 px-3 min-w-0 shrink-0 border-b border-surface-700/60 ${
-          sidebarColumnVisible ? "md:w-[var(--aoe-sidebar-width)] md:bg-surface-800 md:border-b-0 md:border-r" : ""
+          sidebarColumnVisible
+            ? "min-[660px]:w-[min(var(--aoe-sidebar-width),42vw)] min-[660px]:bg-surface-800 min-[660px]:border-b-0 min-[660px]:border-r"
+            : ""
         }`}
       >
         <button
@@ -204,7 +206,9 @@ export function TopBar({
           <img src="/icon-192.png" alt="" width="18" height="18" className="rounded-sm shrink-0" />
           {/* This zone matches the sidebar column, so a compact rail leaves no room for the wordmark next to the
              toggle and the logo: it would sit flush against the divider and read as clipped. */}
-          <span className={`font-mono text-xs leading-none truncate ${hideWordmark ? "md:hidden" : ""}`}>aoe</span>
+          <span className={`font-mono text-xs leading-none truncate ${hideWordmark ? "min-[660px]:hidden" : ""}`}>
+            aoe
+          </span>
         </button>
         {/* The left zone is content-sized unless the sidebar column is showing, so the chips are capped and hidden
            below md instead of pushing the core controls off-screen. Also hidden with the wordmark: the compact rail
@@ -230,7 +234,9 @@ export function TopBar({
          the header instead of cutting across it; otherwise it keeps the shared bottom border like the rest. */}
       <div
         className={`flex items-center justify-end gap-1.5 px-3 shrink-0 border-b border-surface-700/60 ${
-          rightColumnVisible ? "md:w-[var(--aoe-right-panel-width)] md:border-b-0 md:border-l" : ""
+          rightColumnVisible
+            ? "min-[660px]:w-[min(var(--aoe-right-panel-width),45vw)] min-[660px]:border-b-0 min-[660px]:border-l"
+            : ""
         }`}
       >
         <PluginStatusBarSegments />
@@ -257,7 +263,7 @@ export function TopBar({
           <span
             data-testid="topbar-task"
             title={activeTaskLabel}
-            className="hidden sm:inline-block max-w-[18rem] truncate rounded bg-surface-800/60 px-2 py-0.5 font-mono text-[11px] text-text-secondary"
+            className="hidden min-[1120px]:inline-block min-w-0 max-w-[18rem] truncate rounded bg-surface-800/60 px-2 py-0.5 font-mono text-[11px] text-text-secondary"
           >
             {activeTaskLabel}
           </span>
@@ -282,7 +288,7 @@ export function TopBar({
             <ActivityBar paneIds={paneIds} descriptorFor={paneDescriptor} isOpen={isPaneOpen} onToggle={onTogglePane} />
             <button
               onClick={onToggleDiff}
-              className="md:hidden w-8 h-8 flex items-center justify-center cursor-pointer rounded-md transition-colors text-text-secondary hover:text-text-primary hover:bg-surface-700/50"
+              className="min-[660px]:hidden w-8 h-8 flex items-center justify-center cursor-pointer rounded-md transition-colors text-text-secondary hover:text-text-primary hover:bg-surface-700/50"
               title="Toggle panels"
               aria-label="Toggle panels"
             >

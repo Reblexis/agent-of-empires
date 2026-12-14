@@ -8,6 +8,11 @@ import { mockTerminalApis, type MockHandle } from "./helpers/terminal-mocks";
 import { iPhone13 } from "./helpers/viewports";
 import { liveContent, openLiveSession, openLiveTerminal } from "./helpers/liveTerminal";
 
+// These cases exercise terminal geometry and the picker with an already open terminal.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("aoe-phone-session-view", "terminal"));
+});
+
 const liveTerminal = (page: Page) => page.locator("[data-live-terminal]").first();
 const picker = (page: Page) => page.getByTestId("mobile-right-panel-picker");
 const backToAgent = (page: Page) => page.getByTestId("mobile-back-to-agent");

@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { sidebarOpenAtStart } from "./lib/phoneLanding";
 import { focusCount, hiddenSessions, listedSessions } from "./lib/sessionFocus";
 import {
@@ -123,6 +124,9 @@ import {
   deliverMobileKeyboardProxyInput,
 } from "./lib/mobileKeyboardProxy";
 import { hydrateWebUiStateFromServer, initWebUiSync } from "./lib/webUiSync";
+import { TaskPath } from "./components/TaskPath";
+import { WorkspaceViews } from "./components/WorkspaceViews";
+import { useMediaQuery } from "./hooks/useMediaQuery";
 import { WorkspaceSidebar } from "./components/WorkspaceSidebar";
 import { SnoozeModal } from "./components/sidebar/SnoozeModal";
 import { DeleteSessionDialog } from "./components/DeleteSessionDialog";
@@ -737,7 +741,9 @@ function AppContent({
   );
 
   const availableRightGroups = useMemo(() => renderGroups("right"), [renderGroups]);
-  const rightDockExplicitlyCollapsed = isDockCollapsed(paneLayout, "right");
+  const overlay = useMediaQuery("(min-width: 660px) and (max-width: 1119px)", true);
+  const [overlayOpen, setOverlayOpen] = useState(false);
+  const rightDockExplicitlyCollapsed = isDockCollapsed(paneLayout, "right") || (overlay && !overlayOpen);
   const rightDockCollapsed = rightDockExplicitlyCollapsed || availableRightGroups.length === 0;
   const rightGroups = useMemo(
     () => (rightDockExplicitlyCollapsed ? [] : availableRightGroups),
@@ -758,6 +764,7 @@ function AppContent({
   // Activity-bar entries are pane KINDS (diff, terminal, each plugin), not
   // individual tabs; the strip's +/x manage terminal instances.
   const isPaneOpen = (kind: string): boolean => {
+    if (overlay && !overlayOpen && dockOf(paneLayout, kind) === "right") return false;
     if (kind === "terminal") return terminalOpen;
     const dock = dockOf(paneLayout, kind);
     return dock !== null && !isDockCollapsed(paneLayout, dock);
@@ -766,10 +773,18 @@ function AppContent({
     (kind: string) => {
       const defaultDock: DockLocation =
         pluginPaneById.get(kind)?.defaultDock ?? BUILTIN_PANES.find((p) => p.id === kind)?.defaultDock ?? "right";
+      if (overlay && (dockOf(paneLayout, kind) ?? defaultDock) === "right") {
+        setOverlayOpen(true);
+        if (!overlayOpen && kind !== "terminal") {
+          setDockCollapsed("right", false);
+          openTab(kind, "right");
+          return;
+        }
+      }
       if (isPluginPaneId(kind)) togglePlugin(kind, defaultDock);
       else toggleKind(kind as BuiltinPaneId, defaultDock);
     },
-    [toggleKind, togglePlugin, pluginPaneById],
+    [toggleKind, togglePlugin, pluginPaneById, overlay, overlayOpen, paneLayout, openTab, setDockCollapsed],
   );
   // Open (or focus) the Sub agents pane. Used by an inline async
   // sub-agent card to jump to its panel entry.
@@ -1116,13 +1131,13 @@ function AppContent({
           focusKeyboardProxy();
           focusAgentInput(picked);
         }
-        if (window.innerWidth < 768) setSidebarOpen(false);
+        if (window.innerWidth < 660) setSidebarOpen(false);
       } else if (path) {
         // Not yet in the locally known workspace list (e.g. a session a
         // plugin just created); the route itself resolves the session
         // independently of this list, so a bare navigation still works.
         navigate(path);
-        if (window.innerWidth < 768) setSidebarOpen(false);
+        if (window.innerWidth < 660) setSidebarOpen(false);
       }
     },
     [
@@ -1163,7 +1178,7 @@ function AppContent({
         navigate("/");
       }
     }
-    if (window.innerWidth < 768) {
+    if (window.innerWidth < 660) {
       setSidebarOpen(false);
     }
   };
@@ -1189,7 +1204,7 @@ function AppContent({
       if (!detail?.path) return;
       navigate(detail.path);
       // See handleSelectSession: a mobile sidebar left open would cover the destination.
-      if (window.innerWidth < 768) setSidebarOpen(false);
+      if (window.innerWidth < 660) setSidebarOpen(false);
     };
     window.addEventListener(NAVIGATE_EVENT, onNavigate);
     return () => window.removeEventListener(NAVIGATE_EVENT, onNavigate);
@@ -1618,6 +1633,10 @@ function AppContent({
       setPickerOpen((o) => !o);
       return;
     }
+    if (overlay) {
+      setOverlayOpen(rightDockCollapsed);
+      if (!rightDockCollapsed) return;
+    }
     if (rightDockCollapsed) {
       setDockCollapsed("right", false);
       if (availableRightGroups.length === 0) {
@@ -1627,7 +1646,7 @@ function AppContent({
     } else {
       setDockCollapsed("right", true);
     }
-  }, [isMdUp, rightDockCollapsed, setDockCollapsed, availableRightGroups.length, openTab]);
+  }, [isMdUp, overlay, rightDockCollapsed, setDockCollapsed, availableRightGroups.length, openTab]);
 
   const handlePickView = useCallback(
     (view: RightPanelView) => {
@@ -1691,7 +1710,7 @@ function AppContent({
 
   const handleOpenSettings = useCallback(() => {
     navigate("/settings");
-    if (window.innerWidth < 768) setSidebarOpen(false);
+    if (window.innerWidth < 660) setSidebarOpen(false);
   }, [navigate]);
 
   // Profiles moved into Settings as a tab; redirect the retired standalone
@@ -2057,12 +2076,14 @@ function AppContent({
       <div className="flex-1 flex flex-col min-h-0">
         <PaneDndController groupsByDock={groupsByDock} descriptorFor={paneDescriptor} onPlaceTab={placeVisibleTab}>
           <ContentSplit
+            overlay={overlay}
             collapsed={rightDockCollapsed}
             onToggleCollapse={toggleRightDock}
             reserve={!!activeSession && activeSession.view !== "structured" && !selectedFilePath}
             minWidth={columnsWidth(availableRightGroups)}
             left={
               <div className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
+                <TaskPath groups={taskGroups} sessionId={activeSessionId} onOpen={handleSelectSession} />
                 {activeSessionId && (
                   <ForecastBand key={activeSessionId} sessionId={activeSessionId} summary={activeSession?.forecast} />
                 )}
@@ -2310,6 +2331,7 @@ function AppContent({
     if (singlePane) {
       return (
         <MobileMainPane
+          taskPath={<TaskPath groups={taskGroups} sessionId={activeSessionId} onOpen={handleSelectSession} />}
           profile={serverAbout?.profile}
           view={rightPanelView}
           pluginPanes={pluginPanes}
@@ -2342,7 +2364,6 @@ function AppContent({
           onCloseSendDialog={() => setSendDialogOpen(false)}
           onClearSelectedFile={() => setSelectedFile(null)}
           readOnly={!!serverAbout?.read_only}
-          onPickPanel={handlePickView}
         />
       );
     }
@@ -2564,7 +2585,9 @@ function AppContent({
             onOpenTips={tips.open}
             onGoDashboard={handleGoDashboard}
             sidebarColumnVisible={!fullPageView && sidebarOpen}
-            rightColumnVisible={isMdUp && !fullPageView && !!activeWorkspace && !!activeSession && !rightDockCollapsed}
+            rightColumnVisible={
+              isMdUp && !overlay && !fullPageView && !!activeWorkspace && !!activeSession && !rightDockCollapsed
+            }
           />
         </CollapsibleRegion>
 
@@ -2643,6 +2666,27 @@ function AppContent({
           <div className="flex-1 flex flex-col min-h-0 min-w-0">{renderContent()}</div>
         </div>
 
+        {singlePane && !fullPageView && activeSession && activeWorkspace && (
+          <WorkspaceViews
+            active={sidebarOpen ? "sessions" : rightPanelView}
+            available={mobilePaneIds}
+            count={forYouCount}
+            onPick={(view) => {
+              if (view === "agent") {
+                // Activate the conversation before asking its session to leave Terminal.
+                flushSync(() => {
+                  setSidebarOpen(false);
+                  handlePickView(view);
+                });
+                window.dispatchEvent(new Event("aoe:show-chat"));
+                return;
+              }
+              setSidebarOpen(view === "sessions");
+              if (view !== "sessions") handlePickView(view);
+            }}
+          />
+        )}
+
         {showSessionWizard && (
           <SessionWizard
             onClose={() => {
@@ -2653,7 +2697,7 @@ function AppContent({
               if (session) {
                 injectSession(session);
                 navigate(`/session/${encodeURIComponent(session.id)}`);
-                if (window.innerWidth < 768) setSidebarOpen(false);
+                if (window.innerWidth < 660) setSidebarOpen(false);
               }
               setShowSessionWizard(false);
               setWizardPrefill(undefined);

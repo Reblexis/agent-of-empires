@@ -1,5 +1,5 @@
 /** Desktop width, from which the sidebar sits beside the main pane. */
-const WIDE_PX = 768;
+const WIDE_PX = 660;
 
 /**
  * Whether the session list shows when aoe opens (docs/guides/web/dashboard.md): always on a wide screen, and on a

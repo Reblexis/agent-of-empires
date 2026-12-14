@@ -8,7 +8,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-it("For you is a column of its own beside the others, and columns keep their width and fold (docs/guides/web/dashboard.md)", () => {
+it("For you shares tabs by default and custom columns keep their width and fold (docs/guides/web/dashboard.md)", () => {
   // For you as a tab among the others, as the 6 Dec build stored it
   const stored = {
     right: [{ tabs: ["foryou", "context", "timeline", "inbox", "utility"], active: "foryou" }],
@@ -23,11 +23,12 @@ it("For you is a column of its own beside the others, and columns keep their wid
   );
   const first = renderHook(() => usePaneLayout("a"));
   const columns = () => first.result.current.layout.right.map((g) => g.tabs);
-  expect(columns()).toEqual([["foryou"], ["taskinfo", "timeline"]]);
+  expect(columns()).toEqual([["foryou", "taskinfo", "timeline"]]);
+  act(() => first.result.current.placeTab("foryou", { dock: "right", group: 0, newGroup: true }));
   expect(first.result.current.layout.right[1]!.active).toBe("taskinfo");
-  // a newly opened tab joins the shared column, never For you's
+
   act(() => first.result.current.openTab("diff", "right"));
-  expect(columns()[0]).toEqual(["foryou"]);
+  expect(columns()[0]).toEqual(["foryou", "diff"]);
   act(() => first.result.current.setGroupWidth(0, 410));
   act(() => first.result.current.setGroupWidth(1, 10));
   act(() => first.result.current.setGroupCollapsed(1, true));
@@ -35,7 +36,7 @@ it("For you is a column of its own beside the others, and columns keep their wid
 
   const again = renderHook(() => usePaneLayout("a"));
   const [forYou, rest] = again.result.current.layout.right;
-  expect([forYou!.tabs, forYou!.width, forYou!.collapsed]).toEqual([["foryou"], 410, undefined]);
+  expect([forYou!.tabs, forYou!.width, forYou!.collapsed]).toEqual([["foryou", "diff"], 410, undefined]);
   expect([rest!.width, rest!.collapsed]).toEqual([MIN_COLUMN_WIDTH, true]);
   act(() => again.result.current.setGroupCollapsed(1, false));
   expect(again.result.current.layout.right[1]!.collapsed).toBeUndefined();
@@ -48,24 +49,24 @@ it("For you is a column of its own beside the others, and columns keep their wid
 
 // Viktor, 7 Dec 2026: "it should be more like possible in aoe to just move these next ot each other now there are
 // issue.s.. and i dont see how to open the for you panel anymore..".
-it("a panel he moves next to For you stays there, and For you opens again as its own column", () => {
+it("a panel he moves next to For you stays there, and reopening For you restores it to the shared strip", () => {
   const first = renderHook(() => usePaneLayout("b"));
   const columns = (h: typeof first) => h.result.current.layout.right.map((g) => g.tabs);
-  expect(columns(first)[0]).toEqual(["foryou"]);
+  expect(columns(first)[0]).toEqual(["foryou", "taskinfo", "timeline"]);
   // he drags Timeline into For you's column, and Diff out to a column of its own
   act(() => first.result.current.placeTab("timeline", { dock: "right", group: 0, index: 1 }));
   act(() => first.result.current.openTab("diff", "right"));
-  act(() => first.result.current.placeTab("diff", { dock: "right", group: 2, newGroup: true }));
+  act(() => first.result.current.placeTab("diff", { dock: "right", group: 1, newGroup: true }));
   const moved = columns(first);
-  expect(moved[0]).toEqual(["foryou", "timeline"]);
-  expect(moved[2]).toEqual(["diff"]);
+  expect(moved[0]).toEqual(["foryou", "timeline", "taskinfo"]);
+  expect(moved[1]).toEqual(["diff"]);
   first.unmount();
   // a reload keeps his columns; For you is not pulled out again
   const again = renderHook(() => usePaneLayout("b"));
   expect(columns(again)).toEqual(moved);
-  // closed, then opened from the top bar: a column of its own, first
+  // closed, then opened from the top bar: first in the strip
   act(() => again.result.current.closeTab("foryou"));
   expect(columns(again).flat()).not.toContain("foryou");
   act(() => again.result.current.toggleKind("foryou", "right"));
-  expect(columns(again)[0]).toEqual(["foryou"]);
+  expect(columns(again)).toEqual(moved);
 });

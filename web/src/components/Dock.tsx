@@ -4,6 +4,7 @@ import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, horizontalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
+import { PaneIcon } from "./PaneIcon";
 import type { DockLocation } from "../lib/panes";
 import { usePaneDnd, type PaneTabData, type SplitDropData } from "./paneDnd";
 
@@ -69,15 +70,12 @@ function SortableTab({ id, location, groupIndex, isActive, desc, onActivate, onC
     <div
       ref={setNodeRef}
       style={style}
-      className={`group relative flex items-center ${isActive ? "shrink-0" : "min-w-9 shrink"} border-r border-surface-700/20 transition-colors ${
+      className={`group relative flex items-center ${isActive ? "shrink-0" : "min-w-9 shrink"} rounded-md transition-colors ${
         isDragging ? "opacity-40" : ""
       } ${
         isActive ? "bg-surface-800 text-text-secondary" : "text-text-dim hover:text-text-secondary hover:bg-surface-800"
       }`}
     >
-      {/* A real button so the tab is keyboard-reachable and Enter / Space
-          activate it, not a click-only div. The pane's icon lives in the top
-          bar only; a tab is its name. */}
       <button
         type="button"
         role="tab"
@@ -88,8 +86,13 @@ function SortableTab({ id, location, groupIndex, isActive, desc, onActivate, onC
         {...listeners}
         className="flex items-center cursor-pointer min-w-0 touch-none overflow-hidden px-1.5"
       >
+        <PaneIcon
+          icon={desc.icon}
+          iconAssetUrl={desc.iconAssetUrl}
+          className="hidden @min-[370px]:block mr-1 size-3.5 shrink-0"
+        />
         {/* Cut, not ellipsized: a narrow tab keeps as many letters as fit. */}
-        <span className="text-[11px] font-medium whitespace-nowrap overflow-hidden max-w-[10rem]">{desc.title}</span>
+        <span className="text-xs font-medium whitespace-nowrap overflow-hidden max-w-[10rem]">{desc.title}</span>
       </button>
       {/* The close lies over the tab's end while the pointer is on the tab: it takes no room, so showing it never
           moves the row, and it is slim so a narrow tab still activates and drags from most of its width. */}
@@ -186,7 +189,7 @@ export function Dock({
       <div
         ref={setGroupRef}
         role="tablist"
-        className="flex items-stretch h-7 shrink-0 bg-surface-900 border-b border-surface-700/20"
+        className="@container flex items-stretch h-[42px] py-1.5 pl-1 shrink-0 bg-surface-850 border-b border-surface-700/50"
       >
         {/* Tabs narrow and cut their names before any leaves the strip. */}
         <div className="flex items-stretch min-w-0 overflow-hidden">

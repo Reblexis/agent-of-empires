@@ -44,7 +44,7 @@ describe("Dock", () => {
   });
 
   // Viktor, 7 Dec 2026: "why are they twice there when i hover over one it shows the close next to it and shifts".
-  it("shows a pane's icon once: a tab is its name, and hovering a tab never shifts the row", () => {
+  it("tabs keep their names and decorative icons without moving on hover", () => {
     const { getByTestId, getByLabelText } = renderDock({
       tabs: ["taskinfo", "timeline", "foryou"],
       active: "taskinfo",
@@ -56,8 +56,7 @@ describe("Dock", () => {
     ] as const) {
       const tab = getByTestId(`pane-tab-${id}`);
       expect(tab.textContent, id).toBe(title);
-      // the icon is the top bar's
-      expect(tab.querySelector("svg, img"), id).toBeNull();
+      expect(tab.querySelector("svg, img")?.getAttribute("aria-hidden"), id).toBe("true");
     }
     // an inactive tab's close is always in the row, laid over the tab, so showing it takes no room
     const close = getByLabelText("Close timeline");

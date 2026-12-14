@@ -232,12 +232,8 @@ the same reply, pasted images, delivery error and interactive document.
 Only successful actions remove an open card from both counts. Global only
 shows saved drafts belonging to sessions in the current profile.
 
-- **Desktop**: **For you** is a column of its own in the right dock, first,
-  beside the terminal ([Dashboard](web/dashboard.md)). It is added once to
-  every layout; closing it is remembered, and the top bar reopens it. Its
-  title carries the number of open items.
-- **Phone**: a **For you N** button beside Read and Terminal at the top of
-  every terminal session opens the queue full screen.
+- **Desktop**: **For you** starts first in the shared right dock. Its tab shows the open count. Closing or moving it is remembered.
+- **Phone**: **For you** in the bottom bar shows the count and opens the queue full screen.
 - **Session list**: a row whose session has open items shows their number.
 - **This session order**: Needs you items first, then For you and Done items, each group
   under its heading with its count; within each, highest score first, then

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { safeGetItem, safeSetItem } from "../../lib/safeStorage";
 
 const WIDTH_KEY = "aoe-sidebar-width";
-const DEFAULT_WIDTH = 280;
+const DEFAULT_WIDTH = 276;
 const MIN_WIDTH = 200;
 const MAX_WIDTH = 480;
 /** The compact rail overrides, but does not overwrite, the dragged width. */

@@ -1,5 +1,5 @@
 import { memo, useRef, useState, type ReactNode } from "react";
-import { Pin, X } from "lucide-react";
+import { Ellipsis, Pin, X } from "lucide-react";
 import type { SessionResponse, Workspace } from "../../lib/types";
 import { renameSession } from "../../lib/api";
 import { sessionRowChromeClass } from "../../lib/sessionRowChrome";
@@ -194,16 +194,31 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
         }}
         {...longPress.handlers}
         data-selected={isSelected || undefined}
-        className={`block w-full text-left ${props.cardTop ? "" : "py-2"} cursor-pointer select-none [-webkit-touch-callout:none] transition-colors duration-75 ${
+        className={`group/row relative block w-full text-left ${props.cardTop ? "" : "py-2"} cursor-pointer select-none [-webkit-touch-callout:none] transition-colors duration-75 ${
           props.inCard ? "rounded-md" : compact ? (indented ? "pl-3 pr-1" : "px-2") : indented ? "pl-6 pr-3" : "px-3"
         } ${
           props.inCard && isActive
-            ? "bg-brand-400/10 shadow-[inset_3px_0_var(--color-session-active)] ring-1 ring-inset ring-session-active/50"
+            ? "bg-brand-400/15 ring-1 ring-inset ring-brand-400/50"
             : sessionRowChromeClass(isActive, isSelected)
         } ${isDeleting ? "opacity-50 pointer-events-none" : ""} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500`}
       >
         {isSelected && <span className="sr-only">Selected</span>}
         {props.cardTop}
+        {props.inCard && (
+          <button
+            type="button"
+            aria-label={`Session actions for ${label}`}
+            className="absolute z-10 right-0 bottom-0 flex size-6 items-center justify-center rounded bg-surface-800 text-text-secondary opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              openMenuAt(r.right, r.bottom);
+            }}
+          >
+            <Ellipsis size={15} />
+          </button>
+        )}
         {/* Under a task row the row is the task's (docs/guides/session-tasks.md): the session's own line is not repeated. */}
         <div
           hidden={!!props.cardTop}
@@ -214,10 +229,19 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
               └
             </span>
           )}
-          {props.subsessions && (
+          {props.inCard && !props.cardTop && !props.subsessions && (
+            <span className="flex w-[30px] shrink-0 justify-center">
+              <span
+                data-tree-marker=""
+                className={`size-2 rounded-full ${isActive ? "bg-brand-400" : "bg-text-dim"}`}
+              />
+            </span>
+          )}
+          {props.subsessions && !props.cardTop && (
             <button
               type="button"
               data-testid="sidebar-subsessions-toggle"
+              data-tree-marker=""
               aria-expanded={!props.subsessions.hidden}
               aria-label={`${props.subsessions.hidden ? "Show" : "Hide"} ${props.subsessions.count} subsession${props.subsessions.count === 1 ? "" : "s"}`}
               onClick={(e) => {
@@ -225,7 +249,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                 e.stopPropagation();
                 props.subsessions?.onToggle();
               }}
-              className="-ml-1 shrink-0 cursor-pointer rounded px-1 text-[11px] text-text-dim hover:bg-surface-800 hover:text-text-primary"
+              className={`${props.inCard ? "w-[30px]" : "-ml-1"} shrink-0 cursor-pointer rounded px-1 text-[11px] text-text-dim hover:bg-surface-800 hover:text-text-primary`}
             >
               {props.subsessions.hidden ? `▸ ${props.subsessions.count}` : "▾"}
             </button>
@@ -288,7 +312,11 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                 </span>
               )}
               <span
-                className={props.inCard ? "line-clamp-2 min-w-0 break-words leading-snug" : "truncate"}
+                className={
+                  props.inCard
+                    ? "line-clamp-2 min-w-0 break-words font-medium text-[13px] leading-[18px] min-[1440px]:text-sm max-[660px]:text-sm"
+                    : "truncate"
+                }
                 title={label}
                 data-testid={props.inCard ? "sidebar-session-card-title" : undefined}
               >

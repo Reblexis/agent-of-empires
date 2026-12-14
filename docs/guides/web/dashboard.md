@@ -6,26 +6,24 @@ The dashboard is the home screen of the web app: a workspace sidebar on the left
 
 ## Layout
 
-- **Workspace sidebar** lists every session with a live status glyph, grouped by repo. On phones it collapses behind a top-bar toggle, and a phone that opens aoe without a session open lands on it: the session list by task is the first thing shown.
+- **Workspace sidebar** starts at 276px. Search sits above Active, All and grouping. On phones, Sessions opens the full list and a phone without an open session starts there.
 - **Main pane** shows the selected session: the agent terminal or structured view, with the diff and paired terminal reachable from the top bar.
 - **Top bar** carries the command palette, the right-panel picker, and the overflow menu.
 - **Home screen** (no session selected) shows a count of running, waiting, and error sessions. It shows no Inbox: in aoe mode the list's colors say what needs you.
 
-The dock starts with For you, Task info and Timeline. A pane's icon shows once, in the top bar, where it opens and closes the pane; a tab shows the pane's name, cut short in a narrow column so every tab stays in view. A tab's close button lies over the tab's end while the pointer is on it, so hovering never moves the other tabs. Diff and the starter Terminal tab are
+The task path above the conversation follows the task tree through collapsed branches. Each ancestor with a main session links to it.
+
+Icons in the top bar open and close panes. Dock tabs show their icons when space permits, and a tab shows the pane's name, cut short in a narrow column so every tab stays in view. A tab's close button lies over the tab's end while the pointer is on it, so hovering never moves the other tabs. Diff and the starter Terminal tab are
 opt-in through the panel picker; existing layouts drop those two starter tabs
 once and disable their auto-open preferences, preserving additional terminals and their running shells. Manually reopened
 tabs stay open. Auto-open preferences still apply to new sessions.
 
-The right dock always sits next to the main pane and never covers it: terminal
-text stops at the dock's edge. Beside a terminal session the dock's width stays
-set aside while the dock is closed, so opening or closing it never changes the
-terminal's width and the agent never redraws for a panel; the closed dock
-leaves an empty strip. Beside a structured-view session, or a file opened from
-the diff or files tab, a closed dock gives its room to the main pane.
+The right dock starts at 386px with For you, Task info and Timeline
+in one tab strip. Custom columns and bottom placement persist. Below
+1120px the right dock overlays the workspace. On wider screens a terminal
+keeps its width when the dock closes to avoid rewrapping scrollback.
 
-The right dock holds one or more columns side by side, each with its own tabs.
-**For you** is a column of its own, first, beside the main pane; the other
-tabs share the column next to it. The **Open in its own column** button in a column's header moves the
+The **Open in its own column** button in a column's header moves the
 active tab into a new column beside it; dragging a tab onto a column's left
 or right half does the same. The bar between two columns drags
 their widths. A column collapses to a narrow strip from its header and opens
@@ -125,7 +123,7 @@ Completing or skipping it records `app_state.has_seen_web_tour` on the server (i
 
 The sidebar starts in **Active** view. While central is [running](../central-pause.md) and the [owners file](../session-owners.md) names an outside agent, the agent's card and its session tree show in every view, beside the ordinary rows; while central is paused they are ordinary rows. Active shows working, starting, creating, waiting and error sessions, sessions with unread output (finished work not yet read stays until it is read), the current workspace and deliberately pinned or favorited workspaces. Fresh idle sessions follow the configured idle-decay window. Other idle, stopped and unknown rows are hidden from this view. The home screen's recent-session list follows the same choice, using the activity rule; its total counter continues to describe retained sessions. Archived, snoozed and trashed rows keep their existing separate recovery controls.
 
-Hidden sessions are left out of both views; the count at the top of the sidebar and its **Hidden** section are in [session focus](../session-focus.md).
+Hidden sessions are left out of both views; the count beside Trash and its **Hidden** section are in [session focus](../session-focus.md).
 
 **All** shows the full live list again. The Active/All choice persists with the existing web display preferences, including their cross-browser synchronization. It remains available in compact mode and combines with text and plugin filters across every grouping axis. Switching the view never stops, archives, snoozes, trashes, deletes or resumes a session, changes its favorite or ownership, or navigates away from the current terminal. Reordering requires All view so hidden rows cannot be reordered accidentally.
 
@@ -181,6 +179,6 @@ The profile picker, shown beside the title of tabs that hold profile-overridable
 
 ## On mobile
 
-Below the `md` breakpoint the dashboard shows one full-viewport pane. The right-panel button swaps the main pane between **Agent terminal**, **Paired terminal**, and whichever panes the session allows: **Sub agents** in structured-view sessions, **For you**, **Task info**, **Timeline**, **Diff** and **Files** (hidden in CityHall mode), and plugin panes. A back chip returns to the agent terminal. Both terminals stay alive in the background, preserving scrollback and focus.
+Below 660px the bottom bar switches between full-screen Sessions, Chat, For you, Task info and Timeline. The right-panel button swaps the main pane between **Agent terminal**, **Paired terminal**, and whichever panes the session allows: **Sub agents** in structured-view sessions, **For you**, **Task info**, **Timeline**, **Diff** and **Files** (hidden in CityHall mode), and plugin panes. Chat returns to the conversation and its draft even after switching to Terminal. Other panels keep their back chip. Both terminals stay alive in the background, preserving scrollback and focus.
 
-In a structured-view conversation, a tab at the top right and another just above the composer fold away the top bar and the composer independently, giving the transcript their height back; both tabs stay on screen while collapsed. Leaving the conversation shows the top bar again, since it is the only navigation the other views have.
+In a structured-view conversation, a tab at the top right and another just above the composer fold away the top bar and the composer independently, giving the transcript their height back; both tabs stay on screen while collapsed. Leaving the conversation shows the top bar again.

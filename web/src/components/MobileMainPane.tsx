@@ -25,6 +25,7 @@ import type { FileRef } from "../lib/fileRef";
 const StructuredView = lazy(() => import("./acp/StructuredView").then((m) => ({ default: m.StructuredView })));
 
 interface Props {
+  taskPath?: React.ReactNode;
   profile?: string;
   view: RightPanelView;
   pluginPanes: PluginPane[];
@@ -56,7 +57,6 @@ interface Props {
   onOpenSendDialog: () => void;
   onCloseSendDialog: () => void;
   onClearSelectedFile: () => void;
-  onPickPanel: (view: RightPanelView) => void;
   readOnly: boolean;
 }
 
@@ -69,6 +69,7 @@ function layerClass(active: boolean): string {
  *  surface owns keyboard input. */
 export function MobileMainPane({
   profile,
+  taskPath,
   view,
   pluginPanes,
   onBackToAgent,
@@ -99,7 +100,6 @@ export function MobileMainPane({
   onOpenSendDialog,
   onCloseSendDialog,
   onClearSelectedFile,
-  onPickPanel,
   readOnly,
 }: Props) {
   const activePluginPane = isPluginPaneId(view) ? (pluginPanes.find((p) => p.id === view) ?? null) : null;
@@ -113,14 +113,9 @@ export function MobileMainPane({
           : view === "agents"
             ? "Sub agents"
             : (activePluginPane?.title ?? "Plugin");
-  const tabs = [
-    ["foryou", "For you"],
-    ["taskinfo", "Task info"],
-    ["timeline", "Timeline"],
-  ] as const;
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      {view !== "agent" && (
+      {!["agent", "taskinfo", "timeline", "foryou"].includes(view) && (
         <div className="flex items-center gap-2 h-9 px-2 border-b border-surface-700/60 bg-surface-900 shrink-0">
           <button
             onClick={onBackToAgent}
@@ -129,23 +124,10 @@ export function MobileMainPane({
           >
             <span aria-hidden>&larr;</span> Agent
           </button>
-          {tabs.some(([id]) => id === view) ? (
-            tabs.map(([id, label]) => (
-              <button
-                type="button"
-                key={id}
-                aria-pressed={id === view}
-                className="h-full border-b-2 border-transparent aria-pressed:border-brand-400 text-xs px-1 text-text-secondary aria-pressed:text-text-primary"
-                onClick={() => onPickPanel(id)}
-              >
-                {label}
-              </button>
-            ))
-          ) : (
-            <span className="text-xs text-text-dim">{viewLabel}</span>
-          )}
+          <span className="text-xs text-text-dim">{viewLabel}</span>
         </div>
       )}
+      {view === "agent" && taskPath}
       {view === "agent" && activeSessionId && (
         <ForecastBand key={activeSessionId} sessionId={activeSessionId} summary={activeSession?.forecast} />
       )}

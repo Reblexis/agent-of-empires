@@ -1,3 +1,4 @@
+import { Search } from "lucide-react";
 import { useCallback, useContext, useMemo, useRef, useState } from "react";
 import { collectSidebarFavorites, FavoritesFirstContext } from "../lib/sidebarFavorites";
 import { buildCore, OwnedSessionsContext, sessionsBelow } from "../lib/sessionOwners";
@@ -32,7 +33,7 @@ import { FlatGroupList, NestedGroupList, OrgGroupList, type ListContext } from "
 import { OwnerCoreTree } from "./sidebar/OwnerCore";
 import { TaskCardList } from "./sidebar/TaskCardList";
 import { SessionRow } from "./sidebar/SessionRow";
-import { FacetPanel, SidebarToolbar } from "./sidebar/SidebarToolbar";
+import { FacetPanel, SidebarToolbar, SidebarAxisButton } from "./sidebar/SidebarToolbar";
 import { TrashMenu } from "./sidebar/TrashMenu";
 import { FocusCount, HiddenSection } from "./sidebar/HiddenSection";
 import { useFacetFilter } from "./sidebar/useFacetFilter";
@@ -127,7 +128,6 @@ export function WorkspaceSidebar(props: Props) {
   const dragSuppressRef = useRef<number>(0);
   useSuppressClickAfterDrag(dragSuppressRef);
 
-  const [filterOpen, setFilterOpen] = useState(false);
   const [filterQuery, setFilterQuery] = useState("");
   const [facetOpen, setFacetOpen] = useState(false);
   const filterRef = useRef<HTMLInputElement>(null);
@@ -308,20 +308,13 @@ export function WorkspaceSidebar(props: Props) {
         : filteredGroups,
   );
 
-  const toggleFilter = () => {
-    setFilterOpen((o) => {
-      if (o) setFilterQuery("");
-      return !o;
-    });
-    if (!filterOpen) requestAnimationFrame(() => filterRef.current?.focus());
-  };
-
+  const toggleFilter = () => filterRef.current?.focus();
   // The phone overlay starts under the header, which the app root insets below the status bar.
   return (
     <SidebarCompactContext.Provider value={compact}>
       <OwnedSessionsContext.Provider value={ownedIndex.byId}>
         <div
-          className={`fixed top-[calc(3rem+env(safe-area-inset-top))] inset-x-0 bottom-0 z-30 md:hidden transition-opacity duration-300 ${
+          className={`fixed top-[calc(3rem+env(safe-area-inset-top))] inset-x-0 bottom-[calc(59px+env(safe-area-inset-bottom))] z-30 min-[660px]:hidden transition-opacity duration-300 ${
             open ? "bg-black/50" : "opacity-0 pointer-events-none"
           }`}
           onClick={props.onToggle}
@@ -333,14 +326,13 @@ export function WorkspaceSidebar(props: Props) {
           tabIndex={-1}
           style={{ width: effectiveWidth }}
           data-compact={compact ? "true" : undefined}
-          className={`${axis === "task" && !compact ? "max-md:w-full!" : ""} fixed top-[calc(3rem+env(safe-area-inset-top))] bottom-0 z-40 md:static md:z-auto bg-surface-800 border-surface-700/60 flex flex-col md:h-full shrink-0 transition-transform duration-300 ease-in-out md:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 ${
-            rightSide ? "right-0 border-l md:border-l-0 md:border-r" : "left-0 border-r"
-          } ${open ? "translate-x-0" : `${rightSide ? "translate-x-full" : "-translate-x-full"} md:hidden`}`}
+          className={`${!compact ? "max-[660px]:w-full!" : ""} fixed top-[calc(3rem+env(safe-area-inset-top))] ${activeId ? "bottom-[calc(59px+env(safe-area-inset-bottom))]" : "bottom-[env(safe-area-inset-bottom)]"} z-40 min-[660px]:static min-[660px]:z-auto bg-surface-800 border-surface-700/60 flex flex-col min-[660px]:h-full shrink-0 transition-transform duration-300 ease-in-out min-[660px]:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 ${
+            rightSide ? "right-0 border-l min-[660px]:border-l-0 min-[660px]:border-r" : "left-0 border-r"
+          } ${open ? "translate-x-0" : `${rightSide ? "translate-x-full" : "-translate-x-full"} min-[660px]:hidden`}`}
         >
           <SidebarToolbar
             compact={compact}
             axis={axis}
-            onAxisChange={props.onAxisChange}
             sortMode={props.sortMode}
             onSortModeChange={props.onSortModeChange}
             pluginSorts={pluginSorts}
@@ -350,7 +342,7 @@ export function WorkspaceSidebar(props: Props) {
             facetsActive={facets.activeFacets.length > 0}
             facetOpen={facetOpen}
             onToggleFacets={() => setFacetOpen((o) => !o)}
-            filterOpen={filterOpen}
+            filterOpen={!!q}
             onToggleFilter={toggleFilter}
             offline={offline}
             onNew={props.onNew}
@@ -358,10 +350,33 @@ export function WorkspaceSidebar(props: Props) {
             onClose={props.onToggle}
           />
 
+          {!compact && (
+            <div className="relative px-3 pb-2">
+              <Search
+                size={14}
+                aria-hidden
+                className="absolute top-2.5 left-5 text-text-secondary pointer-events-none"
+              />
+              <input
+                ref={filterRef}
+                type="text"
+                value={filterQuery}
+                onChange={(e) => setFilterQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setFilterQuery("");
+                    filterRef.current?.blur();
+                  }
+                }}
+                aria-label="Search sessions"
+                placeholder="Search sessions"
+                data-testid="sidebar-filter-input"
+                className="w-full bg-surface-700/40 border border-surface-700 rounded-md pl-7 pr-2 py-1.5 text-[13px] text-text-primary placeholder:text-text-dim focus:border-brand-600 focus:outline-none"
+              />
+            </div>
+          )}
+
           <div className={`flex items-center gap-2 pb-2 ${compact ? "px-1 flex-col" : "px-3"}`}>
-            {!compact && props.focus && (
-              <FocusCount focus={props.focus} expanded={hiddenExpanded} onToggle={toggleHidden} />
-            )}
             <div className={`flex flex-1 gap-1 ${compact ? "flex-col w-full" : ""}`} aria-label="Session activity view">
               {([true, false] as const).map((onlyActive) => (
                 <button
@@ -372,34 +387,24 @@ export function WorkspaceSidebar(props: Props) {
                   onClick={() => updateWebSettings({ sidebarActiveOnly: onlyActive })}
                   className={`flex-1 rounded-md px-2 py-1.5 text-xs cursor-pointer transition-colors ${
                     activeOnly === onlyActive
-                      ? "bg-brand-500/15 text-brand-500"
+                      ? "bg-surface-700 text-text-primary"
                       : "text-text-dim hover:text-text-secondary hover:bg-surface-700/40"
                   }`}
                 >
                   {onlyActive ? "Active" : "All"}
+                  {onlyActive && !compact && props.focus && (
+                    <span data-testid="sidebar-focus-count" className="ml-1 font-mono text-[10px]">
+                      {props.focus.active}
+                      <span className="sr-only"> active</span>
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
+            {!compact && <SidebarAxisButton axis={axis} onAxisChange={props.onAxisChange} />}
           </div>
 
           {SHOW_CENTRAL_SWITCH && !compact && <CentralSwitch />}
-
-          {filterOpen && !compact && (
-            <div className="px-3 pb-2">
-              <input
-                ref={filterRef}
-                type="text"
-                value={filterQuery}
-                onChange={(e) => setFilterQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") toggleFilter();
-                }}
-                placeholder="Filter by name, branch, agent..."
-                data-testid="sidebar-filter-input"
-                className="w-full bg-surface-800 border border-surface-700 rounded-md px-2.5 py-1.5 text-[13px] text-text-primary placeholder:text-text-dim focus:border-brand-600 focus:outline-none"
-              />
-            </div>
-          )}
 
           {facetOpen && !compact && facets.facetSpecs.length > 0 && (
             <FacetPanel
@@ -412,7 +417,6 @@ export function WorkspaceSidebar(props: Props) {
           <div className="flex-1 overflow-y-auto overflow-x-hidden border-t border-surface-700/60">
             {(showCore || favoriteWorkspaces.length > 0) && (
               <section data-testid="sidebar-favorites-section" aria-label="Favorites">
-                {!compact && <div className="px-3 pt-2 pb-1 text-xs text-text-muted">Favorites</div>}
                 {showCore && (
                   <OwnerCoreTree
                     modules={core}
@@ -447,7 +451,12 @@ export function WorkspaceSidebar(props: Props) {
                 onToggleOrgRepo={props.onToggleOrgRepo}
               />
             ) : axis === "task" ? (
-              <TaskCardList ctx={ctx} groups={filteredGroups} onToggleGroup={props.onToggleGroup} />
+              <TaskCardList
+                ctx={ctx}
+                activeSessions={allWorkspaces.find((w) => w.id === selection.displayedActiveId)?.sessions}
+                groups={filteredGroups}
+                onToggleGroup={props.onToggleGroup}
+              />
             ) : (
               <FlatGroupList
                 ctx={ctx}
@@ -530,7 +539,7 @@ export function WorkspaceSidebar(props: Props) {
 
           <SidebarSystemHealth />
 
-          <div className="border-t border-surface-700/20 p-2 max-md:pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center gap-1">
+          <div className="border-t border-surface-700/20 p-2 flex items-center gap-1">
             {trashedWorkspaces.length > 0 && (
               <TrashMenu
                 trashedWorkspaces={trashedWorkspaces}
@@ -540,6 +549,9 @@ export function WorkspaceSidebar(props: Props) {
                 onDelete={(ids) => props.onDeleteSession?.(ids)}
                 onEmptyTrash={() => props.onEmptyTrash?.()}
               />
+            )}
+            {!compact && props.focus && (
+              <FocusCount focus={props.focus} expanded={hiddenExpanded} onToggle={toggleHidden} />
             )}
             <button
               onClick={props.onSettings}
@@ -559,7 +571,7 @@ export function WorkspaceSidebar(props: Props) {
         <div
           data-testid="sidebar-resize-handle"
           onMouseDown={startResize}
-          className={`${open && !compact ? "hidden md:block" : "hidden"} w-1 cursor-col-resize shrink-0 bg-surface-800 hover:bg-brand-600/50 transition-colors duration-75`}
+          className={`${open && !compact ? "hidden min-[660px]:block" : "hidden"} w-1 cursor-col-resize shrink-0 bg-surface-800 hover:bg-brand-600/50 transition-colors duration-75`}
         />
       </OwnedSessionsContext.Provider>
     </SidebarCompactContext.Provider>

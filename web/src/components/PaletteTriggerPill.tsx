@@ -14,7 +14,7 @@ export function PaletteTriggerPill({ onClick }: Props) {
       {/* Desktop pill */}
       <button
         onClick={onClick}
-        className="hidden sm:flex items-center gap-2 h-8 w-full max-w-[420px] px-3 bg-surface-900 border border-surface-700/60 rounded-md cursor-pointer hover:border-surface-700 hover:bg-surface-850 transition-colors text-text-muted"
+        className="hidden min-[1020px]:flex items-center gap-2 h-8 w-full max-w-[420px] px-3 bg-surface-900 border border-surface-700/60 rounded-md cursor-pointer hover:border-surface-700 hover:bg-surface-850 transition-colors text-text-muted"
         aria-label="Open command palette"
       >
         <StrokeIcon size={14} strokeWidth="1.5" className="shrink-0">
@@ -30,7 +30,7 @@ export function PaletteTriggerPill({ onClick }: Props) {
       {/* Mobile icon-only */}
       <button
         onClick={onClick}
-        className="sm:hidden w-8 h-8 flex items-center justify-center rounded-md cursor-pointer text-text-muted hover:text-text-secondary hover:bg-surface-700/50 transition-colors"
+        className="min-[1020px]:hidden w-8 h-8 flex items-center justify-center rounded-md cursor-pointer text-text-muted hover:text-text-secondary hover:bg-surface-700/50 transition-colors"
         aria-label="Open command palette"
       >
         <StrokeIcon size={16} strokeWidth="1.5">

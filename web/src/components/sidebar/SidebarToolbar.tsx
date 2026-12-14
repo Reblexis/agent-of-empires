@@ -1,4 +1,4 @@
-import { Layers, ListFilter } from "lucide-react";
+import { ChevronDown, ListFilter } from "lucide-react";
 import type { SidebarAxis } from "../../lib/sidebarAxis";
 import type { SidebarSortMode } from "../../lib/sidebarSort";
 import { toneTextClass, type PluginFacetSpec, type PluginSortSpec } from "../../lib/pluginUi";
@@ -34,10 +34,33 @@ const AXES: Record<SidebarAxis, { next: SidebarAxis; heading: string; tooltip: s
   },
 };
 
+export function SidebarAxisButton({
+  axis,
+  onAxisChange,
+}: {
+  axis: SidebarAxis;
+  onAxisChange: (axis: SidebarAxis) => void;
+}) {
+  const axisSpec = AXES[axis];
+  return (
+    <Tooltip text={axisSpec.tooltip}>
+      <button
+        onClick={() => onAxisChange(axisSpec.next)}
+        aria-pressed={axis !== "task"}
+        aria-label={axis === "task" ? axisSpec.aria : `${axisSpec.aria}, currently pressed`}
+        data-testid="sidebar-axis-toggle"
+        data-axis={axis}
+        className={`flex items-center gap-1 whitespace-nowrap cursor-pointer text-xs ${TOOLBAR_TINT(axis !== "task")}`}
+      >
+        {{ task: "By task", org: "By org", repo: "By repo", group: "By group", "repo+group": "By both" }[axis]}{" "}
+        <ChevronDown size={12} />
+      </button>
+    </Tooltip>
+  );
+}
 export function SidebarToolbar({
   compact,
   axis,
-  onAxisChange,
   sortMode,
   onSortModeChange,
   pluginSorts,
@@ -56,7 +79,6 @@ export function SidebarToolbar({
 }: {
   compact: boolean;
   axis: SidebarAxis;
-  onAxisChange: (axis: SidebarAxis) => void;
   sortMode: SidebarSortMode;
   onSortModeChange: (mode: SidebarSortMode) => void;
   pluginSorts: PluginSortSpec[];
@@ -75,26 +97,14 @@ export function SidebarToolbar({
 }) {
   const axisSpec = AXES[axis];
   return (
-    <div className={`${compact ? "px-1" : "px-3"} pt-3 pb-1 flex items-center`}>
+    <div className={`${compact ? "px-1" : "px-3"} py-1 flex items-center`}>
       {compact ? (
         <span className="flex-1" />
       ) : (
         <>
-          <span data-testid="sidebar-axis-heading" className="text-sm text-text-muted flex-1">
+          <span data-testid="sidebar-axis-heading" className="text-sm font-semibold text-text-primary flex-1">
             {axisSpec.heading}
           </span>
-          <Tooltip text={axisSpec.tooltip}>
-            <button
-              onClick={() => onAxisChange(axisSpec.next)}
-              aria-pressed={axis !== "task"}
-              aria-label={axis === "task" ? axisSpec.aria : `${axisSpec.aria}, currently pressed`}
-              data-testid="sidebar-axis-toggle"
-              data-axis={axis}
-              className={`${TOOLBAR_BUTTON} ${TOOLBAR_TINT(axis !== "task")}`}
-            >
-              <Layers className="h-3.5 w-3.5" />
-            </button>
-          </Tooltip>
           <SidebarSortPicker
             sortMode={sortMode}
             onSortModeChange={onSortModeChange}
@@ -162,7 +172,7 @@ export function SidebarToolbar({
       </Tooltip>
       <button
         onClick={onClose}
-        className="md:hidden w-8 h-8 flex items-center justify-center text-text-dim hover:text-text-secondary cursor-pointer rounded-md hover:bg-surface-800 ml-1"
+        className="min-[660px]:hidden w-8 h-8 flex items-center justify-center text-text-dim hover:text-text-secondary cursor-pointer rounded-md hover:bg-surface-800 ml-1"
       >
         &times;
       </button>

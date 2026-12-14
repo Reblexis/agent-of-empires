@@ -12,13 +12,13 @@ afterEach(() => {
 
 describe("useIsWideViewport", () => {
   it("reflects the initial match state", () => {
-    stubMatchMedia(true, "(min-width: 768px)");
+    stubMatchMedia(true, "(min-width: 660px)");
     const { result } = renderHook(() => useIsWideViewport());
     expect(result.current).toBe(true);
   });
 
   it("updates when the media query changes and cleans up on unmount", () => {
-    const ctl = stubMatchMedia(false, "(min-width: 768px)");
+    const ctl = stubMatchMedia(false, "(min-width: 660px)");
     const { result, unmount } = renderHook(() => useIsWideViewport());
     expect(result.current).toBe(false);
 
@@ -31,7 +31,7 @@ describe("useIsWideViewport", () => {
   });
 
   it("updates on a viewport resize when the browser skips the media-query event", () => {
-    const ctl = stubMatchMedia(false, "(min-width: 768px)");
+    const ctl = stubMatchMedia(false, "(min-width: 660px)");
     const { result } = renderHook(() => useIsWideViewport());
 
     ctl.setWithoutEvent(true);

@@ -47,7 +47,7 @@ for (const width of [1280, 390, 320])
       r.fulfill({ json: { tasks, timeZone: "UTC", fetchedAt: new Date().toISOString(), truncated: false } }),
     );
     await page.goto("/session/s0");
-    if (width < 768) await openMobileSidebar(page);
+    if (width < 660) await openMobileSidebar(page);
 
     const list = page.getByTestId("task-card-list");
     await expect(list.getByText("Controller")).toBeVisible({ timeout: 8000 });
@@ -57,19 +57,8 @@ for (const width of [1280, 390, 320])
     const geometry = await titles.evaluateAll((nodes) =>
       nodes.slice(0, 3).map((el) => [Math.round(el.getBoundingClientRect().left), getComputedStyle(el).fontSize]),
     );
-    expect(geometry).toEqual(
-      width >= 768
-        ? [
-            [49, "18px"],
-            [74, "14px"],
-            [99, "13px"],
-          ]
-        : [
-            [52, "19px"],
-            [81, "15px"],
-            [106, "14px"],
-          ],
-    );
+    expect(geometry).toEqual([40, 56, 72].map((x) => [x, width < 660 ? "14px" : "13px"]));
+    await expect(list.getByTestId("task-card-done-when")).toHaveCount(0);
     expect(
       await list.evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth),
     ).toBe(true);
@@ -88,14 +77,14 @@ for (const width of [1280, 390, 320])
       );
     expect(line).toHaveLength(3);
     expect(Math.max(...line) - Math.min(...line)).toBeLessThan(3);
-    if (width < 768) await number.tap();
+    if (width < 660) await number.tap();
     else await number.press("Enter");
     await expect(leaf.getByTestId("task-card-details")).toContainText("A test description.");
     await expect(leaf.getByText(/All details are visible/)).toBeVisible();
     await expect(page).toHaveURL(/session\/s0/);
     await number.click();
     await expect(leaf.getByTestId("task-card-details")).toHaveCount(0);
-    await list.getByTestId("task-card-done-when").first().click();
+    await list.getByTestId("task-card-number").first().click();
     await expect(list.getByText(/A test description/).first()).toBeVisible();
     const toggle = list.getByTestId("task-card-toggle").first();
     await toggle.click();
@@ -103,8 +92,57 @@ for (const width of [1280, 390, 320])
     await toggle.click();
     await titles.nth(1).click();
     await expect(page).toHaveURL(/session\/s1/);
-    if (width < 768) await openMobileSidebar(page);
+    if (width < 660) await openMobileSidebar(page);
     await expect(list.locator("[data-active-session-row]")).toContainText("Worker");
     await expect(list.getByText("Controller")).toBeVisible();
+    const path = list.locator("[data-on-path=true]");
+    await expect(path).toHaveCount(2);
+    const fork = list.locator("path[data-selected-fork]");
+    await expect(fork).toHaveAttribute("d", /^M.+Q.+H/);
+    const trail = page.getByRole("navigation", { name: "Task path" });
+    await expect(trail).toContainText("#1");
+    await expect(trail).toContainText("#2");
+    await toggle.click();
+    await expect(path).toHaveCount(1);
+    await expect(fork).toHaveAttribute("d", "");
+    await expect(trail).toContainText("#2");
+    await expect(page).toHaveURL(/session\/s1/);
+    await toggle.click();
+    await list.locator('section[data-task="4"]').getByTestId("task-card-title").click();
+    await expect(page).toHaveURL(/session\/s3/);
+    if (width < 660) {
+      const nav = page.getByRole("navigation", { name: "Workspace views" });
+      await page.evaluate(() => {
+        window.addEventListener(
+          "aoe:show-chat",
+          () => {
+            document.body.dataset.chatRequested = document.querySelector(
+              '[aria-label="Workspace views"] [aria-pressed=true]',
+            )?.textContent;
+          },
+          { once: true },
+        );
+      });
+      for (const label of ["Task info", "Timeline", "For you", "Chat", "Sessions"]) {
+        const tab = nav.getByRole("button", { name: label });
+        await tab.tap();
+        await expect(tab).toHaveAttribute("aria-pressed", "true");
+        if (label === "Chat") await expect(page.locator("body")).toHaveAttribute("data-chat-requested", "Chat");
+      }
+    }
+    await expect(list.locator('section[data-task="2"][data-on-path=true]')).toHaveCount(0);
+    await expect(list.locator('section[data-task="4"][data-on-path=true]')).toHaveCount(1);
+    await expect(path).toHaveCount(2);
+    if (width === 1280) {
+      await trail.getByRole("link", { name: "#1", exact: true }).click();
+      await expect(page).toHaveURL(/session\/s0/);
+      await page.setViewportSize({ width: 660, height: 844 });
+      await expect(page.getByTestId("pane-tab-taskinfo")).toHaveCount(0);
+      await page.getByTestId("pane-toggle-taskinfo").click();
+      await expect(page.getByTestId("pane-tab-taskinfo")).toHaveAttribute("aria-selected", "true");
+      await page.getByRole("button", { name: "Close panel overlay" }).click({ position: { x: 5, y: 5 } });
+      await expect(page.getByTestId("pane-tab-taskinfo")).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(660);
+    }
     expect(errors).toEqual([]);
   });

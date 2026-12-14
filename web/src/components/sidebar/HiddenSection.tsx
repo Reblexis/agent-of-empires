@@ -4,7 +4,6 @@ import type { SidebarWorkspaceView } from "../../lib/sidebarGroups";
 import type { Workspace } from "../../lib/types";
 import { SessionRow } from "./SessionRow";
 
-/** `64 active · 9 hidden`: every live session, and the hidden ones among them (docs/guides/session-focus.md). */
 export function FocusCount({
   focus,
   expanded,
@@ -15,29 +14,22 @@ export function FocusCount({
   onToggle: () => void;
 }) {
   return (
-    <div
-      className="flex min-w-0 items-center gap-1.5 text-xs font-mono text-text-dim"
-      data-testid="sidebar-focus-count"
-    >
-      <span className="whitespace-nowrap">{focus.active} active</span>
+    <div className="ml-auto flex min-w-0 items-center text-[11px] font-mono text-text-secondary">
       {focus.hidden > 0 && (
-        <>
-          <span aria-hidden="true">·</span>
-          <button
-            type="button"
-            onClick={onToggle}
-            aria-pressed={expanded}
-            data-testid="sidebar-hidden-toggle"
-            className={`flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 cursor-pointer transition-colors duration-150 ease-out ${
-              expanded ? "bg-brand-500/15 text-brand-500" : "hover:text-text-secondary hover:bg-surface-700/40"
-            }`}
-          >
-            {focus.hiddenNeedsYou && (
-              <span className="h-1.5 w-1.5 rounded-full bg-status-error" data-testid="sidebar-hidden-needs-you" />
-            )}
-            {focus.hidden} hidden
-          </button>
-        </>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-pressed={expanded}
+          data-testid="sidebar-hidden-toggle"
+          className={`flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 cursor-pointer transition-colors duration-150 ease-out ${
+            expanded ? "bg-brand-500/15 text-brand-500" : "hover:text-text-secondary hover:bg-surface-700/40"
+          }`}
+        >
+          {focus.hiddenNeedsYou && (
+            <span className="h-1.5 w-1.5 rounded-full bg-status-error" data-testid="sidebar-hidden-needs-you" />
+          )}
+          {focus.hidden} hidden
+        </button>
       )}
     </div>
   );

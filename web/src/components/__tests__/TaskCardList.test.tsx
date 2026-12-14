@@ -102,6 +102,7 @@ describe("the task cards", () => {
     expect(feedglade.getByTestId("task-card-title").textContent).toBe(
       "Get Feedglade to a stable version by using it on your two channels",
     );
+    openLeaf("1976");
     expect(feedglade.getByTestId("task-card-standing").textContent).toBe("1 to read");
     expect(feedglade.getByTestId("task-card-meta").textContent).toBe("30%");
     expect(feedglade.getAllByTestId("row")).toHaveLength(2);
@@ -134,6 +135,7 @@ describe("the task cards", () => {
     // The card's top is a session row carrying the task's summary, not a holder.
     const main = nine.getAllByTestId("row").find((r) => r.getAttribute("data-main") === "yes")!;
     expect(within(main).getByTestId("row-title").textContent).toBe("main");
+    openLeaf("9");
     expect(nine.getByTestId("task-card-standing").textContent).toBe("1 needs you");
     expect(nine.queryByTestId("task-card-header")).toBeNull();
     // A session with subsessions is the same card one level in, with its own inside.
@@ -167,6 +169,7 @@ describe("the task cards", () => {
     // The parent has no session of its own: its top is the task alone, and it speaks for what is inside.
     const goal = within(card("2053"));
     expect(goal.getAllByTestId("task-card-title")[0]!.textContent).toBe("Task 2053");
+    fireEvent.click(goal.getAllByTestId("task-card-number")[0]!);
     expect(goal.getAllByTestId("task-card-standing")[0]!.textContent).toBe("1 needs you");
     const inner = goal.getAllByTestId("task-card");
     expect(inner.map((c) => [c.getAttribute("data-task"), c.getAttribute("data-level")])).toEqual([
@@ -441,7 +444,7 @@ describe("Viktor 6 Dec live: the descriptions are way too long", () => {
 });
 
 describe("Viktor 6 Dec on the redesign: the subtask text gets so squished", () => {
-  it("a part keeps the full title and shows its number below", () => {
+  it("a part keeps the full title and shows its number above", () => {
     renderCards(
       [
         s("block", { task: 2295, signal: "answer", priority: 7 }),
@@ -458,7 +461,7 @@ describe("Viktor 6 Dec on the redesign: the subtask text gets so squished", () =
 
     expect(top.textContent).toContain("#2295");
     expect(part.textContent).toContain("#2275");
-    expect(part.textContent!.startsWith("Task 2275")).toBe(true);
+    expect(part.textContent!.startsWith("#2275")).toBe(true);
     expect(hoverCard(part).textContent!.startsWith("2275")).toBe(true);
     // Wrapped in full, never cut.
     expect(within(part).getByTestId("task-card-title").parentElement!.className).not.toContain("line-clamp");

@@ -1104,6 +1104,10 @@
         "web/src/components/WorkspaceSidebar.tsx",
         "web/src/components/TaskRowParts.tsx",
         "web/src/components/sidebar/TaskCardList.tsx",
+        "web/src/components/sidebar/TaskBranches.tsx",
+        "web/src/components/WorkspaceViews.tsx",
+        "web/src/components/TaskPath.tsx",
+        "web/src/components/ContentSplit.tsx",
         "web/src/components/sidebar/SessionRow.tsx",
         "web/src/hooks/useTaskGroups.ts"
       ]
@@ -1115,6 +1119,7 @@
       "specs": ["src/components/__tests__/TaskCardList.test.tsx"],
       "components": [
         "web/src/components/sidebar/TaskCardList.tsx",
+        "web/src/components/sidebar/TaskBranches.tsx",
         "web/src/components/sidebar/SessionRow.tsx",
         "web/src/lib/sidebarGroups.ts"
       ]

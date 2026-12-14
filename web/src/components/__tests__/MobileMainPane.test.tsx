@@ -74,7 +74,6 @@ function setup(overrides: Partial<Parameters<typeof MobileMainPane>[0]> = {}) {
     activeSession: session(),
     activeSessionId: "s1",
     sessions: [session()],
-    onPickPanel: vi.fn(),
     readOnly: false,
     onOpenFileRef: vi.fn(),
     selectedFileLine: undefined,

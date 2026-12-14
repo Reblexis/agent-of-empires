@@ -84,26 +84,28 @@ with is still stored, and rule 3 still reads it.
 
 The sidebar's grouping axis **By task** is the default. It draws the task tree:
 each task that has a live session, or a part that has one, is a **task row**,
-and the task's parts are task rows under it, joined by elbow branches. Titles step down
-twice, from 18 to 14 to 13 pixels on desktop and 19 to 15 to 14 on phones.
-Deeper levels compress the indent and keep the smallest size. Clicking a
+and the task's parts are task rows under it, joined by one-pixel rounded forks.
+A fixed gutter aligns disclosure buttons and leaf dots. All titles wrap at
+the same weight (500) and size, 13/18px on laptops and 14/20px on large
+desktops and phones. The lines meet the actual centers after reflow.
+The visible path to the open session follows the displayed tree in amber
+(1.6px over a faint 5px stroke), ending at the last visible ancestor when
+collapsed. Collapse leaves the session open. Clicking a
 task's name opens its main session, the one responsible for it, and its menu
 is that session's menu, **New subsession** included. The main session is the
 task's oldest session that has no parent on the same task.
 
 The active, explicitly assigned controller slot identifies its main session
-as **Controller**, with a branching icon and a prominent title even when
-nested. A contained controller slot takes over for its duration. Ambiguous
+as **Controller**, with a branching icon even when nested. A contained controller slot takes over for its duration. Ambiguous
 slots have no controller label. The main session assigned to a worker task
 says **Worker**, even with children. Other sessions without an assignment
-have no role label. Neither nesting nor selection assigns roles. The accent
-edge follows the open session.
+have no role label. Neither nesting nor selection assigns roles. An amber fill and outline mark the open session.
 
 A row shows its number, full wrapping title, progress ring and available
 percent. Only a task marked done gets a check. An open task at 100% still
 shows its ring and says Open. A green dot means running. A red mark means
 an answer is needed. Only rows with subtask or extra session rows have a
-disclosure arrow. A leaf keeps the same empty gutter without a control.
+disclosure arrow. A leaf keeps the same gutter with a dot instead of a control.
 The task number opens and closes full criteria and notes independently of
 the tree, including on leaves. The title still opens the main session.
 On a child row the role, number and progress share a compact line.
@@ -111,14 +113,9 @@ On a child row the role, number and progress share a compact line.
 A shared window has one clock and one elapsed bar with time left on the
 task on now. A different child deadline remains visible on its row.
 
-Opened, a task row shows first one small line of facts (how many of its parts
-are done, one word on where it stands: `1 needs you`, `2 working`, `1 to
-read`, `1 unreported`, `done`, the most pressing of its sessions by the
-[state colors](session-priority.md#the-session-state-and-its-color); its
-slot; his own time; the clock time against a timed window, `you 11m · 15m of
-1h 30m`), then its done criteria (the planner's `doneWhen`) in two lines;
-tapping them shows them whole with its window, main session and the rest of
-its description. Hovering over a task's name shows a card with its number,
+The task number reveals the standing, slot, own and clock time,
+full criteria, window, main session and notes. Expanding the branch alone
+leaves these details closed. Hovering over a task's name shows a card with its number,
 title, ring and percent, done criteria in two lines, window, own and clock
 time and main session, open or not (on the phone, only opened).
 

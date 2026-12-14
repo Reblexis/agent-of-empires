@@ -9,6 +9,8 @@ describe("where aoe opens", () => {
       [390, "/", true],
       [390, "/session/abc", false],
       [390, "/session/abc/diff", false],
+      [659, "/session/abc", false],
+      [660, "/session/abc", true],
       [1280, "/", true],
       [1280, "/session/abc", true],
     ];

@@ -25,9 +25,9 @@ trashing a hidden session keeps it hidden; restoring it brings it back hidden.
 
 ## The count
 
-The top of the sidebar shows how many sessions are live and how many of them
-are hidden: `64 active · 9 hidden`. Live means neither archived nor trashed;
-hidden sessions count in both numbers. With none hidden it reads `64 active`.
+Active shows the live session count. The hidden count sits beside Trash
+when nonzero. Live sessions include hidden sessions and exclude archived
+and trashed ones.
 The hidden part turns red while any hidden session needs your answer (its
 dot would be red: state `answer`, or `Waiting`).
 

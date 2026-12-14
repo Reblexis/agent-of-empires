@@ -43,8 +43,7 @@ export interface DockLayout {
   closedPlugins: TabId[];
   // Collapsed docks keep their tabs.
   collapsed: Record<DockLocation, boolean>;
-  // For you was given its own column once; after that it stays wherever the user puts it.
-  forYouColumn?: true;
+  sharedDock?: true;
 }
 
 interface LayoutStore {
@@ -106,7 +105,7 @@ function clone(layout: DockLayout): DockLayout {
     nextTerminalIndex: layout.nextTerminalIndex,
     closedPlugins: [...layout.closedPlugins],
     collapsed: { ...layout.collapsed },
-    ...(layout.forYouColumn ? { forYouColumn: true as const } : {}),
+    ...(layout.sharedDock ? { sharedDock: true as const } : {}),
   };
 }
 
@@ -117,10 +116,8 @@ export function setDockCollapsed(layout: DockLayout, dock: DockLocation, collaps
   return next;
 }
 
-/** The group a new tab joins: the first that is not For you's own column, or a new one after it. */
 function ensureGroup(layout: DockLayout, dock: DockLocation): PaneGroup {
-  const own = (g: PaneGroup) => g.tabs.length === 1 && g.tabs[0] === "foryou";
-  const found = layout[dock].find((g) => !own(g));
+  const found = layout[dock][0];
   if (found) return found;
   const group: PaneGroup = { tabs: [], active: null };
   layout[dock].push(group);
@@ -135,12 +132,9 @@ function pruneEmpty(layout: DockLayout, dock: DockLocation): void {
 export function addTab(layout: DockLayout, dock: DockLocation, tabId: TabId, activate = true): DockLayout {
   if (dockOf(layout, tabId)) return layout; // already open somewhere
   const next = clone(layout);
-  // For you opens as a column of its own, first.
-  const group =
-    tabId === "foryou" && dock === "right"
-      ? (next.right.unshift({ tabs: [], active: null }), next.right[0]!)
-      : ensureGroup(next, dock);
-  group.tabs.push(tabId);
+  const group = ensureGroup(next, dock);
+  if (tabId === "foryou" && dock === "right") group.tabs.unshift(tabId);
+  else group.tabs.push(tabId);
   if (activate || group.active === null) group.active = tabId;
   next.closedPlugins = next.closedPlugins.filter((id) => id !== tabId);
   return next;
@@ -170,21 +164,9 @@ function ensureTimelineTab(layout: DockLayout): DockLayout {
   return addTab(layout, "right", "timeline", false);
 }
 
-/** For you starts as a right-dock column of its own, first, beside the terminal (docs/guides/session-for-you.md).
- *  That is done once per layout: afterwards it stays wherever the user drags it. */
 function ensureForYouTab(layout: DockLayout): DockLayout {
-  if (layout.closedPlugins.includes("foryou")) return layout;
-  const at = findTab(layout, "foryou");
-  if (layout.forYouColumn && at) return layout;
-  if (!at) return { ...addTab(layout, "right", "foryou", false), forYouColumn: true };
-  const next = clone(layout);
-  next.forYouColumn = true;
-  if (at.dock === "bottom" || next.right[at.group]!.tabs.length === 1) return next;
-  const group = next.right[at.group]!;
-  group.tabs = group.tabs.filter((t) => t !== "foryou");
-  if (group.active === "foryou") group.active = group.tabs[0] ?? null;
-  next.right.unshift({ tabs: ["foryou"], active: "foryou" });
-  return next;
+  if (layout.closedPlugins.includes("foryou") || findTab(layout, "foryou")) return layout;
+  return addTab(layout, "right", "foryou", layout.right[0]?.active === "taskinfo");
 }
 
 /** Set a right-dock column's width, never under [`MIN_COLUMN_WIDTH`]. */
@@ -318,7 +300,7 @@ const V1_PANES = AUTO_OPEN_PANES.filter((p) => p.id === "diff" || p.id === "term
 
 function defaultTemplate(): DockLayout {
   // Narrow viewports start empty and use the mobile picker.
-  const open = typeof window !== "undefined" && window.innerWidth >= 768;
+  const open = typeof window !== "undefined" && window.innerWidth >= 660;
   const base = emptyDockLayout();
   if (!open) return base;
   let l: DockLayout = base;
@@ -417,7 +399,7 @@ function normalizeDock(v: unknown): DockLayout {
       right: collapsed.right === true,
       bottom: collapsed.bottom === true,
     },
-    ...(o.forYouColumn === true ? { forYouColumn: true as const } : {}),
+    ...(o.sharedDock === true ? { sharedDock: true as const } : {}),
   };
 }
 
@@ -436,18 +418,32 @@ function migratePanels(layout: DockLayout, preferred: unknown) {
       const tabs = g.tabs
         .filter((id) => (id === "inbox" ? !ids.includes("foryou") : currentPane(id) !== "taskinfo" || id === keep))
         .map(currentPane);
+      if (dock === "right" && g.tabs.includes("inbox") && !ids.includes("foryou") && tabs.includes("foryou")) {
+        tabs.splice(tabs.indexOf("foryou"), 1);
+        tabs.unshift("foryou");
+      }
       const active = g.active && currentPane(g.active);
       return tabs.length ? [{ ...g, tabs, active: active && tabs.includes(active) ? active : tabs[0]! }] : [];
     });
   }
   layout.closedPlugins = layout.closedPlugins.filter((id) => !old(id) && id !== "foryou");
-  if (
-    ids.includes("inbox") &&
-    !ids.includes("foryou") &&
-    groups.some((g) => g.tabs.length === 1 && g.active === "inbox")
-  )
-    layout.forYouColumn = true;
   return ensureForYouTab(ensureTaskInfoTab(layout));
+}
+
+// Consolidate only the old untouched starter pair. A subsequent manual split survives reload.
+function workspaceLayout(raw: unknown, preferred: unknown) {
+  const layout = migratePanels(normalizeDock(raw), preferred);
+  if (
+    !layout.sharedDock &&
+    layout.right.length === 2 &&
+    layout.right.every((g) => !g.width && !g.collapsed) &&
+    layout.right[0]?.tabs.join() === "foryou" &&
+    layout.right[1]?.tabs.join() === "taskinfo,timeline"
+  ) {
+    layout.right = [{ tabs: ["foryou", "taskinfo", "timeline"], active: "foryou" }];
+  }
+  layout.sharedDock = true;
+  return layout;
 }
 
 function loadStore(): LayoutStore {
@@ -459,7 +455,7 @@ function loadStore(): LayoutStore {
         const sessionsRaw = (parsed.sessions ?? {}) as Record<string, unknown>;
         const sessions: Record<string, DockLayout> = {};
         for (const [id, layout] of Object.entries(sessionsRaw)) {
-          const normalized = migratePanels(normalizeDock(layout), parsed.preferredTab);
+          const normalized = workspaceLayout(layout, parsed.preferredTab);
           sessions[id] =
             parsed.starterTabsRemoved === true
               ? normalized
@@ -469,7 +465,7 @@ function loadStore(): LayoutStore {
           version: 2,
           starterTabsRemoved: true,
           preferredTab: typeof parsed.preferredTab === "string" ? currentPane(parsed.preferredTab) : null,
-          template: migratePanels(normalizeDock(parsed.template), parsed.preferredTab),
+          template: workspaceLayout(parsed.template, parsed.preferredTab),
           sessions,
         };
       }
@@ -477,7 +473,13 @@ function loadStore(): LayoutStore {
       // Malformed JSON: fall through to migration and defaults.
     }
   }
-  return { version: 2, starterTabsRemoved: true, preferredTab: null, template: migrateTemplate(), sessions: {} };
+  return {
+    version: 2,
+    starterTabsRemoved: true,
+    preferredTab: null,
+    template: { ...migrateTemplate(), sharedDock: true },
+    sessions: {},
+  };
 }
 
 function preferTab(layout: DockLayout, tabId: TabId | null): DockLayout {

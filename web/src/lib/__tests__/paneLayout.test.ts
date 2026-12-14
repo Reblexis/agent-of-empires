@@ -163,9 +163,9 @@ describe("usePaneLayout migration + persistence", () => {
     expect([dockTabs(l, "right"), l.bottom]).toEqual([["foryou", "taskinfo", "timeline"], []]);
   });
 
-  it("gives For you a right-dock column of its own, first (docs/guides/session-for-you.md)", () => {
+  it("starts the workspace with one shared dock, first (docs/guides/session-for-you.md)", () => {
     const { layout: l } = hook().current;
-    expect(l.right[0]).toEqual({ tabs: ["foryou"], active: "foryou" });
+    expect(l.right).toEqual([{ tabs: ["foryou", "taskinfo", "timeline"], active: "foryou" }]);
   });
 
   it("adds taskinfo to a stored layout that predates the pane", () => {
@@ -233,8 +233,7 @@ describe("usePaneLayout migration + persistence", () => {
       { tabs: ["terminal:0"], active: "terminal:0" },
     ]);
     expect(groups(hook().current.layout)).toEqual([
-      [["foryou"], "foryou"],
-      [["diff", "taskinfo", "timeline"], "taskinfo"],
+      [["foryou", "diff", "taskinfo", "timeline"], "foryou"],
       [["terminal:0"], "terminal:0"],
     ]);
   });
