@@ -1,9 +1,10 @@
-import { execFileSync } from "node:child_process";
+import { promisify } from "node:util";
+import { execFile, execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, expect } from "../helpers/liveTest";
-import { appDirFor, resolveAoeBinary, seedSessionViaAoeAdd } from "../helpers/aoeServe";
+import { appDirFor, resolveAoeBinary, seedSessionViaAoeAdd, waitForSessions } from "../helpers/aoeServe";
 import { clickSidebarSession } from "../helpers/sidebar";
 
 const token = "synthetic-read-credential";
@@ -171,7 +172,12 @@ test("planner is authenticated, read-only, redacted and fails closed", async ({ 
     for (const method of ["POST", "PATCH", "DELETE", "PUT"])
       expect((await fetch(url, { method, headers })).status).toBe(405);
     expect(requests.sort()).toEqual(
-      ["GET /tasks?limit=500&status=missed", "GET /tasks?limit=500&status=open", "GET /tasks?usage=1"].sort(),
+      [
+        "GET /tasks?limit=500",
+        "GET /tasks?limit=500&status=missed",
+        "GET /tasks?limit=500&status=open",
+        "GET /tasks?usage=1",
+      ].sort(),
     );
     for (const failureMode of [
       "denied",
@@ -212,7 +218,10 @@ test("planner is authenticated, read-only, redacted and fails closed", async ({ 
     await expect(page.getByTestId("planner-timeline").getByText(/Synthetic appointment/)).toBeVisible();
     await expect(page.getByTestId("timeline-now")).toContainText("13:30");
     await expect(page.getByText("America/Los_Angeles", { exact: true })).toBeVisible();
-    await page.locator('[data-pane-dock="right"]').screenshot({ path: info.outputPath("timeline-desktop.png") });
+    await page
+      .locator('[data-pane-dock="right"]')
+      .filter({ has: page.getByTestId("planner-timeline") })
+      .screenshot({ path: info.outputPath("timeline-desktop.png") });
     mode = "denied";
     await page.clock.fastForward(60_000);
     await expect(page.getByText(/Stale, updated/)).toBeVisible();
@@ -344,7 +353,9 @@ test("CityHall refuses the planner endpoint", async ({ spawnServe, page }) => {
     },
   });
   expect((await fetch(`${serve.baseUrl}/api/planner/timeline`)).status).toBe(403);
+  expect((await fetch(`${serve.baseUrl}/api/planner/timeline?task=1`)).status).toBe(403);
   await page.goto(serve.baseUrl);
+  await page.getByRole("button", { name: "All sessions", exact: true }).click();
   await clickSidebarSession(page, "CityHall-synthetic");
   await expect(page.getByTestId("pane-tab-timeline")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Toggle timeline pane", exact: true })).toHaveCount(0);
@@ -352,6 +363,62 @@ test("CityHall refuses the planner endpoint", async ({ spawnServe, page }) => {
   await page.getByRole("button", { name: "Toggle panels", exact: true }).click();
   await expect(page.getByTestId("mobile-right-panel-picker")).toBeVisible();
   await expect(page.getByTestId("mobile-right-panel-pick-timeline")).toHaveCount(0);
+});
+
+test("task notes survive concurrent appends, writer removal and daemon restart within one profile", async ({
+  spawnServe,
+}) => {
+  const binary = resolveAoeBinary();
+  const serve = await spawnServe({
+    seedFn: (seed) => {
+      seedSessionViaAoeAdd({
+        title: "Writer",
+        tool: "codex",
+        agentScript: `#!/bin/bash
+set -eu
+"${binary}" session task 1
+echo '<b>Draft</b>' > draft.html
+"${binary}" session task-notes 1 --html-file draft.html --agent Codex --update Drafted --why Requested
+exec cat
+`,
+      })(seed);
+      seedSessionViaAoeAdd({ title: "Reader", subdir: "reader" })(seed);
+      execFileSync(binary, ["session", "task", "1", "--session", "Reader"], { env: seed.env });
+    },
+  });
+  const sessions = await waitForSessions(serve.baseUrl);
+  const writer = sessions.find((s) => s.title === "Writer")!;
+  const reader = sessions.find((s) => s.title === "Reader")!;
+  const env = { ...serve.env, AOE_INSTANCE_ID: reader.id };
+  const cli = (...args: string[]) => execFileSync(binary, args, { env, encoding: "utf8" });
+  const read = () => JSON.parse(cli("session", "task-notes", "1"));
+  const ensure = await fetch(serve.baseUrl + "/api/sessions/" + writer.id + "/ensure", { method: "POST" });
+  expect(ensure.status).toBe(200);
+  await ensure.body?.cancel();
+  await expect
+    .poll(() => read().entries, { timeout: 15000 })
+    .toEqual([
+      expect.objectContaining({ agent: "Codex", update: "Drafted", why: "Requested", at: expect.stringMatching(/Z$/) }),
+    ]);
+  const updates = Array.from({ length: 6 }, (_, i) => "Change " + i);
+  const run = promisify(execFile);
+  await Promise.all(
+    updates.map((update) =>
+      run(binary, ["session", "task-notes", "1", "--agent", "Codex", "--update", update, "--why", "Review"], { env }),
+    ),
+  );
+  const saved = read();
+  expect(saved.html.trim()).toBe("<b>Draft</b>");
+  expect(saved.entries.map((entry: { update: string }) => entry.update).sort()).toEqual([...updates, "Drafted"]);
+  cli("profile", "create", "separate");
+  const other = (...args: string[]) => cli("-p", "separate", "session", "task-notes", "1", ...args);
+  expect(JSON.parse(other())).toEqual({ html: "", details: "", entries: [] });
+  other("--agent", "Codex", "--update", "Private", "--why", "Other profile");
+  expect(JSON.parse(cli("session", "task-notes", "2"))).toEqual({ html: "", details: "", entries: [] });
+  cli("remove", writer.id, "--force", "--purge");
+  await serve.restart();
+  expect((await waitForSessions(serve.baseUrl)).map((s) => s.id)).toEqual([reader.id]);
+  expect(read()).toEqual(saved);
 });
 
 test("Task info reads a finished reference and inherits its nearest formula in read-only mode", async ({
@@ -363,6 +430,7 @@ test("Task info reads a finished reference and inherits its nearest formula in r
     number: 1,
     id: "1",
     title: "Child",
+    responsible: "Codex",
     parent: 2,
     status: "open",
     description: "Review the invitation. Done when: Sent.\n\nKeep these old notes.",
@@ -423,12 +491,16 @@ test("Task info reads a finished reference and inherits its nearest formula in r
         Object.assign(env, { AOE_PLANNER_URL: `http://127.0.0.1:${port}/tasks`, AOE_PLANNER_READ_TOKEN_FILE: file });
       },
     });
+    await serve.restart();
     const headers = { Authorization: `Bearer ${serve.authToken}` };
     const api = serve.baseUrl + "/api";
+    expect((await fetch(api + "/planner/timeline?task=1")).status).toBe(401);
     const timeline = await (await fetch(api + "/planner/timeline?task=1", { headers })).json();
     expect(timeline.tasks[0].notes.html).toContain("Try preview");
-    const plain = await (await fetch(api + "/planner/timeline", { headers })).json();
-    expect(JSON.stringify(plain)).not.toContain("Try preview");
+    for (const suffix of ["", "?task=4"]) {
+      const other = await (await fetch(api + "/planner/timeline" + suffix, { headers })).json();
+      expect(other.tasks.find((t: { number: number }) => t.number === 1)).not.toHaveProperty("notes");
+    }
     expect(timeline.linked).toContainEqual(
       expect.objectContaining({ number: 4, responsible: "Morgan", doneAt: rows[3]!.doneAt }),
     );
@@ -457,7 +529,32 @@ test("Task info reads a finished reference and inherits its nearest formula in r
     await expect(doc.locator("body")).toHaveAttribute("data-isolated", "yes");
     await doc.getByText("Try preview").click();
     await expect(doc.getByText("Checked")).toBeVisible();
-    await pane.getByRole("link", { name: /Independent/ }).click();
+    const reference = pane.getByRole("link", { name: /Independent/ });
+    await reference.hover();
+    await expect(pane.getByTestId("task-hover-card")).toContainText("100% done");
+    await reference.focus();
+    await page.keyboard.press("Escape");
+    await expect(pane.getByTestId("task-hover-card")).toHaveCount(0);
+    const phone = await page
+      .context()
+      .browser()!
+      .newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    try {
+      await phone.addInitScript(() => localStorage.setItem("aoe-mobile-panel", "taskinfo"));
+      await phone.goto(page.url().split("?")[0] + "?token=" + serve.authToken);
+      const mobile = phone.getByTestId("task-info");
+      await expect(mobile).toContainText("Names changed");
+      await expect(
+        mobile.frameLocator('iframe[title="Task notes"]').frameLocator("iframe").getByText("Try preview"),
+      ).toBeVisible();
+      await mobile.getByRole("link", { name: /Independent/ }).tap();
+      await expect(mobile.getByRole("heading", { name: "Independent" })).toBeVisible();
+      await expect(mobile.locator("iframe")).toHaveCount(0);
+      await expect(mobile).not.toContainText("Review passed");
+    } finally {
+      await phone.close();
+    }
+    await reference.click();
     await expect(pane).not.toContainText("Names changed");
     await expect(pane.getByRole("heading", { name: "Independent" })).toBeVisible();
     await expect(pane).toContainText("#4 has no utility.");

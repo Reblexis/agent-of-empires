@@ -158,6 +158,8 @@ for (const phone of [false, true])
       await expect(extra.getByText("Extra evidence")).not.toBeVisible();
       await info.getByText("Supporting details").click();
       await expect(extra.getByText("Extra evidence")).toBeVisible();
+      // Wait for the sandbox to report its single line before targeting the row above it.
+      await expect(info.locator('iframe[title="Supporting details"]')).toHaveCSS("height", "32px");
       if (phone) await ref.tap();
       else {
         await ref.hover();

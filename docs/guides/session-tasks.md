@@ -32,6 +32,17 @@ and `parent_session_id`; rule 3 is applied by the reader.
 `PATCH /api/sessions/{id}/task` takes `{"task": <number or null>}`; `400` for
 anything else, refused in read-only mode; `200` with the session.
 
+## Recording progress
+
+The responsible agent [writes a task log entry](web/dashboard.md#writing-task-notes) when progress changes, a blocker appears or clears, or the result is verified. Record the change and its reason on the work task, even if several sessions share it. Update the planner percentage separately.
+
+```sh
+aoe session task-notes 12 --agent Codex --update "Draft ready for review" --why "Both layouts passed"
+aoe session task-notes 12
+```
+
+Supply `--html-file notes.html` when the visible preview changes and `--details-file details.html` for optional background. Omit both for a log entry alone.
+
 ## Subsessions
 
 A subsession is a session with a parent session, and it may have subsessions

@@ -278,12 +278,13 @@ The server reads the planner's help (`usage=1`) for `timeZone`, and its open and
 missed tasks (`status=open|missed`, `limit=500`), then by number (`id=`) each
 task a listed session carries that those did not include, and the parents of
 every task it has, until none is missing (at most 100 such reads). These come
-back as `linked`, projected like `tasks`, with any status but templates. Each request has a ten-second
+back as `linked`, projected like `tasks`, with any status but templates.
+An additional read of the newest 500 tasks includes required subtasks of known tasks in any state.
+Each upstream request has a ten-second
 deadline and a two-MiB response limit. It projects only id, number, title, start,
 due, priority, status, `progress`, `expectedMinutes`, `expectedClockMinutes`,
 `ownMinutes`, `clockMinutes`, `responsible`, `createdAt`, `startedAt`, `progressAt`, `doneAt`, `parent`, `type`, `sessionRefs` (the session ids in
-the description), `description` (at most 4000 characters) and `doneWhen` (the
+the description), `description` (at most 5000 characters) and `doneWhen` (the
 description's paragraph that starts `Done when:`, without those words, at most
 600 characters, or null), with `timeZone`, `fetchedAt`, `truncated` and `canMark`; keys
-and other upstream metadata are excluded. A failure in any read fails the
-snapshot, except a read by number, which only leaves that task out. The planner retains ownership of recurrence, precision and task state.
+and other upstream metadata are excluded. If the help, open or missed read fails, the snapshot fails. Other read failures omit only the unavailable task, extra subtasks or local notes. The planner retains ownership of recurrence, precision and task state.

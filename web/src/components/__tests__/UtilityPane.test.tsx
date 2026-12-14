@@ -130,6 +130,48 @@ it("Task info shows the full inherited forecast and follows references without c
   expect(screen.getByText("No task assigned")).toBeTruthy();
 });
 
+it("switching away and back never replays stale HTML or log entries while loading", async () => {
+  const { TaskInfoPane } = await import("../TaskInfoPane");
+  const pending = Promise.withResolvers<Awaited<ReturnType<typeof api.getPlannerTimeline>>>();
+  const response = (update: string) => ({
+    tasks: [
+      {
+        id: "a",
+        number: 2330,
+        title: "Draft",
+        description: "See #23",
+        status: "open" as const,
+        startDate: null,
+        dueDate: null,
+        priority: null,
+        notes: {
+          html: "<b>" + update + "</b>",
+          details: "",
+          entries: [{ at: "2026-12-06T21:00:00Z", agent: "Codex", update, why: "Review" }],
+        },
+      },
+    ],
+    timeZone: "UTC",
+    fetchedAt: new Date().toISOString(),
+    truncated: false,
+  });
+  vi.mocked(api.getPlannerTimeline)
+    .mockResolvedValueOnce(response("Old"))
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce(response("New"));
+  render(<TaskInfoPane session={session} sessions={[session]} readOnly />);
+  await flush();
+  expect(screen.getByText(/Codex · Old/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("link", { name: "#23" }));
+  fireEvent.click(screen.getByRole("link", { name: "← #2330" }));
+  expect(screen.queryByTitle("Task notes")).toBeNull();
+  expect(screen.queryByText(/Codex · Old/)).toBeNull();
+  await flush();
+  pending.resolve(response("Late"));
+  await flush();
+  expect(screen.getByText(/Codex · New/)).toBeTruthy();
+});
+
 it("a late task and estimate cannot replace the newly assigned task", async () => {
   const { TaskInfoPane } = await import("../TaskInfoPane");
   const timeline = vi.mocked(api.getPlannerTimeline);

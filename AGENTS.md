@@ -144,6 +144,10 @@ Read `DESIGN.md` before visual changes.
 
 ## Agent skills
 
+### Recording task progress
+
+When responsible for an AoE task, [record progress](docs/guides/session-tasks.md#recording-progress) on the daemon host in the task's profile. At milestones, blockers and verification, run `aoe session task-notes 12 --agent Codex --update "What changed" --why "Reason"` with the actual task number, agent and result. Read back with `aoe session task-notes 12`. Update planner progress separately.
+
 ### Issue tracker
 
 Issues live in GitHub Issues for `agent-of-empires/agent-of-empires`, via `gh`. See `docs/agents/issue-tracker.md`.

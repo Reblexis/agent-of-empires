@@ -223,6 +223,8 @@ function TaskBrowser({ selected, ...props }: Props & { selected: number }) {
       node={nodes.get(number)}
       open={() => {
         if (id === number) return;
+        setSnapshot(null);
+        setFailed(false);
         const at = trail.indexOf(number);
         setTrail(at < 0 ? [...trail, number] : trail.slice(0, at + 1));
       }}
