@@ -12,7 +12,6 @@ import {
 } from "../lib/taskUtility";
 import type { SessionResponse } from "../lib/types";
 
-const num = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 const fixed = (v: number) => v.toFixed(2);
 
 function when(iso: string, now: Date): string {
@@ -157,21 +156,21 @@ export function UtilityPane({
             <li key={termMarket(t) + i} className="pl-3 py-1">
               <div className="break-words">
                 <span className="text-text-dim">{i ? "+ " : ""}</span>
-                <span className="text-brand-400">{t.weight == null ? "w" : num(t.weight)}</span>
+                <span className="text-brand-400">{t.weight == null ? "w" : t.weight}</span>
                 <span className="text-text-dim"> × </span>
                 {t.inverse && <span className="text-text-dim">(1000 − </span>}
                 <span className="text-text-primary">{termMarket(t)}</span>
                 {t.inverse && <span className="text-text-dim">)</span>}
               </div>
               {estimate && (
-                <div className="text-[11px] text-text-secondary">
-                  {num(estimate.stop[i]!)} → <span className="text-status-running">{num(estimate.finish[i]!)}</span>
+                <div className="break-words text-[11px] text-text-secondary">
+                  {estimate.stop[i]!} → <span className="text-status-running">{estimate.finish[i]!}</span>
                 </div>
               )}
             </li>
           ))}
         </ol>
-        <div className="text-brand-400">) / {num(u.divisor)}</div>
+        <div className="text-brand-400">) / {u.divisor}</div>
       </div>
 
       {estimate && (
@@ -195,6 +194,18 @@ export function UtilityPane({
         </div>
       )}
       {estimate && !missingWeight && <Chart utility={u} estimate={estimate} />}
+      {estimate && (
+        <dl className="mt-3 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+          <dt className="text-text-dim">Uncertainty</dt>
+          <dd className="whitespace-pre-wrap [overflow-wrap:anywhere] text-text-primary">
+            {estimate.uncertainty?.trim() || "Unknown"}
+          </dd>
+          <dt className="text-text-dim">Shared effects</dt>
+          <dd className="whitespace-pre-wrap [overflow-wrap:anywhere] text-text-primary">
+            {estimate.shared_effects?.trim() || "Unknown"}
+          </dd>
+        </dl>
+      )}
       {!estimate && (
         <p className="mt-2 text-xs text-text-secondary">{waiting ? "Awaiting forecast" : "No forecast yet"}</p>
       )}
