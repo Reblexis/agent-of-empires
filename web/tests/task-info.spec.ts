@@ -133,7 +133,7 @@ for (const phone of [false, true])
       expect(await info.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
       const ref = info.getByRole("link", { name: /Review the invitation/ });
       await expect(ref).toContainText("42%");
-      await expect(ref).toContainText("8m left");
+      await expect(ref).toContainText("open · 8m left");
       await expect(info.locator("header")).toContainText("12m left");
       await expect(info.locator("header")).not.toContainText("%");
       await expect(info.locator("header")).toContainText("Review the launch plan. Done when");
