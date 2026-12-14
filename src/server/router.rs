@@ -87,6 +87,10 @@ pub(super) fn build_router(state: Arc<AppState>) -> Router {
             get(api::serve_session_artifact),
         )
         .route("/api/sessions/{id}/ensure", post(api::ensure_session))
+        .route(
+            "/api/sessions/{id}/interrupt-turn",
+            post(api::interrupt_turn),
+        )
         .route("/api/sessions/{id}/send", post(api::send_message))
         .route(
             "/api/sessions/{id}/paste-image",

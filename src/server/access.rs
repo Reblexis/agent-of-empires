@@ -333,6 +333,7 @@ pub(super) const CITYHALL_MUTATION_DENY: &[(&str, &str)] = &[
     // denied with the rest of the pane/output reads.
     ("POST", "/api/sessions/{id}/terminal-context"),
     ("POST", "/api/sessions/{id}/ensure"),
+    ("POST", "/api/sessions/{id}/interrupt-turn"),
     ("POST", "/api/sessions/{id}/send"),
     // The Inbox's page events; CityHall has no Inbox (docs/guides/session-inbox.md).
     ("POST", "/api/sessions/{id}/ask/events"),

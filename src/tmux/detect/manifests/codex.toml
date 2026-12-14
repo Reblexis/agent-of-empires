@@ -85,7 +85,7 @@ state = "waiting"
 region = "whole_recent"
 visible = true
 priority = 590
-line = { regex = ['(?i)\(y/n\)|\[y/n\]|approve|allow|continue\?|proceed\?|execute\?|run command\?|enter to select|esc to cancel'], not_regex = ['(?i)^\s*/permissions\s+-\s+choose what codex is allowed to do\s*$'] }
+line = { regex = ['(?i)\(y/n\)|\[y/n\]|approve|allow|continue\?|proceed\?|execute\?|run command\?|enter to select|esc to cancel'], not_regex = ['(?i)^\s*(?:(?:/permissions\s+-\s+)?choose what codex is |(?:what )?codex is |is )?allowed(?: to(?: do)?)?\s*$'] }
 
 # A cursored choice row near the bottom with nothing live below it: the menu is
 # still up and waiting.

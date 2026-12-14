@@ -103,6 +103,53 @@ pub(crate) async fn send_with_images(
     images: &[NativeImage],
 ) -> Result<&'static str> {
     let packet = packet(instance, text, delivery_id, images)?;
+    let receipt = invoke_native(instance, "--packet", &packet).await?;
+    let text_hash = digest(text.as_bytes());
+    if receipt["deliveryId"] != packet["deliveryId"]
+        || receipt["textSha256"].as_str() != Some(text_hash.as_str())
+    {
+        bail!("Native Codex queue acceptance unconfirmed; retain the original delivery ID");
+    }
+    if !images.is_empty()
+        && receipt["imageSha256"]
+            != serde_json::json!(images.iter().map(|image| &image.sha256).collect::<Vec<_>>())
+    {
+        bail!("Exact native image acceptance unconfirmed; retain original source and delivery ID");
+    }
+    match receipt["disposition"].as_str() {
+        Some("queued") => Ok("queued"),
+        Some("recorded") => Ok("recorded"),
+        _ => bail!("Native Codex queue acceptance unconfirmed; retain the original delivery ID"),
+    }
+}
+
+pub(crate) async fn interrupt_turn(instance: &Instance, turn_id: &str) -> Result<()> {
+    instance.ensure_startable()?;
+    if instance.tool != "codex" || instance.is_sandboxed() || instance.is_structured() {
+        bail!("Unsupported session");
+    }
+    let thread_id = instance
+        .agent_session_id
+        .as_deref()
+        .context("Missing recorded thread")?;
+    uuid::Uuid::parse_str(thread_id)?;
+    uuid::Uuid::parse_str(turn_id)?;
+    let packet = serde_json::json!({"sessionId":instance.id,"threadId":thread_id,"turnId":turn_id});
+    let receipt = invoke_native(instance, "--interrupt-turn", &packet).await?;
+    if receipt["threadId"] != thread_id
+        || receipt["turnId"] != turn_id
+        || receipt["status"] != "interrupted"
+    {
+        bail!("Turn interruption not confirmed");
+    }
+    Ok(())
+}
+
+async fn invoke_native(
+    instance: &Instance,
+    action: &str,
+    packet: &serde_json::Value,
+) -> Result<serde_json::Value> {
     let store = instance
         .declared_agent_config_dir_for("codex")
         .context("Native Codex store must be explicitly declared; delivery held")?;
@@ -119,7 +166,7 @@ pub(crate) async fn send_with_images(
         command.arg("-e").arg(format!("const AOE_EMBEDDED_SOURCE={};\n{}\nmodule.exports.main(process.argv.slice(1)).catch(e=>{{console.error(e.message);process.exitCode=1;}});", serde_json::to_string(HELPER)?, HELPER.split_once('\n').map_or(HELPER, |(_, body)| body))).arg("--");
     }
     command
-        .arg("--packet")
+        .arg(action)
         .arg("-")
         .arg("--store")
         .arg(store)
@@ -140,7 +187,7 @@ pub(crate) async fn send_with_images(
         .stdin
         .take()
         .context("Queue helper stdin unavailable")?
-        .write_all(&serde_json::to_vec(&packet)?)
+        .write_all(&serde_json::to_vec(packet)?)
         .await?;
     let output = tokio::time::timeout(std::time::Duration::from_secs(60), child.wait_with_output())
         .await
@@ -153,25 +200,8 @@ pub(crate) async fn send_with_images(
             String::from_utf8_lossy(&output.stderr).trim()
         );
     }
-    let receipt: serde_json::Value = serde_json::from_slice(&output.stdout)
-        .context("Native Codex queue receipt invalid; retain the original delivery ID")?;
-    let text_hash = digest(text.as_bytes());
-    if receipt["deliveryId"] != packet["deliveryId"]
-        || receipt["textSha256"].as_str() != Some(text_hash.as_str())
-    {
-        bail!("Native Codex queue acceptance unconfirmed; retain the original delivery ID");
-    }
-    if !images.is_empty()
-        && receipt["imageSha256"]
-            != serde_json::json!(images.iter().map(|image| &image.sha256).collect::<Vec<_>>())
-    {
-        bail!("Exact native image acceptance unconfirmed; retain original source and delivery ID");
-    }
-    match receipt["disposition"].as_str() {
-        Some("queued") => Ok("queued"),
-        Some("recorded") => Ok("recorded"),
-        _ => bail!("Native Codex queue acceptance unconfirmed; retain the original delivery ID"),
-    }
+    serde_json::from_slice(&output.stdout)
+        .context("Native Codex queue receipt invalid; retain the original delivery ID")
 }
 
 #[cfg(test)]
