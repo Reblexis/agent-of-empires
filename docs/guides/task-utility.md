@@ -94,8 +94,12 @@ both answers repeat the previous estimate and the task's completion stayed
 the same. It wakes when the session records a different estimate, the
 completion changes, the terms change, or the Refresh button is used.
 
-A request that has not been answered blocks the schedule for 30 minutes, so a
-busy session is not asked twice; the tab shows when it was asked. The next
+An unanswered request blocks the schedule for at least 30 minutes. While
+a refresh for that task remains in the session’s send queue, neither the
+schedule nor the button adds another, even if the request wording changed.
+The original request time and queued messages stay intact. A queued request
+without a matching saved session and terms holds delivery for review.
+The tab shows when the request was made. The next
 refresh shown is 15 minutes after the last estimate, or the time the waiting
 request expires, or `now`; none is shown while the task is not active or the
 schedule rests.
@@ -113,4 +117,5 @@ by task number; aoe writes nothing to the planner or to the markets.
   (`workspace:metric[date]`).
 - `POST /api/task-utility/{task}/refresh`: asks the main session now. `202`
   with `asked`; `404` when the planner has no utility for the task; `409` when
-  the task has no live main session; refused in read-only mode.
+  the task has no live main session; `503` when a concurrent send or an
+  unresolved queue prevents a safe refresh. Read-only mode refuses refreshes.

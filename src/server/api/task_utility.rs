@@ -15,7 +15,9 @@ use sha2::{Digest, Sha256};
 
 use super::planner;
 use crate::server::state::AppState;
-use crate::session::{task_utility as store, Instance, Status};
+use crate::session::{
+    send_queue, task_utility as store, try_acquire_storage_flock, Instance, Status, StorageFlock,
+};
 
 const CHECK_EVERY: Duration = Duration::from_secs(300);
 
@@ -99,6 +101,41 @@ fn refresh_command(
     send
 }
 
+enum Refresh {
+    Pending(store::Asked),
+    Send(StorageFlock, Option<chrono::DateTime<Utc>>),
+}
+
+fn begin_refresh(
+    dir: &std::path::Path,
+    root: &std::path::Path,
+    task: u64,
+    owner: &str,
+    terms: &[String],
+) -> anyhow::Result<Refresh> {
+    // Keep the queue check, child send and saved request together across daemons.
+    let lock = try_acquire_storage_flock(dir, &format!(".utility-{task}.lock"))?
+        .ok_or_else(|| anyhow::anyhow!("refresh in progress"))?;
+    let previous = store::load(dir)?
+        .remove(&task)
+        .and_then(|entry| entry.asked);
+    // The ordered task header predates delivery IDs and optional forecast notes.
+    let prefix = format!("Utility refresh for task #{task}. Its terms, in order:\n");
+    let queued = |session: &str| send_queue::has_pending_prefix(root, session, &prefix);
+    if let Some(asked) = &previous {
+        if asked.session != owner && queued(&asked.session)? {
+            anyhow::bail!("previous owner still has a queued refresh");
+        }
+    }
+    if queued(owner)? {
+        return previous
+            .filter(|a| a.session == owner && a.terms == terms)
+            .map(Refresh::Pending)
+            .ok_or_else(|| anyhow::anyhow!("queued refresh does not match the saved request"));
+    }
+    Ok(Refresh::Send(lock, previous.map(|a| a.at)))
+}
+
 /// Ask the task's main session for its estimate, through the `aoe send` queue.
 async fn ask(
     state: &AppState,
@@ -118,9 +155,27 @@ async fn ask(
         (main.id.clone(), main.source_profile.clone())
     };
     let exe = std::env::current_exe().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let previous = with_store(move |s| s.get(&task)?.asked.as_ref().map(|a| a.at))
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let owner = id.clone();
+    let terms = keys.clone();
+    let refresh = tokio::task::spawn_blocking(move || {
+        begin_refresh(
+            &crate::session::get_app_dir()?,
+            &send_queue::queue_root()?,
+            task,
+            &owner,
+            &terms,
+        )
+    })
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .map_err(|e| {
+        tracing::warn!(target: "server.task_utility", task, %e, "refresh held");
+        StatusCode::SERVICE_UNAVAILABLE
+    })?;
+    let (_lock, previous) = match refresh {
+        Refresh::Pending(asked) => return Ok(asked),
+        Refresh::Send(lock, at) => (lock, at),
+    };
     let sent = refresh_command(exe, &profile, &id, &message, previous)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -311,6 +366,45 @@ pub fn spawn(state: Arc<AppState>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thirty_minute_expiry_does_not_duplicate_a_still_queued_claude_refresh() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("send-queue");
+        let keys = vec!["Z[2027-03]".to_owned()];
+        let mut s = store::Store::new();
+        let at = Utc::now() - chrono::Duration::hours(2);
+        let asked = store::ask(&mut s, 7, "owner", keys.clone(), true, at);
+        store::save(dir.path(), &s).unwrap();
+        let enqueue = |owner: &str, task: u64| {
+            let message = format!(
+                "Utility refresh for task #{task}. Its terms, in order:\n1. Z[2027-03]\nLegacy wording"
+            );
+            let item = send_queue::Queued {
+                message,
+                sender: None,
+            };
+            send_queue::enqueue_in(&root, owner, &item).unwrap()
+        };
+        enqueue("owner", 70);
+        enqueue("other", 7);
+        let begin = || begin_refresh(dir.path(), &root, 7, "owner", &keys);
+        let first = begin().unwrap();
+        assert!(matches!(first, Refresh::Send(_, Some(t)) if t == at));
+        assert!(begin().is_err(), "a concurrent caller cannot send twice");
+        drop(first);
+        let pending = enqueue("owner", 7);
+        for _ in 0..2 {
+            assert!(matches!(begin().unwrap(), Refresh::Pending(a) if a == asked));
+        }
+        assert!(begin_refresh(dir.path(), &root, 7, "owner", &[]).is_err());
+        assert!(begin_refresh(dir.path(), &root, 7, "replacement", &keys).is_err());
+        assert_eq!(store::load(dir.path()).unwrap(), s);
+        std::fs::write(&pending, b"unreadable").unwrap();
+        assert!(begin().is_err());
+        std::fs::remove_file(pending).unwrap();
+        assert!(matches!(begin().unwrap(), Refresh::Send(_, _)));
+    }
 
     #[test]
     fn codex_utility_refresh_retries_reuse_delivery_id_until_the_request_is_saved() {

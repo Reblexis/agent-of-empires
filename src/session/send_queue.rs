@@ -73,6 +73,24 @@ pub fn pending_in(root: &Path, id: &str) -> Vec<PathBuf> {
     files
 }
 
+/// A failed scan cannot authorize a new delivery. Unlike the dashboard,
+/// callers deciding whether to enqueue need to distinguish errors from absence.
+pub(crate) fn has_pending_prefix(root: &Path, id: &str, prefix: &str) -> Result<bool> {
+    let dir = session_dir(root, id)?;
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e.into()),
+    };
+    for entry in entries {
+        let path = entry?.path();
+        if is_message_file(&path) && read(&path)?.message.starts_with(prefix) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// How many messages wait per session, for the dashboard.
 pub fn counts_in(root: &Path) -> HashMap<String, usize> {
     let Ok(entries) = std::fs::read_dir(root) else {
