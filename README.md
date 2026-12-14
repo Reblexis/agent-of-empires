@@ -140,3 +140,5 @@ Select a task in Timeline or Task info to follow its session and open [Task info
 The [workspace](docs/guides/web/dashboard.md#layout) traces the open session through collapsed branches. On phones, tap Chat in the bottom bar to return from Terminal to the current draft.
 
 [Chat](docs/guides/web/terminal.md#chat) opens Claude and Codex conversations on desktop and phone. Stage and reorder follow-ups, inspect recorded activity and switch to Terminal for approvals without losing the chat draft.
+
+[Terminal scrollback](docs/guides/web/terminal.md#scrollback-is-local) keeps the current page readable while refreshing history after a resize or burst of output.

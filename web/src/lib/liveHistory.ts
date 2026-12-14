@@ -112,11 +112,14 @@ export function mergeFrame(cache: HistoryCache | null, frame: LiveFrame): MergeR
   const screenLines =
     f.length > 0 || kept.length === 0 || screen.length === 0 ? screen : [RESET + screen[0]!, ...screen.slice(1)];
   // `lines` is what renders; `content` stays the wire frame's, so a 4000-line copy is not re-joined every frame.
+  // Keep the wire count for alignment, but never reserve scroll space for lines beyond the download.
+  const downloadable = Math.min(history, HISTORY_CAP_LINES - rows);
+  const complete = whole || kept.length >= downloadable;
   return {
     cache: next,
-    frame: { ...frame, lines: [...kept, ...screenLines] },
+    frame: { ...frame, history: complete ? kept.length : downloadable, lines: [...kept, ...screenLines] },
     // A whole copy may hold fewer lines than the frame counts (the stream's grid keeps lines tmux trimmed); a new
     // download would bring no more.
-    complete: whole || kept.length >= Math.min(history, HISTORY_CAP_LINES - rows),
+    complete,
   };
 }

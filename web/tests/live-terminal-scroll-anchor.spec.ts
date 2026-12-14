@@ -64,19 +64,16 @@ async function topLine(page: Page) {
   });
 }
 
-/** Open a session of HISTORY lines, take over its frames, and scroll up until reading mode requests history. */
+/** Start without history so the first partial frame below controls when the download lands. */
 async function scrollIntoHistory(page: Page, line: (i: number) => string) {
-  const handle = await openLiveSession(
-    page,
-    await mockTerminalApis(page, { liveHistory: HISTORY, liveHistoryLine: vtRow(line) }),
-  );
+  const handle = await openLiveSession(page, await mockTerminalApis(page, { liveHistory: 0 }));
   const debug = page.locator("[data-live-debug]");
   const field = async (key: string) =>
     Number(new RegExp(`${key}=([\\d.]+)`).exec((await debug.textContent()) ?? "")?.[1]);
   const rows = await field("rows");
   const lineH = await field("lineH");
 
-  // Take over the frames, re-sending the live window unchanged, so the history request below waits for us.
+  // Hold back the download until the test supplies it.
   await handle.pushLiveFrame(makeLiveFrame({ rows, history: HISTORY, window: rows * 2, line: vtRow(line) }));
 
   const el = scroller(page);
@@ -89,12 +86,12 @@ async function scrollIntoHistory(page: Page, line: (i: number) => string) {
     handle.liveMessages.some((m) => {
       try {
         const msg = JSON.parse(m.toString()) as { type?: string; lines?: number };
-        return msg.type === "window" && msg.lines === fullWindow;
+        return msg.type === "window" && msg.lines === 4000;
       } catch {
         return false;
       }
     });
-  await expect.poll(requested, { message: "scrolling up must enter reading mode and request history" }).toBe(true);
+  await expect.poll(requested, { message: "the partial frame must request the full history" }).toBe(true);
   return { handle, field, rows, lineH, fullWindow };
 }
 
@@ -121,7 +118,7 @@ test.describe("Live terminal scroll anchor", () => {
         const history = HISTORY + TMUX_EXTRA;
         const tmuxLine = (i: number) =>
           i > TMUX_EXTRA ? line(i - TMUX_EXTRA) : `O${String(i).padStart(4, "0")} older`;
-        await handle.pushLiveFrame(makeLiveFrame({ rows, history, window: fullWindow, line: tmuxLine }));
+        await handle.pushLiveFrame(makeLiveFrame({ rows, history, window: rows + history, line: tmuxLine }));
         await expect.poll(() => field("hist")).toBe(history);
       } else {
         // The oldest TRIM lines go and one new line arrives, so every remaining line moves up TRIM places.
@@ -181,4 +178,56 @@ test.describe("Live terminal scroll anchor", () => {
       .toBe(true);
     expect(after, `L${before} was at the top of the view before the re-wrap`).toBe(before);
   });
+});
+
+test("Codex scrollback does not blink blank or clip during history refresh", async ({ page }) => {
+  await page.setViewportSize({ width: 1680, height: 900 });
+  const line = (i: number) => `L${i} Codex output`;
+  const handle = await openLiveSession(
+    page,
+    await mockTerminalApis(page, { tool: "codex", liveHistory: 6000, liveHistoryLine: line }),
+  );
+  await page.getByTestId("pane-tab-timeline").click();
+  await expect(page.getByTestId("planner-timeline")).toBeVisible();
+  const el = scroller(page);
+  const frame = (history: number, window: number) => ({
+    ...makeLiveFrame({ rows: 40, history, window, line }),
+    cols: handle.livePaneCols.at(-1)!,
+  });
+  await handle.pushLiveFrame(frame(6000, 4000));
+  await el.evaluate((n) => (n.scrollTop = 0));
+  await expect.poll(() => topLine(page)).toBe("2041");
+  const painted = await el.evaluate(async (n) => {
+    const scrolled = new Promise<void>((resolve) => n.addEventListener("scroll", () => resolve(), { once: true }));
+    n.scrollTop = n.scrollHeight / 2;
+    await scrolled;
+    return new Promise<boolean>((resolve) =>
+      requestAnimationFrame(() => {
+        const box = n.getBoundingClientRect();
+        resolve(
+          [...n.querySelectorAll("[data-live-content] > *")].some((row) => {
+            const rect = row.getBoundingClientRect();
+            return !!row.textContent && rect.bottom > box.top && rect.top < box.bottom;
+          }),
+        );
+      }),
+    );
+  });
+  expect(painted).toBe(true);
+  await expect.poll(() => topLine(page)).not.toBeNull();
+  const before = await topLine(page);
+  await handle.pushLiveFrame(frame(6200, 80));
+  expect(await topLine(page)).toBe(before);
+  await handle.pushLiveFrame(frame(6200, 4000));
+  await expect.poll(() => topLine(page)).toBe(before);
+
+  const rowHeight = () => el.evaluate((n) => parseFloat(getComputedStyle(n).lineHeight));
+  const originalHeight = await rowHeight();
+  const grip = (await page.getByTestId("sidebar-resize-handle").boundingBox())!;
+  await page.mouse.move(grip.x + 2, grip.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 140, grip.y + 100, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(rowHeight).toBeLessThan(originalHeight);
+  await expect.poll(() => topLine(page)).toBe(before);
 });
