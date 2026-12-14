@@ -57,7 +57,7 @@
         "web/src/components/MobileMainPane.tsx",
         "web/src/components/Dock.tsx"
       ],
-      "description": "Hover and keyboard focus expose Open details. Escape dismisses the preview or returns one level, preserving tree, scroll, focus and unsent drafts. Shared Timeline and Task info links select a unique live owner, keep ambiguous owners selectable and open Task info with dated evidence and a return path on desktop and phone. Authenticated planner projection whose only write marks a task done, missed or open again, server-only credentials, now and future windows in planner timezone, precision, loading/empty/stale/retry, persistent dock tab and mobile navigation. Replay of a day: strip, own and clock time per session or task, minute log by visit."
+      "description": "Hover and keyboard focus expose Open details. Escape dismisses the preview or returns one level, preserving tree, scroll, focus and unsent drafts. Shared Timeline and Task info links select a unique live owner, offer independent owners in a filtered Sessions palette without guessing and open Task info with dated evidence and a return path on desktop and phone. Authenticated planner projection whose only write marks a task done, missed or open again, server-only credentials, now and future windows in planner timezone, precision, loading/empty/stale/retry, persistent dock tab and mobile navigation. Replay of a day: strip, own and clock time per session or task, minute log by visit."
     },
     {
       "id": "task.info",

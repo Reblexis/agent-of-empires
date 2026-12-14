@@ -427,7 +427,7 @@ it("shared task links open a unique live owner and never guess between independe
     const child = { ...base, id: "b", number: 2813, title: "Build chat", description: "" };
     get.mockResolvedValue({ ...snapshot, tasks: [base, child] });
     const parent = { id: "parent01", title: "Plan", task: 2801, created_at: "2026-10-25" };
-    const owner = { ...parent, id: "owner001", title: "Chat", task: 2813 };
+    const owner = { ...parent, id: "686cce84a1234567", title: "Chat", task: 2813 };
     const sessions = [
       parent,
       owner,
@@ -440,14 +440,29 @@ it("shared task links open a unique live owner and never guess between independe
     await flush();
     expect(opened).toEqual([owner.id]);
     fireEvent.click(screen.getByRole("button", { name: "Back to Timeline" }));
-    rerender(<TimelinePane sessions={[...sessions, { ...owner, id: "owner002" }] as never} />);
+    rerender(<TimelinePane sessions={[...sessions, { ...owner, id: "686cce84f8d14563" }] as never} />);
     await flush();
     fireEvent.click(screen.getByRole("link", { name: "Build chat" }));
     await flush();
     expect(opened).toEqual([owner.id]);
-    expect(screen.getByRole("button", { name: /Chat.*owner001/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Chat.*owner002/ }));
-    expect(opened.at(-1)).toEqual("owner002");
+    const choose = screen.getByRole("button", { name: "2 sessions" });
+    fireEvent.click(choose);
+    const dialog = screen.getByRole("dialog", { name: "Command palette" });
+    expect(
+      within(dialog)
+        .getAllByRole("option")
+        .map((el) => el.textContent),
+    ).toEqual(["686cce84a · Chat", "686cce84f · Chat"]);
+    fireEvent.keyDown(within(dialog).getByRole("combobox"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Build chat" })).toBeTruthy();
+    expect(opened).toEqual([owner.id]);
+    fireEvent.click(choose);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "686cce84f8d14563" } });
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    fireEvent.click(screen.getByText("686cce84f · Chat"));
+    await flush();
+    expect(opened).toEqual([owner.id, "686cce84f8d14563"]);
   } finally {
     window.removeEventListener("aoe-open-session", listener);
   }

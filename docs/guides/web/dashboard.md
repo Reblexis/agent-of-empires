@@ -50,8 +50,10 @@ On desktop and phone, selecting a title opens [Task info](#task-info) in place,
 even without a session. Back returns through linked tasks to the same Timeline
 position and expanded rows. Timeline and Task info share a task link. Activating
 it by click, Enter or tap selects the task’s live owner and shows its details.
-With multiple independent owners the header lists each session by name and
-short ID for explicit selection. With none, the current session stays selected.
+When several independent sessions own a task, its details open without a switch.
+The session count opens the command palette with only those owners. Each name
+has a unique ID prefix. Selecting a session switches to it. Escape closes the
+palette without leaving the task. With no owner, the current session stays selected.
 Back restores the previous task, session, scroll position and focus on the link
 that opened the child. Read-only navigation grants no writes.
 Its top switches between **Tasks** and **Replay** (the choice is kept per

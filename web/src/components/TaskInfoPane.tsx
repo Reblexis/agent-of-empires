@@ -1,4 +1,6 @@
 import { useLayoutEffect, useEffect, useState, useMemo, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { CommandPalette } from "./command-palette/CommandPalette";
 import { useLocation, useInRouterContext } from "react-router-dom";
 import { CalendarDays, ChevronRight } from "lucide-react";
 import { restoreTaskFocus, useHoverCard } from "../hooks/useHoverCard";
@@ -95,6 +97,56 @@ export function TaskLink({
         )}
       </a>
       {hover.card}
+    </>
+  );
+}
+
+function TaskSessions({ owners, select }: { owners: SessionResponse[]; select: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        className="min-h-8 cursor-pointer text-left text-brand-400 hover:underline"
+        onClick={() => setOpen(true)}
+      >
+        {owners.length} sessions
+      </button>
+      {open &&
+        createPortal(
+          <div
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                setOpen(false);
+              }
+            }}
+          >
+            <CommandPalette
+              open
+              onClose={() => setOpen(false)}
+              actions={owners.map((owner) => {
+                let length = 8;
+                while (
+                  length < owner.id.length &&
+                  owners.some((other) => other.id !== owner.id && other.id.startsWith(owner.id.slice(0, length)))
+                )
+                  length++;
+                return {
+                  id: owner.id,
+                  group: "Sessions",
+                  title: owner.id.slice(0, length) + " · " + owner.title,
+                  status: owner.status,
+                  statusCreatedAt: owner.created_at,
+                  perform: () => select(owner.id),
+                };
+              })}
+            />
+          </div>,
+          document.body,
+        )}
     </>
   );
 }
@@ -430,17 +482,7 @@ export function TaskBrowser({
           {link(id)}
           {t?.type && <span className="capitalize">· {t.type}</span>}
           {t?.responsible && <span>· {t.responsible}</span>}
-          {owners.length > 1 &&
-            owners.map((owner) => (
-              <button
-                type="button"
-                className="min-h-8 cursor-pointer text-left hover:underline"
-                key={owner.id}
-                onClick={() => visit(id, owner.id)}
-              >
-                {owner.title} · {owner.id.slice(0, 8)} ↗
-              </button>
-            ))}
+          {owners.length > 1 && <TaskSessions owners={owners} select={(owner) => visit(id, owner)} />}
         </div>
         {failed && snapshot && (
           <p role="status" className="text-xs text-brand-400">
