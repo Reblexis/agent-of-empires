@@ -159,8 +159,11 @@ the day is a task like any other, and every level follows the same task rules.
 - **Main session.** Clicking a task's name opens its main session, when it has
   one.
 - **Percent.** Every task has one. A done task is 100. Otherwise the
-  planner's `progress` when set; otherwise the mean of its parts' percents;
-  otherwise 0.
+  planner's `progress` takes precedence. Without it, ordinary tasks use the
+  mean of their parts' percentages or zero without parts. Blocks never use
+  worker or subtask completion to infer progress. Their ring starts empty
+  without a report. A title beginning with Block or a block work list in
+  the [description](web/dashboard.md#task-info) identifies a block.
 - **Parts done.** The parts that are done, of its parts, counted one level
   down.
 - **Working.** The Running sessions on the task and on the tasks inside it.

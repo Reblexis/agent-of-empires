@@ -61,6 +61,10 @@ for date precision, refresh, timezone and operator setup.
 
 **Task notes** immediately follow. The opening HTML is visible without a click. Only supporting details fold. Existing plain text stays readable. In older descriptions the opening paragraph and completion criteria remain in the header, with subsequent context in notes. Work in a block comes from task mentions, never new parent links. Required subtasks and incoming block mentions remain visible in notes. The parent relationship still determines completion and inherited utility without a Required by row.
 
+In a block, Task notes lead with intended tasks. Unfinished main work is highlighted and counted before finished work. General HTML remains open below the intended tasks, followed by any explicitly labelled supporting work. The block clock shows time remaining and the elapsed share of its window. Only a reported block percentage or the block's own completion counts as block progress.
+
+The planner description can list `Main work: #21 #22` and `Supporting work: #23` on separate lines. Existing `Work in this block` and `Independent work in context` lists identify intended tasks. Unlabelled blocks show their mentions as intended tasks, unfinished first. A completed task keeps its role. Worker status never determines importance. The lists leave planner relationships intact.
+
 Task mentions in notes have buttons showing the current name, progress and Timeline time left, start countdown or status. Hover or keyboard focus previews the Timeline card. Escape dismisses it. A click or tap opens the task in place with a way back. Opening the corresponding session is a separate action. A phone shares one strip between For you, Task info and Timeline.
 
 **[Utility](../task-utility.md)** follows notes in full. **Task log** comes last, newest first. It combines dated agent updates and reasons with planner timestamps for creation, start, latest reported progress, required subtasks and completion.

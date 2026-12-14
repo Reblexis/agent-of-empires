@@ -214,3 +214,50 @@ it("block work stays above legacy detail and refreshes the same linked task with
   await act(async () => vi.advanceTimersByTimeAsync(60_000));
   expect(link.textContent).toContain("75% · 14m left");
 });
+
+it("unfinished main work leads the block even when most workers are done", async () => {
+  const { TaskInfoPane } = await import("../TaskInfoPane");
+  const task = {
+    id: "block",
+    number: 2330,
+    title: "Choose a date",
+    priority: null,
+    status: "open" as const,
+    startDate: "2026-12-06T22:12",
+    dueDate: "2026-12-06T23:12",
+  };
+  vi.mocked(api.getPlannerTimeline).mockResolvedValue({
+    tasks: [
+      {
+        ...task,
+        description: "Done when we agree.\n\nSupporting work: #4 #5\nMain work: #3 #2",
+        notes: { html: "<p>Schedule options</p>", details: "", entries: [] },
+      },
+      { ...task, number: 2, id: "2", title: "Pick the date", progress: 30, dueDate: "2026-12-06T23:08" },
+      ...[3, 4, 5].map((number) => ({
+        ...task,
+        id: String(number),
+        number,
+        title: "Check " + number,
+        status: "done" as const,
+      })),
+    ],
+    timeZone: "UTC",
+    fetchedAt: new Date().toISOString(),
+    truncated: false,
+  });
+  get.mockResolvedValue(snapshot);
+  const { container } = render(<TaskInfoPane session={session} sessions={[session]} readOnly />);
+  await flush();
+  expect(container.querySelector("header")?.textContent).toContain("12m left");
+  expect(container.querySelector("header")?.textContent).not.toContain("%");
+  expect(screen.getByText("1 unfinished")).toBeTruthy();
+  const items = container.querySelectorAll("section:first-of-type a, section:first-of-type iframe");
+  expect(Array.from(items, (item) => item.textContent || item.getAttribute("title"))).toEqual([
+    expect.stringContaining("Pick the date#2 · 30% · 8m left"),
+    expect.stringContaining("Check 3"),
+    "Task notes",
+    expect.stringContaining("Check 4"),
+    expect.stringContaining("Check 5"),
+  ]);
+});

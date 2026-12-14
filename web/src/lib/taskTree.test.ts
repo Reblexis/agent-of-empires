@@ -401,3 +401,23 @@ describe("the Timeline's rows (docs/guides/web-dashboard.md)", () => {
     expect(rowFacts(tree.byNumber.get(2295)!, now, zone, true).share).toBeCloseTo(43 / 90);
   });
 });
+
+it("completed workers do not imply block progress", () => {
+  for (const block of [
+    { title: "Block 1" },
+    { description: "Work in this block: #3" },
+    { description: "Main work: #3\nSupporting work: #4" },
+  ]) {
+    const tree = buildTaskTree(
+      snap([
+        t(1, block),
+        t(2, { ...block, progress: 30 }),
+        t(3, { parent: 1, status: "done" }),
+        t(4, { parent: 2, status: "done" }),
+      ]),
+      [],
+    );
+    expect(tree.byNumber.get(1)?.percent).toBe(0);
+    expect(tree.byNumber.get(2)?.percent).toBe(30);
+  }
+});

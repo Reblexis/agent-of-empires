@@ -5,9 +5,9 @@ import { getPlannerTimeline } from "../lib/api";
 import { validPlannerSnapshot, wallNow, type PlannerSnapshot } from "../lib/plannerTimeline";
 import { requestOpenSession } from "../lib/sessionRoute";
 import { sessionTask, timelineDetails, windowLabel } from "../lib/sessionTask";
-import { buildTaskTree, rowFacts, type TaskNode, type TreeTask } from "../lib/taskTree";
+import { blockWorkLabel, buildTaskTree, isBlock, rowFacts, type TaskNode, type TreeTask } from "../lib/taskTree";
 import type { SessionResponse } from "../lib/types";
-import { TaskRing } from "./TaskRowParts";
+import { TaskRing, WindowBar } from "./TaskRowParts";
 import { TimelinePreview } from "./TimelinePane";
 import { UtilityPane } from "./UtilityPane";
 
@@ -21,12 +21,14 @@ function TaskLink({
   node,
   open,
   facts,
+  highlight,
   children,
 }: {
   number: number;
   node?: TaskNode;
   open: () => void;
   facts?: ReturnType<typeof rowFacts>;
+  highlight?: boolean;
   children?: ReactNode;
 }) {
   const anchor = useRef<HTMLAnchorElement>(null);
@@ -49,7 +51,8 @@ function TaskLink({
         }}
         className={
           facts
-            ? "mt-2 flex min-h-11 items-center gap-2.5 rounded-lg border border-surface-700 bg-surface-800/60 px-3 py-2.5 transition-colors duration-200 hover:bg-surface-700 focus-visible:outline-brand-400"
+            ? "mt-2 flex min-h-11 items-center gap-2.5 rounded-lg border border-surface-700 bg-surface-800/60 px-3 py-2.5 transition-colors duration-200 hover:bg-surface-700 focus-visible:outline-brand-400" +
+              (highlight ? " border-l-[3px] border-l-brand-400" : "")
             : "text-brand-400 hover:underline focus-visible:underline"
         }
       >
@@ -62,31 +65,31 @@ function TaskLink({
 
 function taskText(task: TreeTask) {
   const raw = task.description?.trim() ?? "";
-  const context = /\b(?:work in (?:this )?block|independent work in context)\s*(?=:|#)/i;
   const paragraphs = raw
-    .replace(context, "\n\n$&")
+    .replace(blockWorkLabel, "\n\n$&")
     .trim()
     .split(/\n\s*\n/);
   const description: string[] = [];
   const notes: string[] = [];
   paragraphs.forEach((text, i) => {
-    if ((i === 0 && !context.test(text)) || /^Done when\b/i.test(text)) description.push(text);
+    if ((i === 0 && !blockWorkLabel.test(text)) || /^Done when\b/i.test(text)) description.push(text);
     else notes.push(text);
   });
   if (task.doneWhen && !/\bDone when\b/i.test(raw)) description.push("Done when: " + task.doneWhen);
-  const block = /^block\b/i.test(task.title) || context.test(raw);
   const work: number[] = [];
+  const support: number[] = [];
   const legacy = notes
     .join("\n\n")
     .replace(
-      /^(?:work in (?:this )?block|independent work in context)[: \t]*(?:#[1-9]\d{0,8}[, .\t]*)+$/gim,
+      /^(?:work in (?:this )?block|independent work in context|main work|supporting work)[: \t]*(?:#[1-9]\d{0,8}[, .\t]*)+$/gim,
       (line) => {
-        work.push(...references(line));
+        const group = /^supporting work/i.test(line) ? support : work;
+        group.push(...references(line));
         return "";
       },
     )
     .trim();
-  return { description: description.join("\n\n"), notes: legacy, block, work };
+  return { description: description.join("\n\n"), notes: legacy, work, support };
 }
 
 function documentLinks(html: string) {
@@ -211,11 +214,12 @@ function TaskBrowser({ selected, ...props }: Props & { selected: number }) {
   const node = nodes.get(id);
   const zone = snapshot?.timeZone ?? "UTC";
   const wall = wallNow(now, zone);
-  const link = (number: number, children?: ReactNode, facts?: ReturnType<typeof rowFacts>) => (
+  const link = (number: number, children?: ReactNode, facts?: ReturnType<typeof rowFacts>, highlight = false) => (
     <TaskLink
       key={number}
       number={number}
       facts={facts}
+      highlight={highlight}
       node={nodes.get(number)}
       open={() => {
         if (id === number) return;
@@ -230,7 +234,26 @@ function TaskBrowser({ selected, ...props }: Props & { selected: number }) {
     text
       .split(/(#[1-9]\d{0,8}\b)/g)
       .map((part, i) => (i % 2 ? <span key={i}>{link(Number(part.slice(1)))}</span> : part));
+  const t = node?.task;
+  const block = !!t && isBlock(t);
+  const clock = block && node ? rowFacts(node, wall, zone, node.depth === 0) : null;
+  const { description, notes, work, support } = t ? taskText(t) : { description: "", notes: "", work: [], support: [] };
+  const html = t?.notes?.html ?? "";
+  const details = t?.notes?.details ?? "";
+  const mainLinks = useDocumentLinks(html);
+  const extraLinks = useDocumentLinks(details);
+  const numbers = [
+    ...new Set([...work, ...support, ...mainLinks.tasks, ...references(notes), ...references(description)]),
+  ].filter((n) => n !== id && !node?.parts.some((part) => part.task.number === n));
+  const unfinishedFirst = (a: number, b: number) => Number(!!nodes.get(a)?.done) - Number(!!nodes.get(b)?.done);
+  const intended = block
+    ? numbers.filter((n) => (work.length ? work.includes(n) : !support.includes(n))).sort(unfinishedFirst)
+    : [];
+  const supporting = numbers.filter((n) => support.includes(n) && !intended.includes(n)).sort(unfinishedFirst);
+  const otherLinks = numbers.filter((n) => !intended.includes(n) && !supporting.includes(n));
+  const pending = intended.filter((n) => nodes.has(n) && !nodes.get(n)?.done).length;
   const row = (n: number) => {
+    const highlight = block && intended.includes(n) && !nodes.get(n)?.done;
     const other = nodes.get(n);
     const facts = other && rowFacts(other, wall, zone, other.depth === 0);
     return (
@@ -243,7 +266,9 @@ function TaskBrowser({ selected, ...props }: Props & { selected: number }) {
             )}
             <span className="min-w-0 flex-1">
               <span className="block font-semibold leading-5">{other?.task.title ?? "Task unavailable"}</span>
-              <span className="mt-0.5 block font-mono text-xs text-text-secondary">
+              <span
+                className={"mt-0.5 block font-mono text-xs " + (highlight ? "text-brand-400" : "text-text-secondary")}
+              >
                 <span className="text-brand-400">#{n}</span>
                 {other && " · " + other.percent + "% · " + (facts?.timeLeft ?? facts?.soon ?? other.task.status)}
               </span>
@@ -251,26 +276,18 @@ function TaskBrowser({ selected, ...props }: Props & { selected: number }) {
             <ChevronRight className="shrink-0 text-text-secondary" size={16} />
           </>,
           facts,
+          highlight,
         )}
       </div>
     );
   };
-  const t = node?.task;
-  const { description, notes, work } = t ? taskText(t) : { description: "", notes: "", work: [] };
-  const html = t?.notes?.html ?? "";
-  const details = t?.notes?.details ?? "";
-  const mainLinks = useDocumentLinks(html);
-  const extraLinks = useDocumentLinks(details);
-  const numbers = [...new Set([...mainLinks.tasks, ...work, ...references(notes), ...references(description)])].filter(
-    (n) => n !== id && !node?.parts.some((part) => part.task.number === n),
-  );
   const events = node ? log(node) : [];
   const mentioned = [...nodes.values()].filter(
     ({ task }) =>
       task.number !== id &&
       !numbers.includes(task.number) &&
       task.description?.includes("#" + id) &&
-      taskText(task).block &&
+      isBlock(task) &&
       references(task.description).includes(id),
   );
   return (
@@ -299,7 +316,9 @@ function TaskBrowser({ selected, ...props }: Props & { selected: number }) {
             <h1 className="font-semibold text-xl leading-6 my-2">{marked(t.title)}</h1>
             {description && <p className="whitespace-pre-wrap mb-2">{marked(description)}</p>}
             <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
-              <TaskRing percent={node.percent} done={node.done} running={node.working > 0} needsYou={false} />
+              {(!block || node.done || t.progress != null) && (
+                <TaskRing percent={node.percent} done={node.done} running={node.working > 0} needsYou={false} />
+              )}
               <span className="capitalize">
                 {t.status}
                 {t.progress != null && " · " + t.progress + "%"}
@@ -307,10 +326,13 @@ function TaskBrowser({ selected, ...props }: Props & { selected: number }) {
               {t.dueDate && (
                 <span className="inline-flex items-center gap-1">
                   <CalendarDays size={14} />
-                  Due {t.dueDate.length >= 10 ? windowLabel(null, t.dueDate) : t.dueDate}
+                  {block && t.startDate?.includes("T") && t.dueDate.includes("T")
+                    ? windowLabel(t.startDate, t.dueDate)
+                    : "Due " + (t.dueDate.length >= 10 ? windowLabel(null, t.dueDate) : t.dueDate)}
                 </span>
               )}
             </div>
+            {clock?.timeLeft && <WindowBar share={clock.share ?? 0} left={clock.timeLeft} />}
           </>
         ) : (
           <p>{failed || snapshot ? "Task details unavailable." : "Loading…"}</p>
@@ -319,8 +341,30 @@ function TaskBrowser({ selected, ...props }: Props & { selected: number }) {
       {t && node && (
         <section className={section + " relative"}>
           <h2 className={heading}>Task notes</h2>
-          {html && <NoteDocument html={html} title="Task notes" links={mainLinks.links} />}
-          {numbers.map(row)}
+          {!!intended.length && (
+            <>
+              <h3 className="flex flex-wrap items-baseline justify-between gap-1 text-[13px] font-semibold">
+                {work.length ? "Main work" : "Intended tasks"}
+                {pending > 0 && (
+                  <span className="text-xs font-mono font-normal text-brand-400">{pending} unfinished</span>
+                )}
+              </h3>
+              {intended.map(row)}
+            </>
+          )}
+          {html && (
+            <div className={block ? "my-3" : ""}>
+              <NoteDocument html={html} title="Task notes" links={mainLinks.links} />
+            </div>
+          )}
+          {!!supporting.length && (
+            <>
+              <h3 className="mt-3 text-[13px] font-semibold">Supporting work</h3>
+              {supporting.map(row)}
+            </>
+          )}
+          {!!otherLinks.length && block && <h3 className="mt-3 text-[13px] font-semibold">Other links</h3>}
+          {otherLinks.map(row)}
           {notes && <p className="mt-2 whitespace-pre-wrap">{marked(notes)}</p>}
           {!html && !notes && !numbers.length && !node.parts.length && !mentioned.length && (
             <p className="text-xs text-text-secondary">No notes yet.</p>

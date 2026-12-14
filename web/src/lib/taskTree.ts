@@ -4,6 +4,13 @@ import type { SessionResponse } from "./types";
 /** A task as the snapshot carries it; one from `linked` may have any status. */
 export type TreeTask = Omit<PlannerTask, "status"> & { status: string };
 
+export const blockWorkLabel =
+  /\b(?:work in (?:this )?block|independent work in context|main work|supporting work)\s*(?=:|#)/i;
+
+export function isBlock(task: TreeTask) {
+  return /^block\b/i.test(task.title) || blockWorkLabel.test(task.description ?? "");
+}
+
 /** One task of the tree (docs/guides/session-tasks.md, "The task tree"). Every level is the same node. */
 export interface TaskNode {
   task: TreeTask;
@@ -11,7 +18,7 @@ export interface TaskNode {
   depth: number;
   parts: TaskNode[];
   done: boolean;
-  /** 0 to 100: done 100, else the planner's, else the mean of its parts, else 0. */
+  /** 0 to 100: done 100, else the planner's, else an ordinary task’s mean across its parts, else 0. */
   percent: number;
   /** Its parts that are done, one level down. */
   partsDone: number;
@@ -97,7 +104,7 @@ export function buildTaskTree(
       ? 100
       : task.progress != null
         ? task.progress
-        : parts.length > 0
+        : parts.length > 0 && !isBlock(task)
           ? Math.round(parts.reduce((sum, p) => sum + p.percent, 0) / parts.length)
           : 0;
     const here = opts.openSessionId != null && ids.has(opts.openSessionId);
