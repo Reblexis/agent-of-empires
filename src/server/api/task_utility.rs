@@ -11,6 +11,7 @@ use axum::{
 };
 use chrono::Utc;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 use super::planner;
 use crate::server::state::AppState;
@@ -75,6 +76,29 @@ async fn with_store<T: Send + 'static>(
     .map_err(std::io::Error::other)?
 }
 
+fn refresh_command(
+    exe: std::path::PathBuf,
+    profile: &str,
+    id: &str,
+    message: &str,
+    previous: Option<chrono::DateTime<Utc>>,
+) -> tokio::process::Command {
+    let mut send = tokio::process::Command::new(exe);
+    if !profile.is_empty() {
+        send.args(["-p", profile]);
+    }
+    // The last saved request advances only after send succeeds. A lost
+    // acknowledgment or failed save must retry the same native queue item.
+    let source = json!([profile, id, message, previous]);
+    let digest: String = Sha256::digest(source.to_string())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let delivery_id = format!("utility:{digest}");
+    send.args(["send", id, message, "--delivery-id", &delivery_id]);
+    send
+}
+
 /// Ask the task's main session for its estimate, through the `aoe send` queue.
 async fn ask(
     state: &AppState,
@@ -94,12 +118,10 @@ async fn ask(
         (main.id.clone(), main.source_profile.clone())
     };
     let exe = std::env::current_exe().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let mut send = tokio::process::Command::new(exe);
-    if !profile.is_empty() {
-        send.args(["-p", &profile]);
-    }
-    let sent = send
-        .args(["send", &id, &message])
+    let previous = with_store(move |s| s.get(&task)?.asked.as_ref().map(|a| a.at))
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let sent = refresh_command(exe, &profile, &id, &message, previous)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -289,6 +311,41 @@ pub fn spawn(state: Arc<AppState>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn codex_utility_refresh_retries_reuse_delivery_id_until_the_request_is_saved() {
+        let utility =
+            json!({"terms":[{"metric":"Z","date":"2027-03"},{"metric":"A","date":"2027-01"}]});
+        let message = store::request_message(7, &utility).unwrap();
+        let args = |previous| {
+            let cmd = refresh_command("aoe".into(), "work", "owner", &message, previous);
+            cmd.as_std()
+                .get_args()
+                .map(|arg| arg.to_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        let first = args(None);
+        assert_eq!(first[..5], ["-p", "work", "send", "owner", &message]);
+        assert_eq!(first.get(5).map(String::as_str), Some("--delivery-id"));
+        assert!(!first[6].is_empty());
+        assert_eq!(args(None), first);
+        let mut s = store::Store::new();
+        let mut last = first;
+        for (second, scheduled) in [(1, true), (2, false)] {
+            let asked = store::ask(
+                &mut s,
+                7,
+                "owner",
+                store::term_keys(&utility).unwrap(),
+                scheduled,
+                chrono::DateTime::from_timestamp(second, 0).unwrap(),
+            );
+            let next = args(Some(asked.at));
+            assert_ne!(last[6], next[6]);
+            assert_eq!(next, args(Some(asked.at)));
+            last = next;
+        }
+    }
 
     // Viktor, 6 Dec 2026: "the refresh should happen by the owning session asking the agent to give their best
     // estimate".

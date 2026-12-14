@@ -53,6 +53,12 @@ estimate:
 
     aoe utility estimate <task> --stop <v1,v2,...> --finish <v1,v2,...>
 
+Manual and scheduled requests use the same [Codex delivery](codex-automated-delivery.md)
+rules. Until the request is saved, retries to the same session with the same
+ordered message reuse its delivery ID. The next refresh after a saved request
+gets a new ID even when the message is identical. A failed send leaves the
+previous request and estimate intact.
+
 The command records the values for the terms of the latest request, in their
 order, with the time and the session it runs in, whether or not a request is
 waiting. It refuses a task that was never asked, a count of values that does
