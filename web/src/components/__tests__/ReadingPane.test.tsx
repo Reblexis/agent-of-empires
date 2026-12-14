@@ -219,11 +219,14 @@ describe("which view a session opens in", () => {
     expect(posted("/send")).toHaveLength(0);
   });
 
-  it("Stop sends only the displayed Codex turn and keeps the conversation draft", async () => {
+  it("Idle cannot hide Stop or enable Send next during a recorded Codex turn", async () => {
     fetchSpy.mockResolvedValueOnce({ ok: true, json: async () => ({ ...reading, info: { turn_id: "turn-1" } }) });
-    render(<TerminalView session={{ ...session, status: "Running" }} />);
+    render(<TerminalView session={{ ...session, status: "Idle" }} />);
     const button = await screen.findByRole("button", { name: "Stop" });
     const field = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    fireEvent.change(field, { target: { value: "continue" } });
+    fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+    expect(screen.queryByText("Send next")).toBeNull();
     fireEvent.change(field, { target: { value: "continue" } });
     fireEvent.click(button);
     await screen.findByRole("alert");
@@ -283,6 +286,40 @@ describe("which view a session opens in", () => {
     expect(posted("/send")).toHaveLength(2);
   });
 
+  it("a touch focus change cannot lose a multiline quote or send it from either action", async () => {
+    reading.messages[0]!.text = "first\nsecond";
+    pane();
+    const message = await screen.findByTestId("reading-user");
+    const field = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    fireEvent.change(field, { target: { value: "draft" } });
+    const selection = window.getSelection()!;
+    selection.selectAllChildren(message);
+    fireEvent(document, new Event("selectionchange"));
+    const shortcut = screen.getByLabelText("Quote selection");
+    fireEvent.pointerDown(shortcut, { pointerType: "touch" });
+    selection.removeAllRanges();
+    fireEvent(document, new Event("selectionchange"));
+    fireEvent.pointerCancel(shortcut);
+    expect(screen.queryByLabelText("Quote selection")).toBeNull();
+    expect(field.value).toBe("draft");
+    for (const menu of [false, true]) {
+      selection.selectAllChildren(message);
+      fireEvent(document, new Event("selectionchange"));
+      const button = menu ? screen.getByTestId("reading-picture") : screen.getByLabelText("Quote selection");
+      fireEvent.pointerDown(button, { pointerType: "touch" });
+      selection.removeAllRanges();
+      fireEvent(document, new Event("selectionchange"));
+      fireEvent.pointerUp(button, { pointerType: "touch" });
+      fireEvent.click(button);
+      if (menu) fireEvent.click(screen.getByText("Quote selection"));
+      expect(field.value).toBe("draft\n\n> first\n> second\n\n");
+      expect(screen.queryByLabelText("Edit prompt 1")).toBeNull();
+      expect(posted("/send")).toHaveLength(0);
+      fireEvent.click(screen.getByLabelText("Undo quote"));
+      expect(field.value).toBe("draft");
+    }
+  });
+
   it("shows new recorded activity and provider measurements without inventing missing usage", async () => {
     const info = {
       model: "demo",
@@ -305,8 +342,10 @@ describe("which view a session opens in", () => {
             role: "assistant",
             text: "Changed",
             tools: [
-              { name: "Edit", diff: "-old\n+new" },
+              { name: "Edit", diff: "-old\n+new", status: "completed" },
               { name: "Agent", child: "child1", status: "completed" },
+              { name: "Agent", child: "child2" },
+              { name: "Bash" },
             ],
           },
         ],
@@ -315,13 +354,17 @@ describe("which view a session opens in", () => {
     render(<TerminalView session={session} />);
     await screen.findByText("Changed");
     expect(fetchSpy.mock.calls[1]![0]).toContain("after=v1");
-    fireEvent.click(screen.getByText("2 tool calls"));
+    fireEvent.click(screen.getByText("4 tool calls"));
     fireEvent.click(screen.getByText("Edit"));
     expect(screen.getByText(/-old/).closest("details")?.open).toBe(true);
+    expect(screen.getByText("completed").closest("details")?.open).toBe(true);
     expect(screen.getByText(/child1/).closest("details")?.open).toBe(false);
-    expect(screen.getByText(/child1/)).toBeTruthy();
+    expect(screen.getByText(/child1/).textContent).toBe("Child child1 · completed");
+    expect(screen.getByText(/child2/).textContent).toBe("Child child2");
+    expect(screen.getByText("Bash").closest("summary")).toBeNull();
     expect(screen.getByText(/-old/).getAttribute("data-change")).toBe("removed");
-    fireEvent.click(screen.getByLabelText("Usage and limits"));
+    fireEvent.click(screen.getByLabelText(/Last turn used 25% of context/));
+    expect(screen.getByText("Last turn · 25 of 100 context tokens (25%)")).toBeTruthy();
     expect(screen.getByText(/54.5%/)).toBeTruthy();
     expect(screen.getByText(/demo/)).toBeTruthy();
   });

@@ -181,6 +181,7 @@ export function MobileLiveTerminal({
     setFontSize(configuredFontSize);
   }
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   // A selection holds the painted frame.
   const absorbExposedHistory = useCallback(
@@ -448,7 +449,8 @@ export function MobileLiveTerminal({
     returnToLive,
     forwardModeRef,
     scheduleViewSync,
-    softKeyboard: coarse,
+    // Toolbar wrapping can shorten the view without covering the prompt.
+    softKeyboard: coarse && keyboardOpen,
   });
 
   // A tap raises the keyboard; focus() must stay synchronous for iOS. A click ending a selection is left alone.
@@ -940,6 +942,32 @@ export function MobileLiveTerminal({
     screenRows,
   ]);
 
+  // Scroll offsets snap to device pixels. With fractional row heights, changing the
+  // history length otherwise moves the prompt by the rounding error at the bottom.
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    const el = scrollerRef.current;
+    if (!bottomAlign || !content || !el) return;
+    const pinned =
+      !reading &&
+      !altScreen &&
+      el.scrollHeight > el.clientHeight &&
+      el.scrollHeight - el.clientHeight - el.scrollTop < 1;
+    // Desktop panes can have a fractional height. Touch keeps the same integer
+    // height used by the soft keyboard anchor.
+    const offset = pinned
+      ? el.scrollTop +
+        (coarse ? el.clientHeight : el.getBoundingClientRect().height) -
+        content.getBoundingClientRect().height
+      : 0;
+    content.style.top = offset && Math.abs(offset) < 1 ? `${offset}px` : "";
+    if (coarse) return;
+    // A positive offset can extend scrollHeight. Clear it before the next layout measures the live edge.
+    return () => {
+      content.style.top = "";
+    };
+  }, [coarse, bottomAlign, reading, altScreen, view, visual, renderRowCount, effectiveSpacerLines, lineH]);
+
   const input = useTerminalInput({
     active,
     inputRef,
@@ -1030,7 +1058,7 @@ export function MobileLiveTerminal({
           MMMMMMMMMMMMMMMMMMMM
         </span>
         {/* `mt-auto` bottom-aligns a short screen; it collapses once content overflows. */}
-        <div className={`relative whitespace-pre ${bottomAlign ? "mt-auto" : ""}`} data-live-content>
+        <div ref={contentRef} className={`relative whitespace-pre ${bottomAlign ? "mt-auto" : ""}`} data-live-content>
           {blocks.flatMap(({ padLines, start, end }, block) => [
             padLines > 0 ? (
               <div key={`pad-${block}`} style={{ height: `${padLines * lineH}px` }} aria-hidden="true" />
@@ -1081,7 +1109,6 @@ export function MobileLiveTerminal({
       {LIVE_DEBUG && <InputTraceOverlay inputRef={inputRef} active={active} />}
 
       {(reading || selectionHeld) && (
-        // On touch the joystick stacks above the keyboard button, so this sits left of the keyboard button.
         <button
           type="button"
           onClick={jumpToLatest}

@@ -200,6 +200,24 @@ describe("useLiveTerminal scrollback download", () => {
     expect(hook.result.current.state.frame?.cursor).toEqual({ x: 4, y: 0 });
   });
 
+  it("releases restored history if the shorter grid really has fewer lines", () => {
+    const hook = open();
+    sendFrame(last(), lines(400), 400, 400);
+    hook.unmount();
+    const reopened = open();
+    act(() => reopened.result.current.enterReading());
+    const redraw = (history: number) =>
+      sendFrame(last(), lines(history), history, history, {
+        rows: 3,
+        content: [...lines(history), ...SCREEN, "footer"].join("\n") + "\n",
+      });
+    redraw(189);
+    expect(reopened.result.current.state.frame?.history).toBe(400);
+    redraw(191);
+    act(() => vi.advanceTimersByTime(3000));
+    expect(reopened.result.current.state.frame?.history).toBe(191);
+  });
+
   it("downloads again when the width changes, since tmux re-wraps its history", () => {
     const hook = open();
     const ws = last();

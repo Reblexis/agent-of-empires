@@ -25,7 +25,19 @@
     removeEventListener("message", show);
     const frame = document.querySelector("iframe");
     if (location.hash !== "#notes") {
-      frame.srcdoc = event.data;
+      // Escape in the opaque document does not bubble to the dashboard.
+      addEventListener("message", (e) => {
+        if (e.source === frame.contentWindow && e.data === "restore-preview") {
+          parent.postMessage("restore-preview", "*");
+        }
+      });
+      frame.srcdoc =
+        event.data +
+        `<script>
+        addEventListener("keydown", (e) => {
+          if (e.key === "Escape" && e.isTrusted) parent.postMessage("restore-preview", "*");
+        }, true);
+      <\/script>`;
       return;
     }
     // A note may report only its own layout size. Navigation stays outside both sandboxes.

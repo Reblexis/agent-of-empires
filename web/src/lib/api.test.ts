@@ -1335,3 +1335,40 @@ it("native queue sends preserve the supplied original delivery ID in the request
     delivery_id: "inbox-answer:s1:original:s1",
   });
 });
+
+it("never upgrades a queued or uncertain For you reply to received", async () => {
+  const unknown = "Delivery unknown. Your draft is here.";
+  for (const [response, expected] of [
+    [json({ sent: true, stage: "queued", digest: "abc" }), { stage: "queued", digest: "abc" }],
+    [json({ sent: true, stage: "received" }), { stage: "received" }],
+    [json({ sent: true, stage: "sent" }), { stage: "sent" }],
+    [json({ sent: true, stage: "unknown" }), unknown],
+    [json({ sent: true, queued: false }), { stage: "queued" }],
+    [json({ error: "native_delivery_held", message: "Traceback..." }, 409), unknown],
+    [json({ error: "native_queue_rejected" }, 409), "Codex rejected the reply. Your draft is here."],
+    [
+      json(
+        {
+          error: "native_delivery_held",
+          message: "Lifecycle delivery locked or unavailable: Native RPC rejected thread/queue/add",
+        },
+        409,
+      ),
+      "Codex rejected the reply. Your draft is here.",
+    ],
+    [json({ error: "native_delivery_held", message: "Native RPC rejected thread/queue/start" }, 409), unknown],
+    [
+      json({ error: "native_delivery_held", message: "Session is busy. Try again shortly." }, 409),
+      "Session is busy. Try again shortly.",
+    ],
+  ] as const) {
+    fetchSpy.mockResolvedValueOnce(response);
+    expect(await api.answerForYou("owner", "stamp", "answer")).toEqual(expected);
+  }
+  offline();
+  expect(await api.answerForYou("owner", "stamp", "answer")).toBe(unknown);
+  fetchSpy.mockResolvedValueOnce(json({ stage: "received" }));
+  expect(await api.checkForYouReceipt("owner", "10:15", "abc")).toBe("received");
+  expect(lastCall().url).toBe("/api/sessions/owner/for-you/receipt/10%3A15/abc");
+  expect(lastCall().init?.body).toBeUndefined();
+});

@@ -26,9 +26,11 @@ const globalItems = (rows: ForYouItem[], session_id = "s1") =>
   }));
 const getGlobalForYou = vi.fn(() => Promise.resolve({ items: globalItems(items) }));
 const closeForYou = vi.fn((_id: string, _at: string, _how: string) => Promise.resolve(null as string | null));
-const answerForYou = vi.fn((_id: string, _at: string, _text: string) => Promise.resolve(null as string | null));
+const checkForYouReceipt = vi.fn<typeof import("../../lib/api").checkForYouReceipt>(async () => "received");
+const answerForYou = vi.fn<typeof import("../../lib/api").answerForYou>(async () => ({ stage: "sent" }));
 const pasteImage = vi.fn((_id: string) => Promise.resolve("/p/shot one.png" as string | null));
 vi.mock("../../lib/api", () => ({
+  checkForYouReceipt: (...args: Parameters<typeof checkForYouReceipt>) => checkForYouReceipt(...args),
   getGlobalForYou: () => getGlobalForYou(),
   closeForYou: (id: string, at: string, how: string) => closeForYou(id, at, how),
   answerForYou: (id: string, at: string, text: string) => answerForYou(id, at, text),
@@ -115,7 +117,7 @@ it("a long answer typed into a For you item survives a refresh", async () => {
   await waitFor(() =>
     expect(answerForYou).toHaveBeenCalledWith("s1", items[0]!.posted_at, expect.stringContaining(LONG)),
   );
-  await waitFor(() => expect(localStorage.length).toBe(0));
+  await waitFor(() => expect(Object.keys(localStorage).some((k) => k.startsWith("aoe.forYouDraft."))).toBe(false));
 });
 
 // Viktor, 8 Dec: "when it gets refreshed/removed it shoudl be at leastsent with the response i typed in so far"
@@ -254,4 +256,79 @@ it("Global keeps a closed owner's draft inside its profile", async () => {
   render(<ForYouPane sessions={sessions} profile="current" sessionId="s1" />);
   expect(await screen.findByDisplayValue("current profile")).toBeTruthy();
   expect(screen.queryByDisplayValue("other profile")).toBeNull();
+});
+
+it("avoids lag opening For you by measuring only populated answers and resets a cleared draft", async () => {
+  const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(80);
+  try {
+    getGlobalForYou.mockResolvedValueOnce({ items: globalItems([items[0]!]) });
+    render(<ForYouPane sessionId="s1" />);
+    const answer = await screen.findByLabelText("Answer");
+    expect(height).not.toHaveBeenCalled();
+    fireEvent.change(answer, { target: { value: LONG } });
+    expect(answer.style.height).toBe("82px");
+    fireEvent.change(answer, { target: { value: "" } });
+    expect(answer.style.height).toBe("");
+    expect(height).toHaveBeenCalledTimes(1);
+  } finally {
+    height.mockRestore();
+  }
+});
+
+it("opens a long Global queue without waiting for every card and keeps the first answer", async () => {
+  const rows = Array.from({ length: 60 }, (_, i) => ({
+    ...items[0]!,
+    posted_at: new Date(1700000000000 + i * 1000).toISOString(),
+    line: String(i),
+    body: null,
+  }));
+  getGlobalForYou.mockResolvedValueOnce({ items: globalItems(rows) });
+  const { container } = render(<ForYouPane sessionId="s1" />);
+  let first: HTMLTextAreaElement | null = null;
+  let initialCount = 0;
+  const batches = new Set<number>();
+  const observer = new MutationObserver(() => {
+    const boxes = container.querySelectorAll("textarea");
+    if (boxes.length) batches.add(boxes.length);
+    if (boxes.length && !first) {
+      initialCount = boxes.length;
+      first = boxes[0]!;
+      fireEvent.change(first, { target: { value: LONG } });
+    }
+  });
+  observer.observe(container, { childList: true, subtree: true });
+  try {
+    await waitFor(() => expect(container.querySelectorAll("textarea")).toHaveLength(rows.length));
+    expect(initialCount).toBeGreaterThan(0);
+    expect(initialCount).toBeLessThan(rows.length);
+    expect(batches.size).toBeGreaterThan(2);
+    expect(container.querySelector("textarea")).toBe(first);
+    expect(container.querySelector("textarea")?.value).toBe(LONG);
+  } finally {
+    observer.disconnect();
+  }
+});
+
+it("shows whether my For you answer reached the owner after the card disappears", async () => {
+  const digest = "a".repeat(64);
+  answerForYou.mockResolvedValueOnce({ stage: "queued", digest });
+  const first = render(<ForYouPane sessionId="s1" profile="main" />);
+  fireEvent.click(await screen.findByText("Build it as drawn"));
+  expect(await screen.findByText("Queued")).toBeTruthy();
+  expect(screen.queryByText("Received")).toBeNull();
+  first.unmount();
+  getGlobalForYou.mockResolvedValue({ items: [] });
+  render(<ForYouPane sessionId="s1" profile="main" />);
+  fireEvent.click(screen.getByText("This session"));
+  checkForYouReceipt.mockResolvedValueOnce("unknown");
+  fireEvent.click(await screen.findByText("Check"));
+  expect(await screen.findByText("Delivery unknown")).toBeTruthy();
+  fireEvent.click(screen.getByText("Check"));
+  expect(await screen.findByText("Received")).toBeTruthy();
+  expect(checkForYouReceipt).toHaveBeenCalledWith("s1", items[0]!.posted_at, digest);
+  fireEvent.click(screen.getByText("Global"));
+  expect(screen.getByText("Received")).toBeTruthy();
+  expect(answerForYou).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByLabelText("Dismiss receipt"));
+  expect(screen.queryByText("Received")).toBeNull();
 });

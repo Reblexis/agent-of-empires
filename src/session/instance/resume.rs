@@ -349,7 +349,7 @@ impl Instance {
         sid.is_some_and(is_valid_session_id) && self.supports_native_resume()
     }
 
-    fn finish_resume_launch(
+    pub(super) fn finish_resume_launch(
         &mut self,
         launch_outcome: LaunchSidOutcome,
         skipped_failed_resume_sid: Option<String>,
@@ -387,6 +387,21 @@ impl Instance {
             }
         };
         if probe == ProbeResult::Alive {
+            if self.is_dormant_host_codex() {
+                // A background status tick only changes memory. Native delivery
+                // checks the durable row, so publish readiness with the wake.
+                anyhow::ensure!(
+                    self.agent_session_id.as_ref() == Some(&stale_sid)
+                        && !self.tmux_session()?.is_pane_running_shell(),
+                    "Codex wake held: original thread did not reach a live agent pane"
+                );
+                self.status = crate::hooks::read_hook_status(&self.id).unwrap_or(Status::Idle);
+                anyhow::ensure!(
+                    self.status != Status::Error,
+                    "Codex wake held: agent reported an error"
+                );
+                self.touch_last_accessed();
+            }
             return Ok(StartOutcome::Resumed);
         }
 
@@ -871,6 +886,61 @@ mod tests {
         wait_for_pane_dead(&only_pane_id(&name));
         crate::tmux::refresh_session_cache();
         guard
+    }
+
+    #[test]
+    #[serial]
+    fn resumed_codex_stays_starting_and_holds_the_next_send() {
+        use crate::tmux::test_helpers::{tmux_available, TmuxTestSession};
+        if !tmux_available() {
+            return;
+        }
+        let root = tempdir().unwrap();
+        let _app = crate::session::test_support::isolate_app_dir_at(root.path());
+        let _env = isolate_resume_environment(root.path());
+        let _stub = crate::session::test_support::install_login_shell_path_command(
+            root.path(),
+            "codex",
+            "#!/bin/sh\nexec sleep 60\n",
+        );
+        let storage = crate::session::storage::Storage::new_unwatched("codex-ready").unwrap();
+        for restart in [false, true] {
+            let mut row = Instance::new("codex-ready", root.path().to_str().unwrap());
+            row.source_profile = "codex-ready".into();
+            row.tool = "codex".into();
+            row.command = "codex".into();
+            row.status = Status::Idle;
+            row.mark_idle_dormant();
+            let sid = Uuid::new_v4().to_string();
+            row.agent_session_id = Some(sid.clone());
+            storage
+                .update(|rows, _| {
+                    *rows = vec![row.clone()];
+                    Ok(())
+                })
+                .unwrap();
+            let _guard = TmuxTestSession::from_name(crate::tmux::Session::generate_name(
+                &row.id, &row.title,
+            ));
+            if restart {
+                assert_eq!(
+                    row.restart_with_resume_policy(None, false, ResumeAttemptPolicy::Allow)
+                        .unwrap(),
+                    StartOutcome::Resumed
+                );
+            } else {
+                row.start().unwrap();
+            }
+            let saved = storage.load().unwrap().remove(0);
+            assert!(!saved.is_idle_dormant());
+            assert!(saved.last_accessed_at.is_some());
+            assert_eq!(saved.agent_session_id, Some(sid));
+            assert!(matches!(
+                saved.status,
+                Status::Idle | Status::Running | Status::Waiting
+            ));
+            row.stop_poller();
+        }
     }
 
     #[test]

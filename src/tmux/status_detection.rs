@@ -670,6 +670,7 @@ enter to select · esc to cancel"],
                 "generating ⠋",
                 "⠋ thinking about your request",
                 "• Working (4s • esc to interrupt)",
+                "◦ Working (11s • esc to interrupt)",
                 r#"
 │ model:     gpt-5.4-mini medium   /model to change │
 │ directory: ~/tomatom/connector-plus-shopty/shopty │

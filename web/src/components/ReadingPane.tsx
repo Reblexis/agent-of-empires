@@ -165,6 +165,15 @@ function Matches({ labels, query, insert }: { labels: string[]; query: string; i
   );
 }
 
+function transcriptSelection(scroller: HTMLElement | null): string {
+  const quotable = (node: Node | null) => {
+    const el = node instanceof Element ? node : node?.parentElement;
+    return el && scroller?.contains(el) && el.closest("[data-quotable]");
+  };
+  const sel = window.getSelection();
+  return sel && quotable(sel.anchorNode) && quotable(sel.focusNode) ? sel.toString().trim() : "";
+}
+
 function savedText(key: string) {
   try {
     return sessionStorage.getItem(key) ?? "";
@@ -206,7 +215,7 @@ export function ReadingPane({
   const [stopFailed, setStopFailed] = useState<string>();
   const stop = async () => {
     const turn = info?.turn_id;
-    if (!turn || !active || !running || readOnly || stopping || tool !== "codex") return;
+    if (!turn || !active || !working || readOnly || stopping || tool !== "codex") return;
     setStopping(true);
     const confirmed = await interruptChatTurn(sessionId, turn);
     if (!confirmed) setStopFailed(turn);
@@ -214,6 +223,12 @@ export function ReadingPane({
     refresh((n) => n + 1);
   };
   const [info, setInfo] = useState<ChatInfo>();
+  const working = running || (idle && tool === "codex" && !!info?.turn_id);
+  const canSendNext = idle && !working && !waiting;
+  const contextShare =
+    info?.tokens != null && info.context != null && info.context > 0
+      ? Math.round((100 * info.tokens) / info.context) + "%"
+      : null;
   const [pending, setPending] = useState<Pending[]>([]);
   const [revision, refresh] = useState(0);
   const [messages, setMessages] = useState<ReadingMessage[] | null>(null);
@@ -244,28 +259,40 @@ export function ReadingPane({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<string | null>(null);
   const [selection, setSelection] = useState("");
-  if ((!active || readOnly) && (selection || menu !== null)) {
+  const [pressedQuote, setPressedQuote] = useState<string | null>(null);
+  const quoteText = pressedQuote ?? selection;
+  const showQuote = !!quoteText && menu === null;
+  if ((!active || readOnly) && (selection || pressedQuote !== null || menu !== null)) {
     setSelection("");
+    setPressedQuote(null);
     setMenu(null);
   }
+  // Touch focus can collapse the native selection before the click arrives.
+  const captureQuote = (event: React.PointerEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    if (event.button === 0) setPressedQuote(transcriptSelection(scrollerRef.current));
+  };
   useEffect(() => {
     if (!active || readOnly) return;
-    const quotable = (node: Node | null) => {
-      const el = node instanceof Element ? node : node?.parentElement;
-      return el && scrollerRef.current?.contains(el) && el.closest("[data-quotable]");
-    };
-    const update = () => {
-      const sel = window.getSelection();
-      setSelection(sel && quotable(sel.anchorNode) && quotable(sel.focusNode) ? sel.toString().trim() : "");
-    };
+    const update = () => setSelection(transcriptSelection(scrollerRef.current));
+    const release = () => setPressedQuote(null);
+    document.addEventListener("pointerdown", release, true);
+    document.addEventListener("pointercancel", release);
+    document.addEventListener("click", release);
+    window.addEventListener("blur", release);
     document.addEventListener("selectionchange", update);
     const clear = (e: KeyboardEvent) => {
+      release();
       if (e.key !== "Escape") return;
       setMenu(null);
-      if (quotable(window.getSelection()?.anchorNode ?? null)) window.getSelection()?.removeAllRanges();
+      if (transcriptSelection(scrollerRef.current)) window.getSelection()?.removeAllRanges();
     };
     document.addEventListener("keydown", clear);
     return () => {
+      document.removeEventListener("pointerdown", release, true);
+      document.removeEventListener("pointercancel", release);
+      document.removeEventListener("click", release);
+      window.removeEventListener("blur", release);
       document.removeEventListener("selectionchange", update);
       document.removeEventListener("keydown", clear);
     };
@@ -282,7 +309,9 @@ export function ReadingPane({
     field.current?.focus();
     requestAnimationFrame(() => {
       const input = field.current;
-      if (input) input.setSelectionRange(input.value.length, input.value.length);
+      if (!input || input !== document.activeElement) return;
+      input.setSelectionRange(input.value.length, input.value.length);
+      input.scrollTop = input.scrollHeight;
     });
   };
   const appendText = (suffix: string) => {
@@ -398,7 +427,7 @@ export function ReadingPane({
     const text = item?.text ?? withImagePaths(draft, pasted.images);
     if (!item && queue.items[0]?.after != null && queue.items[0].text === text) return;
     if (!text || busy || readOnly || waiting || pasted.uploading || !active || text.startsWith("/")) return;
-    if (item && (!idle || item !== queue.items[0] || item.after != null || attempt.current)) return;
+    if (item && (!canSendNext || item !== queue.items[0] || item.after != null || attempt.current)) return;
     const after = messages?.at(-1)?.offset ?? (messages?.length ?? 0) - 1;
     if (!item && attempt.current?.text !== text) attempt.current = { text, after, id: submissionId() };
     if (item) queue.update([{ ...item, after }, ...queue.items.slice(1)]);
@@ -479,10 +508,11 @@ export function ReadingPane({
                       <ChevronRight size={14} className="group-open:rotate-90" />
                     </summary>
                     {m.tools.map((call, index) =>
-                      call.child || call.diff || call.result ? (
+                      call.child || call.status || call.diff || call.result ? (
                         <details key={index} className="mt-2 rounded-md bg-surface-800 p-3 [overflow-wrap:anywhere]">
                           <summary className="cursor-pointer font-medium text-text-primary">{call.name}</summary>
                           <div data-quotable className="max-h-64 overflow-auto">
+                            {!call.child && call.status && <p>{call.status}</p>}
                             {call.child && (
                               <p className="select-text font-mono">
                                 Child {call.child}
@@ -554,7 +584,7 @@ export function ReadingPane({
             {waiting ? "Respond in Terminal" : "Run commands in Terminal"}
           </button>
         )}
-        {running && (
+        {working && (
           <div className="flex items-center gap-2 text-xs text-text-secondary">
             Working
             {stopFailed && stopFailed === info?.turn_id && <span role="alert">Stop unconfirmed.</span>}
@@ -578,7 +608,7 @@ export function ReadingPane({
           <ChatFollowUps
             items={queue.items}
             update={queue.update}
-            canSend={idle && !waiting && !deliveryUncertain && !!messages}
+            canSend={canSendNext && !deliveryUncertain && !!messages}
             busy={!!busy}
             send={(item) => void send(item)}
           />
@@ -591,7 +621,7 @@ export function ReadingPane({
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget)) setMenu(null);
           }}
-          className="relative min-w-0 rounded-lg border border-surface-700 bg-surface-800/60 px-2.5 pt-2.5 pb-2 focus-within:border-text-dim"
+          className="@container relative min-w-0 rounded-lg border border-surface-700 bg-surface-800/60 px-2.5 pt-2.5 pb-2 focus-within:border-text-dim"
         >
           <PastedImageChips images={pasted.images} onRemove={pasted.remove} />
           {skill != null && !readOnly && active && (
@@ -669,9 +699,9 @@ export function ReadingPane({
                 void send();
               }
             }}
-            className="block max-h-[30vh] w-full resize-none bg-transparent px-1.5 py-0.5 text-sm max-[660px]:text-base placeholder:text-text-dim focus:outline-none"
+            className="block [field-sizing:content] min-h-[calc(2lh+0.25rem)] max-h-[min(7lh,22dvh)] w-full resize-none overflow-y-auto bg-transparent px-1.5 py-0.5 text-sm max-[660px]:text-base placeholder:text-text-dim focus:outline-none"
           />
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <input
               ref={fileRef}
               type="file"
@@ -690,14 +720,14 @@ export function ReadingPane({
               aria-label="Add picture, file or quote"
               title="Add to prompt"
               aria-expanded={menu !== null}
-              onPointerDown={(e) => e.preventDefault()}
+              onPointerDown={captureQuote}
               data-testid="reading-picture"
               className="grid size-8 place-items-center rounded-md hover:bg-surface-700"
-              onClick={() => setMenu(menu === null ? selection : null)}
+              onClick={() => setMenu(menu === null ? quoteText : null)}
             >
               <Plus size={18} />
             </button>
-            {beforeQuote !== null && (
+            {beforeQuote !== null && !showQuote && (
               <button
                 type="button"
                 aria-label="Undo quote"
@@ -710,13 +740,13 @@ export function ReadingPane({
                 Undo
               </button>
             )}
-            {selection && menu === null && (
+            {showQuote && (
               <button
                 type="button"
                 className="min-h-8 rounded-md bg-surface-700 px-2 text-xs"
                 aria-label="Quote selection"
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => quote(selection)}
+                onPointerDown={captureQuote}
+                onClick={() => quote(quoteText)}
               >
                 Quote
               </button>
@@ -751,25 +781,42 @@ export function ReadingPane({
                 </button>
               </div>
             )}
-            <span className="min-w-0 flex-1 truncate text-xs text-text-secondary">
-              {info?.model
-                ? [info.model, info.effort].filter(Boolean).join(" · ")
-                : tool === "codex"
-                  ? "Codex"
-                  : tool === "claude"
-                    ? "Claude"
-                    : ""}
+            <span className="min-w-0 flex-1 text-xs text-text-secondary [overflow-wrap:anywhere]">
+              <span className={showQuote || beforeQuote !== null ? "hidden @[318px]:inline" : undefined}>
+                {info?.model
+                  ? [info.model, info.effort].filter(Boolean).join(" · ")
+                  : tool === "codex"
+                    ? "Codex"
+                    : tool === "claude"
+                      ? "Claude"
+                      : ""}
+              </span>
             </span>
             {info?.measured_at && (
-              <details className="text-xs text-text-secondary">
-                <summary aria-label="Usage and limits" className="cursor-pointer list-none p-2">
-                  {info.tokens != null && info.context ? Math.round((100 * info.tokens) / info.context) + "%" : "Usage"}
+              <details className="contents text-xs text-text-secondary [&::details-content]:order-last [&::details-content]:min-w-0 [&::details-content]:basis-full [&:not([open])::details-content]:hidden">
+                <summary
+                  aria-label={
+                    contextShare
+                      ? "Last turn used " + contextShare + " of context. Show usage details"
+                      : "Usage and limits"
+                  }
+                  className="cursor-pointer list-none p-2 whitespace-nowrap"
+                >
+                  {contextShare ? (
+                    <>
+                      <span className="@[318px]:hidden">Usage</span>
+                      <span className="hidden @[318px]:inline">{contextShare} of context</span>
+                    </>
+                  ) : (
+                    "Usage"
+                  )}
                 </summary>
-                <div className="absolute bottom-full right-0 z-30 mb-2 rounded-lg border border-surface-700 bg-surface-850 p-3 shadow-xl">
+                <div className="order-last mt-1 basis-full border-t border-surface-700 px-1.5 pt-2 pb-0.5 leading-relaxed">
                   {info.tokens != null && (
                     <p>
-                      {tool === "claude" ? "Input tokens" : "Last turn tokens"} · {info.tokens}
-                      {info.context ? " / " + info.context : ""}
+                      {contextShare
+                        ? `Last turn · ${info.tokens} of ${info.context} context tokens (${contextShare})`
+                        : (tool === "claude" ? "Input tokens" : "Last turn tokens") + " · " + info.tokens}
                     </p>
                   )}
                   {info.weekly != null && <p>Weekly used · {info.weekly}%</p>}

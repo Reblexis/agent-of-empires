@@ -1,8 +1,10 @@
-import { useId, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { CodeXml, ChevronDown, SlidersHorizontal } from "lucide-react";
+import { memo, type ReactElement, startTransition, useId, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CodeXml, ChevronDown, Maximize2, Minimize2, Minus, Plus, SlidersHorizontal } from "lucide-react";
 import {
   getForYouHtml,
   answerForYou,
+  checkForYouReceipt,
+  type ReplyReceipt,
   closeForYou,
   getGlobalForYou,
   type GlobalForYouItem,
@@ -13,6 +15,7 @@ import { PastedImageChips } from "./PastedImageChips";
 import { answerMessage } from "../lib/forYou";
 import { clearForYouDraft, forYouDrafts, saveForYouDraft } from "../lib/forYouDrafts";
 import { requestOpenSession } from "../lib/sessionRoute";
+import { safeGetItem, safeSetItem } from "../lib/safeStorage";
 import { ago } from "../lib/forYouChart";
 import { ForYouBody } from "./ForYouBody";
 
@@ -27,12 +30,14 @@ const ORDER: ForYouItem["state"][] = ["answer", "info", "done"];
 /** A long For you or Done body folds past this height; a Needs you body always shows whole. */
 const FOLD_PX = 480;
 
+const clock = new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit" });
+
 function timeOf(iso: string): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return Number.isNaN(d.getTime()) ? "" : clock.format(d);
 }
 
-function Body({ text, foldable }: { text: string; foldable: boolean }) {
+const Body = memo(function Body({ text, foldable }: { text: string; foldable: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [tall, setTall] = useState(false);
   const [open, setOpen] = useState(false);
@@ -69,12 +74,41 @@ function Body({ text, foldable }: { text: string; foldable: boolean }) {
       )}
     </div>
   );
-}
+});
 
 function Interactive({ sessionId, revision, title }: { sessionId: string; revision: string; title: string }) {
   const id = useId();
   const [html, setHtml] = useState<string | null>(null);
   const [open, setOpen] = useState(true);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const resize = useRef<HTMLButtonElement>(null);
+  const [zoom, setZoom] = useState(100);
+  const [maximized, setMaximized] = useState(false);
+
+  // Moving the iframe into a portal would reload it. Promote the same dialog
+  // to the browser's top layer and reserve its inline space while it's there.
+  function setSize(full: boolean) {
+    const panel = dialog.current!;
+    panel.close();
+    if (full) panel.showModal();
+    else panel.show();
+    setZoom(100);
+    setMaximized(full);
+    resize.current?.focus({ preventScroll: true });
+  }
+
+  useEffect(() => {
+    if (!maximized) return;
+    function restore(event: MessageEvent) {
+      if (frame.current && event.source === frame.current.contentWindow && event.data === "restore-preview") {
+        setSize(false);
+      }
+    }
+    window.addEventListener("message", restore);
+    return () => window.removeEventListener("message", restore);
+  }, [maximized]);
+
   useEffect(() => {
     const controller = new AbortController();
     void getForYouHtml(sessionId, revision, controller.signal).then((text) => {
@@ -84,36 +118,117 @@ function Interactive({ sessionId, revision, title }: { sessionId: string; revisi
   }, [sessionId, revision]);
   if (!html) return null;
   return (
-    <section className="my-px overflow-hidden rounded-md border border-surface-700 bg-surface-900">
-      <button
-        type="button"
-        aria-controls={id}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="flex min-h-[38px] w-full cursor-pointer items-center gap-2 bg-white/[.02] px-2.5 text-xs font-medium text-text-secondary hover:bg-surface-800 md:min-h-[34px] md:px-3"
+    <div className={maximized ? "my-px h-[302px]" : "my-px"}>
+      <dialog
+        open
+        ref={dialog}
+        role={maximized ? "dialog" : "group"}
+        aria-label={title}
+        onCancel={(event) => {
+          event.preventDefault();
+          setSize(false);
+        }}
+        className={`m-0 flex w-full max-w-none flex-col overflow-hidden bg-surface-900 p-0 text-text-secondary ${maximized ? "fixed inset-0 h-dvh max-h-none border-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]" : "static rounded-md border border-surface-700"}`}
       >
-        <CodeXml size={15} aria-hidden />
-        Interactive
-        <span className="ml-auto font-normal">{open ? "Hide" : "Show"}</span>
-        <ChevronDown size={14} aria-hidden className={`motion-safe:transition-transform ${open ? "" : "-rotate-90"}`} />
-      </button>
-      <div
-        id={id}
-        inert={!open}
-        className={`grid motion-safe:transition-[grid-template-rows] motion-safe:duration-[240ms] motion-safe:ease-out ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
-      >
-        <div className="min-h-0 overflow-hidden">
-          <iframe
-            title={title}
-            src="/assets/for-you.html"
-            sandbox="allow-scripts"
-            referrerPolicy="no-referrer"
-            className={`block h-[260px] w-full border-0 border-t border-surface-700 ${open ? "" : "invisible"}`}
-            onLoad={(event) => event.currentTarget.contentWindow?.postMessage(html, "*")}
-          />
+        <header className="flex h-10 shrink-0 items-center gap-2 bg-white/[.02] text-xs font-medium">
+          <button
+            type="button"
+            aria-controls={id}
+            aria-expanded={open}
+            disabled={maximized}
+            onClick={() => setOpen(!open)}
+            className="flex h-full min-w-0 flex-1 items-center gap-2 px-2.5 enabled:cursor-pointer enabled:hover:bg-surface-800 md:px-3"
+          >
+            <CodeXml size={15} aria-hidden />
+            <span className={maximized ? "max-[370px]:hidden" : ""}>Interactive</span>
+            {!maximized && (
+              <>
+                <span className="ml-auto font-normal">{open ? "Hide" : "Show"}</span>
+                <ChevronDown
+                  size={14}
+                  aria-hidden
+                  className={`motion-safe:transition-transform ${open ? "" : "-rotate-90"}`}
+                />
+              </>
+            )}
+          </button>
+          {maximized && (
+            <div className="flex h-full shrink-0 items-stretch [&>button]:cursor-pointer [&>button]:px-3 [&>button:enabled:hover]:bg-surface-800 [&>button:disabled]:opacity-40">
+              <button type="button" aria-label="Zoom out" disabled={zoom <= 50} onClick={() => setZoom(zoom - 25)}>
+                <Minus size={16} aria-hidden />
+              </button>
+              <button
+                type="button"
+                aria-label="Reset zoom"
+                title="Reset zoom"
+                className="font-mono"
+                onClick={() => setZoom(100)}
+              >
+                {zoom}%
+              </button>
+              <button type="button" aria-label="Zoom in" disabled={zoom >= 300} onClick={() => setZoom(zoom + 25)}>
+                <Plus size={16} aria-hidden />
+              </button>
+            </div>
+          )}
+          {open && (
+            <button
+              type="button"
+              ref={resize}
+              aria-label={maximized ? "Restore preview" : "Maximize preview"}
+              title={maximized ? "Restore preview" : "Maximize preview"}
+              onClick={() => setSize(!maximized)}
+              className="flex h-full cursor-pointer items-center gap-2 border-l border-surface-700 px-3 hover:bg-surface-800 hover:text-text-primary"
+            >
+              {maximized ? (
+                <>
+                  <Minimize2 size={16} aria-hidden />
+                  Restore
+                </>
+              ) : (
+                <Maximize2 size={16} aria-hidden />
+              )}
+            </button>
+          )}
+        </header>
+        <div
+          id={id}
+          inert={!open}
+          className={
+            maximized
+              ? "grid min-h-0 flex-1 grid-rows-[1fr]"
+              : `grid motion-safe:transition-[grid-template-rows] motion-safe:duration-[240ms] motion-safe:ease-out ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`
+          }
+        >
+          <div
+            className={
+              zoom > 100 ? "min-h-0 min-w-0 overflow-auto overscroll-contain" : "min-h-0 min-w-0 overflow-hidden"
+            }
+          >
+            <iframe
+              style={
+                zoom === 100
+                  ? undefined
+                  : {
+                      transform: `scale(${zoom / 100})`,
+                      transformOrigin: "top left",
+                      // Give a reduced document enough layout space to fill the viewer.
+                      width: zoom < 100 ? `${10000 / zoom}%` : undefined,
+                      height: zoom < 100 ? `${10000 / zoom}%` : undefined,
+                    }
+              }
+              ref={frame}
+              title={title}
+              src="/assets/for-you.html"
+              sandbox="allow-scripts"
+              referrerPolicy="no-referrer"
+              className={`block ${maximized ? "h-full" : "h-[260px]"} w-full border-0 border-t border-surface-700 ${open ? "" : "invisible"}`}
+              onLoad={(event) => event.currentTarget.contentWindow?.postMessage(html, "*")}
+            />
+          </div>
         </div>
-      </div>
-    </section>
+      </dialog>
+    </div>
   );
 }
 
@@ -153,6 +268,11 @@ function Item({
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
+    // Reading scrollHeight after a style write forces layout for every empty card.
+    if (!draft) {
+      el.style.height = "";
+      return;
+    }
     el.style.height = "auto";
     el.style.height = `${Math.max(44, el.scrollHeight + 2)}px`;
   }, [draft, order]);
@@ -309,7 +429,7 @@ function Item({
       )}
       {error && !readOnly && (
         <p role="alert" className="text-xs text-status-error">
-          Not sent: {error}
+          {error.startsWith("Delivery unknown") ? error : `Not sent: ${error}`}
         </p>
       )}
     </li>
@@ -318,6 +438,92 @@ function Item({
 
 function identity(item: GlobalForYouItem) {
   return item.session_id + ":" + item.posted_at;
+}
+
+// Keep the same keyed children while adding cards so typing can interrupt a long initial render.
+// A lane change or fresh snapshot must show its full order without dropping an already mounted draft.
+function InitialCards({ children, snapshot }: { children: ReactElement[]; snapshot: GlobalForYouItem[] | null }) {
+  const batch = 12;
+  const [initial, setInitial] = useState(() => (children.length > batch ? snapshot : null));
+  const [limit, setLimit] = useState(batch);
+  if (initial && initial !== snapshot) setInitial(null);
+  useEffect(() => {
+    if (!initial) return;
+    const frame = requestAnimationFrame(() => {
+      startTransition(() => {
+        if (limit + batch >= initial.length) setInitial(null);
+        else setLimit(limit + batch);
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [initial, limit]);
+  return initial && initial === snapshot ? children.slice(0, limit) : children;
+}
+
+type Receipt = ReplyReceipt & { owner: string; title: string; n: number; posted: string; time: string };
+const labels = { queued: "Queued", received: "Received", sent: "Sent", unknown: "Delivery unknown" };
+
+function loadReceipts(key: string): Receipt[] {
+  try {
+    const rows = JSON.parse(safeGetItem(key) ?? "[]") as Receipt[];
+    return rows.filter(
+      (r) =>
+        r &&
+        Object.hasOwn(labels, r.stage) &&
+        typeof r.owner === "string" &&
+        typeof r.title === "string" &&
+        typeof r.posted === "string" &&
+        typeof r.time === "string" &&
+        typeof r.n === "number" &&
+        (!r.digest || typeof r.digest === "string"),
+    );
+  } catch {
+    return [];
+  }
+}
+
+function ReceiptRow({ receipt: r, update }: { receipt: Receipt; update: (stage?: Receipt["stage"]) => void }) {
+  const [checking, setChecking] = useState(false);
+  return (
+    <div className="flex items-center gap-2 border-b border-surface-700 pb-2 text-xs">
+      <div className="min-w-0 flex-1">
+        <div role="status" className="text-text-primary">
+          <span className={r.stage === "received" ? "text-status-running" : "text-status-waiting"}>
+            <span aria-hidden>{r.stage === "received" ? "✓ " : r.stage === "queued" ? "◷ " : ""}</span>
+            <span>{labels[r.stage]}</span>
+          </span>{" "}
+          · <time dateTime={r.time}>{new Date(r.time).toLocaleTimeString([], { hour12: false })}</time>
+        </div>
+        <div className="flex gap-1 font-mono text-text-secondary">
+          <span className="truncate" title={r.title}>
+            {r.title}
+          </span>
+          {r.n > 0 && <span className="shrink-0">· #{r.n}</span>}
+        </div>
+      </div>
+      {r.digest && r.stage !== "received" && (
+        <button
+          className="h-9 cursor-pointer px-2 text-text-secondary hover:text-text-primary"
+          disabled={checking}
+          onClick={async () => {
+            setChecking(true);
+            const stage = await checkForYouReceipt(r.owner, r.posted, r.digest!).catch(() => "unknown" as const);
+            setChecking(false);
+            update(stage);
+          }}
+        >
+          {checking ? "Checking…" : "Check"}
+        </button>
+      )}
+      <button
+        className="size-9 cursor-pointer text-text-secondary hover:text-text-primary"
+        aria-label="Dismiss receipt"
+        onClick={() => update()}
+      >
+        ×
+      </button>
+    </div>
+  );
 }
 
 export function ForYouPane({
@@ -337,6 +543,14 @@ export function ForYouPane({
   const [global, setGlobal] = useState(true);
   const [now, setNow] = useState(() => Date.now());
   const [failed, setFailed] = useState(false);
+  const receiptKey = "aoe.forYouReceipts." + (profile ?? "");
+  const [saved, setSaved] = useState(() => ({ key: receiptKey, rows: loadReceipts(receiptKey) }));
+  const receipts = saved.key === receiptKey ? saved.rows : loadReceipts(receiptKey);
+  const changeReceipts = (apply: (rows: Receipt[]) => Receipt[]) => {
+    const rows = apply(safeGetItem(receiptKey) === null ? receipts : loadReceipts(receiptKey));
+    safeSetItem(receiptKey, JSON.stringify(rows));
+    setSaved({ key: receiptKey, rows });
+  };
   const version = useRef(0);
   const scroll = useRef<HTMLDivElement>(null);
   const offsets = useRef(new Map<string, number>());
@@ -425,6 +639,29 @@ export function ForYouPane({
           );
         })}
       </div>
+      {!readOnly && (
+        <div className="max-h-[30%] shrink-0 overflow-y-auto px-3">
+          {receipts
+            .filter((r) => global || r.owner === sessionId)
+            .map((r) => {
+              const matches = (other: Receipt) =>
+                other.owner === r.owner && other.posted === r.posted && other.time === r.time;
+              return (
+                <ReceiptRow
+                  key={r.owner + r.posted + r.time}
+                  receipt={r}
+                  update={(stage) =>
+                    changeReceipts((rows) =>
+                      stage
+                        ? rows.map((row) => (matches(row) ? { ...row, stage } : row))
+                        : rows.filter((row) => !matches(row)),
+                    )
+                  }
+                />
+              );
+            })}
+        </div>
+      )}
       <div
         ref={scroll}
         onScroll={(e) => offsets.current.set(view, e.currentTarget.scrollTop)}
@@ -467,34 +704,52 @@ export function ForYouPane({
                 </li>
               );
             })}
-          {[...gone, ...(items ?? [])].map((item) => {
-            const key = identity(item);
-            const isGone = !open.has(key);
-            const owner = item.session_id;
-            return (
-              <Item
-                key={key}
-                item={isGone ? { ...item, state: "answer" } : item}
-                gone={isGone}
-                order={positions.get(key)}
-                global={global}
-                readOnly={readOnly}
-                savedDraft={drafts.get(key) ?? ""}
-                now={now}
-                onDraft={(text) => saveForYouDraft(owner, item, text)}
-                onAnswer={async (text) => {
-                  const err = await answerForYou(owner, item.posted_at, answerMessage(item.line, text));
-                  if (!err) drop(item);
-                  return err;
-                }}
-                onClose={async (how) => {
-                  const err = isGone ? null : await closeForYou(owner, item.posted_at, how);
-                  if (!err) drop(item);
-                  return err;
-                }}
-              />
-            );
-          })}
+          {items && (
+            <InitialCards snapshot={global ? items : null}>
+              {[...gone, ...items].map((item) => {
+                const key = identity(item);
+                const isGone = !open.has(key);
+                const owner = item.session_id;
+                return (
+                  <Item
+                    key={key}
+                    item={isGone ? { ...item, state: "answer" } : item}
+                    gone={isGone}
+                    order={positions.get(key)}
+                    global={global}
+                    readOnly={readOnly}
+                    savedDraft={drafts.get(key) ?? ""}
+                    now={now}
+                    onDraft={(text) => saveForYouDraft(owner, item, text)}
+                    onAnswer={async (text) => {
+                      const time = new Date().toISOString();
+                      const result = await answerForYou(owner, item.posted_at, answerMessage(item.line, text));
+                      if (typeof result === "string") return result;
+                      const receipt = {
+                        ...result,
+                        owner,
+                        title: item.session_title,
+                        n: item.n,
+                        posted: item.posted_at,
+                        time,
+                      };
+                      changeReceipts((rows) => [
+                        receipt,
+                        ...rows.filter((r) => r.owner !== owner || r.posted !== item.posted_at),
+                      ]);
+                      drop(item);
+                      return null;
+                    }}
+                    onClose={async (how) => {
+                      const err = isGone ? null : await closeForYou(owner, item.posted_at, how);
+                      if (!err) drop(item);
+                      return err;
+                    }}
+                  />
+                );
+              })}
+            </InitialCards>
+          )}
         </ol>
       </div>
     </div>

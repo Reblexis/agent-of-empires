@@ -150,6 +150,7 @@ impl Instance {
         storage: &crate::session::storage::Storage,
         restart: bool,
     ) -> Result<()> {
+        let woke_codex = self.is_dormant_host_codex() && self.status != Status::Error;
         let generation = self.lifecycle_generation;
         let committed = storage.update(|instances, _groups| {
             let Some(stored) = instances.iter_mut().find(|instance| instance.id == self.id) else {
@@ -167,6 +168,13 @@ impl Instance {
             if restart && stored.agent_session_id == self.agent_session_id {
                 stored.resume_probe_failed_sid = self.resume_probe_failed_sid.clone();
             }
+            if woke_codex {
+                anyhow::ensure!(
+                    stored.agent_session_id == self.agent_session_id,
+                    "Codex wake held: recorded thread changed during resume"
+                );
+                stored.idle_dormant_since = None;
+            }
             stored.first_launch_names_agent = false;
             stored.release_lifecycle_reservation_if_owned(LifecycleOperation::Launch, generation);
             Ok(true)
@@ -177,7 +185,24 @@ impl Instance {
             self.id
         );
         self.lifecycle_reservation = None;
+        if woke_codex {
+            self.idle_dormant_since = None;
+        }
         self.first_launch_names_agent = false;
+        Ok(())
+    }
+
+    fn check_codex_wake(&self) -> Result<()> {
+        if self.is_dormant_host_codex() && self.resume_intent.is_default() {
+            anyhow::ensure!(
+                self.agent_session_id
+                    .as_deref()
+                    .is_some_and(|id| Uuid::parse_str(id).is_ok())
+                    && self.resume_probe_failed_sid != self.agent_session_id
+                    && !self.force_fresh_next_launch,
+                "Codex wake held: original thread missing, invalid or failed to resume"
+            );
+        }
         Ok(())
     }
 
@@ -193,6 +218,9 @@ impl Instance {
             let Some(stored) = instances.iter_mut().find(|instance| instance.id == self.id) else {
                 return Ok(());
             };
+            if operation == LifecycleOperation::Launch {
+                stored.check_codex_wake()?;
+            }
             let generation = stored
                 .try_acquire_lifecycle_reservation(operation, Self::LIFECYCLE_RESERVATION_TTL, now)
                 .map_err(|error| match error {
@@ -310,7 +338,13 @@ impl Instance {
                 return Err(error);
             }
         };
+        let wake = self.is_dormant_host_codex() && self.resume_intent.is_default();
+        let original = wake.then(|| self.conversation_state());
         self.reconcile_from_disk();
+        if original.is_some_and(|state| !state.matches(self) || !self.is_dormant_host_codex()) {
+            self.release_blocked_launch(storage);
+            anyhow::bail!("Codex wake held: original thread changed during launch");
+        }
         if let Err(blocked) = self.ensure_startable() {
             self.release_blocked_launch(storage);
             return Err(blocked.into());

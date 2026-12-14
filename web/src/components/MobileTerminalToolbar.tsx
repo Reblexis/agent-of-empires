@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { useHoldRepeat } from "../hooks/useHoldRepeat";
 import { readClipboardText } from "../lib/clipboard";
 import { invalidateRetainedImeContext } from "../lib/mobileKeyboardProxy";
@@ -15,6 +15,7 @@ function execCommandPaste(): boolean {
 }
 
 interface Props {
+  children?: ReactNode;
   /** The configured row, in order. */
   keys: readonly ToolbarKeyId[];
   sendData: (data: string) => boolean;
@@ -33,7 +34,7 @@ interface Props {
 
 // Uniform key caps: a framed surface reads as a key, and one height, label size, and icon weight keep the row calm.
 const KEY_BASE =
-  "flex-1 min-w-0 h-10 flex items-center justify-center rounded-md border shadow-[inset_0_-1px_0_rgb(0_0_0/0.3)] transition-colors duration-75 select-none touch-manipulation [-webkit-touch-callout:none]";
+  "flex-[1_0_34px] min-w-0 h-10 flex items-center justify-center rounded-md border shadow-[inset_0_-1px_0_rgb(0_0_0/0.3)] transition-colors duration-75 select-none touch-manipulation [-webkit-touch-callout:none]";
 const KEY_CLASS = `${KEY_BASE} border-surface-700/70 bg-surface-800 text-text-primary active:bg-surface-700 active:border-surface-600`;
 const LATCHED_KEY_CLASS = `${KEY_BASE} border-brand-500/80 bg-brand-600/30 text-brand-400`;
 // Compose is the primary action: a neutral cap with an accent glyph, so it never reads as latched.
@@ -85,9 +86,10 @@ function RepeatKey({ spec, onSend }: { spec: ToolbarKeySpec; onSend: (data: stri
   );
 }
 
-/** One row of the user's configured terminal keys above the soft keyboard. */
+/** Terminal keys and touch controls above the soft keyboard. */
 export function MobileTerminalToolbar({
   keys,
+  children,
   sendData,
   sendPaste,
   onCompose,
@@ -214,9 +216,12 @@ export function MobileTerminalToolbar({
     }
   };
 
-  if (keys.length === 0) return null;
+  if (!keys.length && !children) return null;
   // The soft keyboard's return key covers Enter only while it is up; a full row has no room for it.
-  const row = compact && keys.length < MAX_TOOLBAR_KEYS && !keys.includes("enter") ? [...keys, "enter" as const] : keys;
+  const row =
+    compact && keys.length > 0 && keys.length < MAX_TOOLBAR_KEYS && !keys.includes("enter")
+      ? [...keys, "enter" as const]
+      : keys;
   return (
     <div
       // The parent drops its home-indicator padding for this bar (index.css .home-indicator-clearance), so the bar
@@ -224,15 +229,16 @@ export function MobileTerminalToolbar({
       // keys keep all of it. Without, they drop to 8px less than the inset and move in from the rounded corners.
       data-terminal-toolbar
       data-compact={compact || undefined}
-      className={`shrink-0 flex items-center gap-1.5 pt-1.5 bg-surface-900 border-t border-surface-700/50 ${
+      className={`shrink-0 flex flex-wrap justify-end items-center gap-x-1.5 gap-y-3 pt-1.5 bg-surface-900 border-t border-surface-700/50 ${
         compact
-          ? "px-[max(0.5rem,calc(env(safe-area-inset-bottom)*0.7))] pb-[max(0.375rem,calc(env(safe-area-inset-bottom)-0.5rem))] [&_button]:h-9 [&_svg]:size-4 [&_span]:text-[11px]"
+          ? "px-[max(0.5rem,calc(env(safe-area-inset-bottom)*0.7))] pb-[max(0.375rem,calc(env(safe-area-inset-bottom)-0.5rem))] [&>button]:h-9 [&>button_svg]:size-4 [&>button_span]:text-[11px]"
           : "px-2 pb-[calc(env(safe-area-inset-bottom)+0.375rem)]"
       }`}
       // Prevent toolbar taps from stealing focus away from the proxy input.
       onMouseDown={(e) => e.preventDefault()}
     >
       {row.map((id) => renderKey(toolbarKeySpec(id)))}
+      {children && <div className={`flex shrink-0 items-center gap-1.5 ${compact ? "h-9" : "h-10"}`}>{children}</div>}
     </div>
   );
 }

@@ -152,36 +152,74 @@ impl Activity {
         if self.chars >= 64000 {
             return;
         }
-        let mut lines = Vec::new();
+        let mut detail = Detail::default();
+        let limit = (64000 - self.chars).min(8000);
+        let mut text = String::new();
+        let mut remaining = limit;
+        let mut push = |prefix: &str, line: &str| {
+            for c in prefix
+                .chars()
+                .chain(line.chars())
+                .chain(std::iter::once('\n'))
+                .take(remaining)
+            {
+                text.push(c);
+                remaining -= 1;
+            }
+            remaining > 0
+        };
+        let modern = matches!(
+            result["type"].as_str(),
+            Some("FileChange" | "CommandExecution")
+        );
+        if modern {
+            detail.status = result["status"]
+                .as_str()
+                .map(|s| s.chars().take(64).collect());
+        }
         if let Some(hunks) = result["structuredPatch"].as_array() {
-            for hunk in hunks.iter().take(40) {
-                if let Some(rows) = hunk["lines"].as_array() {
-                    lines.extend(rows.iter().take(400).filter_map(Value::as_str));
-                }
-            }
-            if !lines.is_empty() {
+            let mut rows = hunks
+                .iter()
+                .take(40)
+                .filter_map(|h| h["lines"].as_array())
+                .flat_map(|lines| lines.iter().take(400).filter_map(Value::as_str))
+                .peekable();
+            if rows.peek().is_some() {
                 if let Some(path) = result["filePath"].as_str() {
-                    lines.insert(0, path);
+                    push("", path);
+                }
+                for row in rows {
+                    if !push("", row) {
+                        break;
+                    }
                 }
             }
-        } else if result["type"] == "patch_apply_end" && result["success"] == true {
+        } else if (result["type"] == "patch_apply_end" && result["success"] == true)
+            || (result["type"] == "FileChange" && result["status"] == "completed")
+        {
             if let Some(changes) = result["changes"].as_object() {
                 for (path, change) in changes.iter().take(40) {
                     if let Some(diff) = change["unified_diff"].as_str() {
-                        lines.extend([path.as_str(), diff]);
+                        push("", path);
+                        push("", diff);
+                    } else if let Some(content) = change["content"].as_str() {
+                        let sign = match change["type"].as_str() {
+                            Some("add") => "+",
+                            Some("delete") => "-",
+                            _ => continue,
+                        };
+                        push("", path);
+                        for row in content.lines() {
+                            if !push(sign, row) {
+                                break;
+                            }
+                        }
                     }
                 }
             }
         }
-        let mut detail = Detail::default();
-        if !lines.is_empty() {
-            let limit = (64000 - self.chars).min(8000);
-            let text: String = lines
-                .into_iter()
-                .flat_map(|line| line.chars().chain(std::iter::once('\n')))
-                .take(limit)
-                .collect();
-            self.chars += text.chars().count();
+        if !text.is_empty() {
+            self.chars += limit - remaining;
             detail.diff = Some(text);
         }
         if let Some(child) = result["agentId"]
@@ -193,7 +231,7 @@ impl Activity {
                 .as_str()
                 .map(|s| s.chars().take(64).collect());
         }
-        if detail.child.is_some() || detail.diff.is_some() {
+        if detail.child.is_some() || detail.diff.is_some() || detail.status.is_some() {
             self.details.insert(id.to_owned(), detail);
         }
     }
@@ -203,6 +241,7 @@ impl Activity {
 // bounded excerpts across intervening prompts and chunk boundaries.
 #[derive(Default)]
 struct Activity {
+    waits: std::collections::HashMap<String, String>,
     details: std::collections::HashMap<String, Detail>,
     results: std::collections::HashMap<String, String>,
     chars: usize,
@@ -248,19 +287,43 @@ impl Activity {
             "tool_use" | "function_call" | "custom_tool_call" => {
                 if let Some(name) = item["name"].as_str() {
                     let result = id.and_then(|id| self.results.remove(id));
-                    if name == "spawn_agent" {
-                        if let (Some(id), Some(data)) = (
-                            id,
-                            result
-                                .as_deref()
-                                .and_then(|s| serde_json::from_str::<Value>(s).ok()),
-                        ) {
-                            self.detail(id, &data);
-                        }
-                    }
-                    let detail = id
+                    let mut detail = id
                         .and_then(|id| self.details.remove(id))
                         .unwrap_or_default();
+                    if kind == "function_call" && matches!(name, "spawn_agent" | "wait_agent") {
+                        if let Some(data) = result
+                            .as_deref()
+                            .and_then(|s| serde_json::from_str::<Value>(s).ok())
+                        {
+                            if name == "spawn_agent" {
+                                if let Some(child) = data["agent_id"]
+                                    .as_str()
+                                    .filter(|s| !s.is_empty() && s.len() <= 128)
+                                {
+                                    detail.child = Some(child.to_owned());
+                                    detail.status = self.waits.remove(child);
+                                }
+                            } else if let Some(states) = data["status"].as_object() {
+                                // A wait result is newer than its launch. Keep the latest report per child.
+                                for (child, state) in states {
+                                    let status = state.as_str().or_else(|| {
+                                        let map = state.as_object()?;
+                                        if map.len() != 1 {
+                                            return None;
+                                        }
+                                        map.keys().next().map(String::as_str)
+                                    });
+                                    if let Some(status) =
+                                        status.filter(|s| s.len() <= 64 && child.len() <= 128)
+                                    {
+                                        self.waits
+                                            .entry(child.clone())
+                                            .or_insert_with(|| status.to_owned());
+                                    }
+                                }
+                            }
+                        }
+                    }
                     self.calls.push(ChatTool {
                         name: name.to_owned(),
                         result,
@@ -340,7 +403,10 @@ pub fn read_tail(tool: &str, path: &Path, count: usize) -> Reading {
                                 if (entry["type"] == "assistant" && item["type"] == "tool_use")
                                     || (entry["type"] == "user" && item["type"] == "tool_result")
                                 {
-                                    if items.len() == 1 && item["type"] == "tool_result" {
+                                    if items.len() == 1
+                                        && item["type"] == "tool_result"
+                                        && item["is_error"] != true
+                                    {
                                         if let Some(id) = item["tool_use_id"].as_str() {
                                             activity.detail(id, &entry["toolUseResult"]);
                                         }
@@ -355,11 +421,22 @@ pub fn read_tail(tool: &str, path: &Path, count: usize) -> Reading {
                 "codex" => {
                     if entry["type"] == "response_item" {
                         activity.observe(&entry["payload"]);
-                    } else if entry["type"] == "event_msg"
-                        && entry["payload"]["type"] == "patch_apply_end"
-                    {
-                        if let Some(id) = entry["payload"]["call_id"].as_str() {
-                            activity.detail(id, &entry["payload"]);
+                    } else if entry["type"] == "event_msg" {
+                        let payload = &entry["payload"];
+                        let item = &payload["item"];
+                        if payload["type"] == "patch_apply_end" {
+                            if let Some(id) = payload["call_id"].as_str() {
+                                activity.detail(id, payload);
+                            }
+                        } else if payload["type"] == "item_completed"
+                            && matches!(
+                                item["type"].as_str(),
+                                Some("FileChange" | "CommandExecution")
+                            )
+                        {
+                            if let Some(id) = item["id"].as_str() {
+                                activity.detail(id, item);
+                            }
                         }
                     }
                     codex_message(&entry)
@@ -690,6 +767,42 @@ mod tests {
             assert_eq!(rows[1]["tools"], json!([{"name":"Read","result":"readme"}]));
             assert!(!rows.to_string().contains("private"));
         }
+    }
+
+    #[test]
+    fn only_completed_file_changes_count_as_applied_and_waits_match_the_child() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("chat.jsonl");
+        let mut entries = vec![
+            json!({"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"edit"}]}}),
+        ];
+        for (id, status) in [("c", "completed"), ("d", "failed"), ("e", "declined")] {
+            entries.push(json!({"type":"response_item","payload":{"type":"function_call","name":"exec_command","call_id":id}}));
+            entries.push(json!({"type":"event_msg","payload":{"type":"item_completed","item":{"type":"FileChange","id":id,"status":status,"changes":{"x":{"type":"update","unified_diff":"-old\n+new"},"y":{"type":"add","content":"one\ntwo\n"},"z":{"type":"delete","content":"gone\n"}}}}}));
+        }
+        for (id, name, output) in [
+            ("s", "spawn_agent", json!({"agent_id":"child"})),
+            ("w", "wait_agent", json!({"status":{"child":"running"}})),
+            (
+                "v",
+                "wait_agent",
+                json!({"status":{"child":{"completed":"ok"},"other":{"errored":"bad"}}}),
+            ),
+            ("t", "exec_command", json!({"status":{"child":"running"}})),
+        ] {
+            entries.push(json!({"type":"response_item","payload":{"type":"function_call","name":name,"call_id":id}}));
+            entries.push(json!({"type":"response_item","payload":{"type":"function_call_output","call_id":id,"output":output.to_string()}}));
+        }
+        std::fs::write(&path, lines(&entries)).unwrap();
+        let read = read_tail("codex", &path, 10);
+        let calls = &read.messages[0].tools;
+        let diff = calls[0].diff.as_deref().unwrap();
+        for part in ["x\n-old\n+new", "y\n+one\n+two", "z\n-gone"] {
+            assert!(diff.contains(part), "{diff}");
+        }
+        assert!(calls[1].diff.is_none() && calls[2].diff.is_none());
+        assert_eq!(calls[1].status.as_deref(), Some("failed"));
+        assert_eq!(calls[3].status.as_deref(), Some("completed"));
     }
 
     #[test]

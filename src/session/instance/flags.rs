@@ -61,12 +61,27 @@ impl Instance {
         }
     }
 
-    /// Stamp `last_accessed_at` to the current time AND wake the session from any sink state.
+    pub(super) fn is_dormant_host_codex(&self) -> bool {
+        self.is_idle_dormant()
+            && self.tool == "codex"
+            && !self.is_structured()
+            && !self.is_sandboxed()
+    }
+
+    // Selection may precede launch. Keep the wake guard until a successful
+    // launch commit, including when a peer records the selection first.
+    pub(super) fn clear_dormancy_on_touch(&mut self) {
+        if !self.is_dormant_host_codex() {
+            self.idle_dormant_since = None;
+        }
+    }
+
+    /// Stamp recency and clear sinks that do not require a confirmed launch.
     pub fn touch_last_accessed(&mut self) {
         self.last_accessed_at = Some(Utc::now());
         self.archived_at = None;
         self.snoozed_until = None;
-        self.idle_dormant_since = None;
+        self.clear_dormancy_on_touch();
     }
 
     /// Stamp recency after input reached a live pane. Callers stamp after releasing the lock

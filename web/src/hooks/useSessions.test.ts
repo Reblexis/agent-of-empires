@@ -3,6 +3,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { usePendingSetting } from "../components/sidebar/usePendingSetting";
 import { useSessions } from "./useSessions";
 import * as api from "../lib/api";
 import type { SessionResponse } from "../lib/types";
@@ -86,6 +87,27 @@ describe("useSessions / a refresh that changes nothing re-renders nothing", () =
     await act(async () => void vi.advanceTimersByTime(3000));
     expect(result.current.sessions).toBe(first);
     expect(result.current.workspaceOrdering).toBe(firstOrdering);
+  });
+
+  it("avoids dashboard lag on repeated identical polls but reconciles a saved pick", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(api, "fetchSessions").mockImplementation(() =>
+      Promise.resolve({ sessions: [row("a")], workspace_ordering: [] }),
+    );
+    const dashboard = renderHook(() => useSessions());
+    const pick = renderHook(() => usePendingSetting("old", async () => true, vi.fn()));
+    const tick = async (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    await tick(0);
+    const first = dashboard.result.current;
+    await tick(3000);
+    expect(dashboard.result.current).toBe(first);
+    await act(async () => pick.result.current[1]("new"));
+    expect(pick.result.current[0]).toBe("new");
+    await tick(3000);
+    expect(pick.result.current[0]).toBe("old");
+    const settled = dashboard.result.current;
+    await tick(3000);
+    expect(dashboard.result.current).toBe(settled);
   });
 
   it("replaces only the session that changed", async () => {

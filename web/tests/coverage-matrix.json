@@ -8,7 +8,7 @@
       "risk": "high",
       "specs": ["tests/for-you-html.spec.ts"],
       "components": ["web/src/components/ForYouPane.tsx", "web/src/components/WorkspaceViews.tsx"],
-      "notes": "Inline sandbox isolation, touch, saved replies, replacement and text fallback."
+      "notes": "Sandbox isolation, maximize, zoom, pan and restore in both lanes by touch and keyboard, saved replies, replacement and text fallback."
     },
     {
       "id": "right-panel.remember-current-tab",
@@ -229,12 +229,17 @@
       "id": "terminal.live-scroll-anchor",
       "kind": "mocked-playwright",
       "risk": "medium",
-      "specs": ["tests/live-terminal-scroll-anchor.spec.ts", "src/components/live-terminal/pacing.test.ts"],
+      "specs": [
+        "tests/live-terminal-scroll-anchor.spec.ts",
+        "src/components/live-terminal/pacing.test.ts",
+        "src/hooks/useLiveTerminal.history.test.ts"
+      ],
       "components": [
         "web/src/components/MobileLiveTerminal.tsx",
         "web/src/components/live-terminal/pacing.ts",
         "web/src/hooks/useLiveTerminal.ts",
-        "web/src/lib/liveHistory.ts"
+        "web/src/lib/liveHistory.ts",
+        "web/src/lib/liveScrollMemory.ts"
       ]
     },
     {
@@ -459,6 +464,7 @@
     },
     {
       "id": "terminal.compose-and-keys",
+      "notes": "Joystick edge touches stay on the pad when the controls wrap above navigation.",
       "kind": "mocked-playwright",
       "risk": "high",
       "specs": [
@@ -474,6 +480,8 @@
         "web/src/components/LiveTerminalView.tsx",
         "web/src/components/MobileTerminalToolbar.tsx",
         "web/src/components/ArrowJoystick.tsx",
+        "web/src/components/KeyboardFab.tsx",
+        "web/src/components/live-terminal/useLiveEdgeScroll.ts",
         "web/src/components/settings/MobileKeysSettings.tsx",
         "web/src/components/TerminalSettings.tsx",
         "web/src/hooks/useHoldRepeat.ts",
@@ -1085,12 +1093,26 @@
       "components": ["web/src/components/live-terminal/TermRow.tsx", "web/src/lib/liveTermLines.ts"]
     },
     {
+      "id": "workspace.mobile-planner-navigation",
+      "notes": "Planner errors can be read and dismissed while the wrapped toolbar and all five workspace buttons remain usable.",
+      "kind": "mocked-playwright",
+      "risk": "high",
+      "specs": ["tests/mobile-planner-navigation.spec.ts"],
+      "components": ["web/src/components/Toasts.tsx", "web/src/components/WorkspaceViews.tsx"]
+    },
+    {
       "id": "terminal.session-chat-switch",
-      "notes": "Tool results open independently inside activity and stay open across Terminal switches.",
+      "notes": "Tool results stay open across Terminal switches. Desktop and phone keep the live prompt and cursor at the same screen position after a switch or history refill. Planner errors leave phone navigation and terminal keys usable.",
       "kind": "mocked-playwright",
       "risk": "high",
       "specs": ["tests/session-chat.spec.ts"],
-      "components": ["web/src/components/TerminalView.tsx", "web/src/components/ReadingPane.tsx"]
+      "components": [
+        "web/src/components/Toasts.tsx",
+        "web/src/components/MobileLiveTerminal.tsx",
+        "web/src/components/LiveTerminalView.tsx",
+        "web/src/components/TerminalView.tsx",
+        "web/src/components/ReadingPane.tsx"
+      ]
     },
     {
       "id": "terminal.session-chat",
@@ -1471,6 +1493,7 @@
     },
     {
       "id": "dashboard.session-list-polls-do-not-overlap",
+      "notes": "Identical polls skip dashboard commits while post-save reads still reconcile pending sidebar settings.",
       "kind": "vitest",
       "risk": "medium",
       "specs": ["src/hooks/useSessions.test.ts"],
@@ -5032,6 +5055,8 @@
       "risk": "medium",
       "specs": [
         "src/components/__tests__/ForYouPane.test.tsx",
+        "src/lib/api.test.ts",
+        "src/lib/fetchInterceptor.test.ts",
         "src/components/__tests__/ForYouBody.test.tsx",
         "src/lib/__tests__/paneLayout.test.ts",
         "src/lib/__tests__/forYouColumn.test.ts",
@@ -5039,6 +5064,7 @@
       ],
       "components": [
         "web/src/components/ForYouPane.tsx",
+        "web/src/lib/fetchInterceptor.ts",
         "web/src/components/ForYouBody.tsx",
         "web/src/lib/forYouChart.ts",
         "web/src/lib/forYouDrafts.ts",
@@ -5049,7 +5075,7 @@
         "web/src/lib/usePastedImages.ts",
         "web/src/components/AskPage.tsx"
       ],
-      "notes": "Every field that sends to a session (For you boxes on Needs you and For you items, the ask page, the Read view) takes pasted images as thumbnails and sends their paths. Global and This session preserve one card across lanes, even with matching timestamps across owners: items in order, answer and Done close them, read-only hides both; an answer being typed is kept across reloads and when its item leaves the queue; one tap from Read and Terminal on the phone; items grouped by kind, each with its numeric score, and a body's chart, diff and checklist blocks drawn."
+      "notes": "Long queues show initial cards first and retain drafts. Empty answer boxes skip layout measurement and cleared drafts shrink. Every field that sends to a session (For you boxes on Needs you and For you items, the ask page, the Read view) takes pasted images as thumbnails and sends their paths. Server and network errors show one inline explanation without a duplicate toast. Queued receipts persist across both views and reloads. Checking delivery requires original thread evidence and never resends. Global and This session preserve one card across lanes, even with matching timestamps across owners: items in order, answer and Done close them, read-only hides both; an answer being typed is kept across reloads and when its item leaves the queue; one tap from Read and Terminal on the phone; items grouped by kind, each with its numeric score, and a body's chart, diff and checklist blocks drawn."
     }
   ]
 }

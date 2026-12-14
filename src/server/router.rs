@@ -172,6 +172,10 @@ pub(super) fn build_router(state: Arc<AppState>) -> Router {
             get(api::get_for_you_html),
         )
         .route(
+            "/api/sessions/{id}/for-you/receipt/{posted_at}/{digest}",
+            get(api::get_for_you_receipt),
+        )
+        .route(
             "/api/sessions/{id}/for-you/answer",
             post(api::post_for_you_answer),
         )

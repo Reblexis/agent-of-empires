@@ -18,6 +18,27 @@ An explicit `-p` selects that profile instead. The same access rules apply as in
 This session. Both lanes use the original session ID and posting time for
 drafts, replies, attachments and closing. A change in one applies to both.
 
+In a long Global queue, the first cards are usable while the rest load. All
+cards appear automatically in order, in small batches that preserve any answer already started.
+Opening or reordering the queue does not measure empty answer boxes. A draft
+grows to fit its text up to a third of the screen and shrinks when cleared.
+Refreshing the queue reuses unchanged card bodies.
+
+A reply leaves a dismissible receipt below the tabs in both views, with the
+original owner, card number and submission time. Receipts stay in this browser
+and profile across reloads. They do not count as open items. Seen and Done
+never create receipts. Queued means accepted for delivery. Sent means handed
+to a terminal. Received requires the exact reply in the original Codex
+thread history. None of these states means read. Check looks up a queued
+Codex reply without submitting or starting anything. Missing proof shows
+Delivery unknown. A failed or uncertain send keeps the draft.
+An explicit Codex queue rejection says the queue rejected the reply. Only
+a busy lifecycle lock suggests trying again shortly. A lost acknowledgment
+stays unknown. Neither a rejection nor a missing acknowledgment triggers
+another submission. An answer or receipt check that fails with a server or
+network error gives one explanation beside the draft or receipt. No generic
+error toast duplicates it.
+
 Global sorts by descending effective score, then newest first, then session
 ID and descending item number. The local score applies unless Daily goals
 sets a Global score. A local edit leaves that override intact. Reset uses
@@ -143,7 +164,13 @@ The file lives separately under `for-you/<session id>/` until replaced,
 removed or evicted with the item.
 
 On desktop and phone the document opens below the text. Hide and Show
-preserve its state. Replies and card actions remain outside it, usable even
+preserve its state. In Global and This session, Maximize preview fills the
+available screen. The expanded toolbar zooms only the document, from 50%
+to 300% in 25-point steps. Scroll to reach magnified content. The percentage
+resets zoom to 100%. Restore or Escape returns to the same card and scroll
+position at inline size, even from inside the preview. Only the expanded
+viewer can request its own restoration. Resizing keeps the running document
+and reply draft intact and never sends a reply or marks the card Seen. Replies and card actions remain outside it, usable even
 when the document fails. Inline styles, scripts, SVG, canvas and embedded
 data work in a sandbox without dashboard access, persistent browser
 storage, network resources, form submission, popups or outer navigation.
@@ -203,8 +230,8 @@ a message from you naming the item: `Re "<line>": <answer>`.
 - **A Codex session takes the answer as one delivery.** An answer to a
   Codex session goes into its native input with a delivery ID fixed by the
   item, so sending the same item's answer again, after a failure or a lost
-  reply, delivers it once. An answer that cannot be delivered says why under
-  the box, in the words of the failure; the item stays open and the draft
+  reply, delivers it once. A delivery failure or missing confirmation appears under
+  the box, without a traceback; the item stays open and the draft
   stays in the box.
 - **Pictures.** An image pasted into the box, or several, uploads at once
   and shows inside the box above the text as a small thumbnail, with a
@@ -263,8 +290,11 @@ The [Inbox](session-inbox.md) keeps its own rules.
   returns the current attachment as plain text, or 404 if unavailable.
 - `POST /api/sessions/{id}/for-you/answer` with `{"posted_at", "message"}`:
   delivers the message as above and closes that item as answered if it is
-  still open; `{"sent": true, "queued": <held for an empty input>}`; `400` for
-  an empty message.
+  still open. A success returns `sent`, `queued`, `stage` and, for queued
+  Codex replies, the message digest. Empty messages return 400.
+- `GET /api/sessions/{id}/for-you/receipt/{posted_at}/{digest}` checks the
+  original Codex delivery ID and content against the journal and native
+  queue or history. It returns queued, received or unknown.
 - `POST /api/sessions/{id}/for-you/close` with `{"posted_at", "how": "seen" |
   "done" | "answered"}`: closes that item; `400` for anything else, `404` for
   an unknown item.

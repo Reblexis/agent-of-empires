@@ -16,6 +16,7 @@ function owner(sessionId, options) {
   const matches = rows.filter(row => row.id === sessionId);
   if (matches.length !== 1) fail('Exactly one current owner is required');
   const row = matches[0];
+  if (row.idle_dormant_since != null) fail('Dormant Codex owner must wake before delivery');
   if (row.tool !== 'codex' || row.trashed_at || row.archived_at ||
       !['running', 'idle', 'waiting'].includes(row.status)) {
     fail('Owner must be a live, unarchived native Codex session');
@@ -43,8 +44,10 @@ class Rpc {
       if (!pending) return;
       this.pending.delete(value.id);
       clearTimeout(pending.timer);
-      if (value.error) pending.reject(new Error(`Native RPC rejected ${pending.method}`));
-      else pending.resolve(value.result);
+      if (value.error) {
+        const code = Number.isSafeInteger(value.error.code) ? ` (${value.error.code})` : '';
+        pending.reject(new Error(`Native RPC rejected ${pending.method}${code}`));
+      } else pending.resolve(value.result);
     });
   }
   rejectPending(message) {
@@ -268,7 +271,20 @@ async function withLifecycle(packet, options, action) {
   const source = 'const AOE_EMBEDDED_SOURCE=' + JSON.stringify(SELF_SOURCE) + ';\n' +
     SELF_SOURCE.replace(/^#![^\n]*\n/, '') +
     '\nmodule.exports.workerMain().catch(e=>{console.error(e.message);process.exitCode=1;});';
-  const launcher = 'import fcntl,os,sys; fcntl.flock(3,fcntl.LOCK_EX|fcntl.LOCK_NB); os.execv(sys.argv[1],sys.argv[1:])';
+  // Wait only before exec. Re-running the worker could replay an uncertain send.
+  const launcher = `
+import fcntl, os, signal, sys
+def busy(signum, frame):
+    sys.exit("Session is busy. Try again shortly.")
+signal.signal(signal.SIGALRM, busy)
+try:
+    signal.alarm(2)
+    fcntl.flock(3, fcntl.LOCK_EX)
+    signal.alarm(0)
+    os.execv(sys.argv[1], sys.argv[1:])
+except OSError:
+    sys.exit("Lifecycle delivery unavailable.")
+`;
   let child;
   try { child = spawn('python3', ['-c', launcher, process.execPath, '-e', source],
     {stdio: ['pipe', 'pipe', 'pipe', fd, 'ipc']}); }
@@ -283,7 +299,7 @@ async function withLifecycle(packet, options, action) {
     child.once('close', code => {
       clearTimeout(timer);
       if (timedOut) { reject(new Error('Lifecycle delivery timed out; retain original ID and uncertain journal')); return; }
-      if (code !== 0) { reject(new Error('Lifecycle delivery locked or unavailable: ' + stderr.trim())); return; }
+      if (code !== 0) { reject(new Error(stderr.trim() || 'Lifecycle delivery unavailable.')); return; }
       try { resolve(JSON.parse(stdout)); } catch { reject(new Error('Lifecycle delivery receipt unavailable; retain original ID')); }
     });
     child.stdin.end(JSON.stringify({packet, options, action}));
@@ -301,12 +317,30 @@ async function workerMain() {
   const disconnected = () => process.exit(75);
   process.on('disconnect', disconnected);
   try {
-    const receipt = action === 'interrupt' ? await interruptLocked(packet, options) : await deliverLocked(packet, options);
+    const receipt = action === 'interrupt' ? await interruptLocked(packet, options) :
+      options.receiptOnly ? await inspectLocked(packet, options) : await deliverLocked(packet, options);
     await new Promise(resolve => process.stdout.write(JSON.stringify(receipt), resolve));
   } finally {
     process.removeListener('disconnect', disconnected);
     if (process.connected) process.disconnect();
   }
+}
+
+// A status check can observe a queued message, but must never activate it.
+async function inspectLocked({sessionId, threadId, deliveryId, textSha256}, options) {
+  const file = path.join(options.stateDir, hash(deliveryId) + '.json');
+  const journal = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const original = journal.identity;
+  if (owner(sessionId, options).agent_session_id !== threadId || original.sessionId !== sessionId ||
+      original.threadId !== threadId || original.deliveryId !== deliveryId || original.images ||
+      original.store !== fs.realpathSync(options.store) || hash(original.text) !== textSha256 ||
+      !['acknowledged', 'sending'].includes(journal.state)) fail('Receipt identity unavailable');
+  const input = nativeInput(original, options, journal);
+  const rpc = await connect(options, threadId);
+  try {
+    const match = await reconcile(rpc, original, input);
+    return {deliveryId, textSha256, disposition: match?.disposition || 'unknown'};
+  } finally { rpc.close(); }
 }
 
 async function deliverLocked(packet, options) {
@@ -390,15 +424,19 @@ async function check(sessionId, options) {
 async function main(args) {
     const flags = {};
     for (let i = 0; i < args.length; i += 2) {
-      if (!['--packet', '--interrupt-turn', '--check', '--store', '--state-dir', '--sessions-file', '--ws-module'].includes(args[i]) || !args[i + 1]) fail('Supply named operator arguments');
+      if (!['--packet', '--interrupt-turn', '--receipt', '--check', '--store', '--state-dir', '--sessions-file', '--ws-module'].includes(args[i]) || !args[i + 1]) fail('Supply named operator arguments');
       flags[args[i]] = args[i + 1];
     }
     const options = {store: flags['--store'] || path.join(os.homedir(), '.codex'),
       stateDir: flags['--state-dir'], sessionsFile: flags['--sessions-file'] || path.join(os.homedir(), '.config/agent-of-empires/profiles/main/sessions.json'),
       wsModule: flags['--ws-module'] || 'ws', timeoutMs: 5000};
     if (flags['--interrupt-turn']) {
-      if (flags['--interrupt-turn'] !== '-' || flags['--packet'] || flags['--check']) fail('Interrupt requires its own private input');
+      if (flags['--interrupt-turn'] !== '-' || flags['--receipt'] || flags['--packet'] || flags['--check']) fail('Interrupt requires its own private input');
       console.log(JSON.stringify(await interrupt(JSON.parse(fs.readFileSync(0,'utf8')),options)));
+    } else if (flags['--receipt']) {
+      if (flags['--receipt'] !== '-' || flags['--packet'] || flags['--check']) fail('Receipt checks require stdin only');
+      const packet = JSON.parse(fs.readFileSync(0, 'utf8'));
+      console.log(JSON.stringify(await deliver(packet, {...options, receiptOnly: true})));
     } else if (flags['--check']) console.log(JSON.stringify(await check(flags['--check'], options)));
     else {
       if (!flags['--packet'] || !options.stateDir) fail('A private packet and durable state directory are required');

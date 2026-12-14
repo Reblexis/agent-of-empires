@@ -20,7 +20,7 @@ Scrolling never waits on the server:
 - Scrolling through the copy is the browser's own scroll, with no request to the server. Only the initial download reserves blank lines for pending history. The scroll range ends at the oldest available line once the download finishes. A jump within downloaded history shows the destination rows on the first paint. Changing the sidebar width keeps the same line at the top when the text scale changes. While a replacement downloads after a resize or burst of output, a reader keeps the last complete view. Returning to live shows the newest screen immediately, even during the download.
 - The copy is downloaded again whenever it can no longer be shown to match the pane: the history was cleared, the pane's width changed (tmux re-wraps its history), or more output arrived between two frames than a frame covers, at most once every 2 seconds. A download held back by that limit starts when the limit has passed, even when the pane prints nothing more: a session that has gone quiet never keeps blank lines where its history is. A copy that matches is never thrown away, including across a reconnect.
 - A line is never lost or shown twice, however much an agent prints at once: a long reply always reads from its first line. New lines are placed by the frame's count of history lines when the lines agree with it. When they do not (the history is full and the count stops moving, tmux drops its oldest tenth at once, or the live stream and the download count history differently, since the stream keeps its own 2000 lines and the download reads tmux), they are placed only by an overlap of at least half the frame's history lines, since a few lines (a blank row, a repeated tool line) can match by chance. Anything shorter downloads the copy again.
-- While you are scrolled up, your reading position stays where it is when a new turn prints, however much arrives at once and even when the agent prints an earlier reply again below it; the view follows the newest line only when you were already at the bottom, and the "Back to live" pill takes you there.
+- Returning from Chat keeps the same history line at the same offset while the terminal adjusts to a new viewport height. A shorter history during redraw gets one refresh interval to recover before replacing the saved view. While you are scrolled up, your reading position stays where it is when a new turn prints, however much arrives at once and even when the agent prints an earlier reply again below it; the view follows the newest line only when you were already at the bottom, and the "Back to live" pill takes you there.
 - New output never empties the view above it: a message arriving while you read leaves every line before it in place. A downloaded copy stays whole as new lines join it, so it is not downloaded again only because the live stream counts more history than tmux kept.
 
 A full-screen app on the alternate screen keeps its history inside the app, not in tmux, so there is nothing to download, and each scroll step is forwarded to the app and waits a round trip. Claude Code (with `"tui": "fullscreen"`) and Codex (by default) are such apps. To keep their history in tmux, and so get local scrolling and local typing echo for them, turn on `claude_inline_tui` and `codex_inline_tui`: aoe then starts Claude with its inline renderer and Codex with `--no-alt-screen`, without touching your own agent settings. Either applies when the session's agent starts or restarts.
@@ -114,7 +114,7 @@ The phone renders the same live view, tuned for touch:
 
 - **Scrolling** is the browser's own, over the pane's real scrollback. For a full-screen agent, whose scrollback lives inside the app, a drag is forwarded as wheel input, one line at a time and paced to the app's redraws.
 - **Selection** is native: long-press to select and copy.
-- **Typing** goes back over the same WebSocket. A paste of any length arrives whole: it is split across several `send-keys` calls of at most 512 bytes each, because tmux 3.7 rejects a command with more than 1000 arguments ("command too long") and each byte is one argument. Tapping the terminal opens the soft keyboard, except in a full-screen app with mouse support, where a tap is a click; the floating keyboard button toggles it either way. The key row adds Esc, Tab, a `Ctrl` toggle, paste, and compose by default, and ends with Enter while the soft keyboard is closed if the row has room; pick and order its keys under Settings > Terminal. Toolbar key sequences consume the one-shot Ctrl modifier, including Enter, Ctrl+C, and held repeats. Drag the joystick above the keyboard button for arrow keys. Compose opens a text box for dictation, autocorrect, and long-press paste, and sends the text as one paste. Its **Picture** button attaches a screenshot or photo from the phone: each chosen image is uploaded exactly like an image pasted on a desktop (the session's `.aoe-pasted-images/`), an image over 4 MB is first scaled down to fit, and its path is added to the message, so the agent reads it as an image. An image that cannot be uploaded adds nothing and says so. Opening the keyboard never resizes the agent's pane.
+- **Typing** goes back over the same WebSocket. A paste of any length arrives whole: it is split across several `send-keys` calls of at most 512 bytes each, because tmux 3.7 rejects a command with more than 1000 arguments ("command too long") and each byte is one argument. Tapping the terminal opens the soft keyboard, except in a full-screen app with mouse support, where a tap is a click; the keyboard button toggles it either way. The keyboard button and optional joystick sit alongside the terminal keys, clear of the terminal text at every font size. When the controls wrap or return to one row, the live view stays at the bottom and a reader in history keeps their place. The key row adds Esc, Tab, a `Ctrl` toggle, paste, and compose by default, and ends with Enter while the soft keyboard is closed if the row has room; pick and order its keys under Settings > Terminal. Toolbar key sequences consume the one-shot Ctrl modifier, including Enter, Ctrl+C, and held repeats. Drag the joystick for arrow keys. A tap anywhere on the pad, including its edge, leaves the terminal and nearby controls unchanged. Compose opens a text box for dictation, autocorrect, and long-press paste, and sends the text as one paste. Its **Picture** button attaches a screenshot or photo from the phone: each chosen image is uploaded exactly like an image pasted on a desktop (the session's `.aoe-pasted-images/`), an image over 4 MB is first scaled down to fit, and its path is added to the message, so the agent reads it as an image. An image that cannot be uploaded adds nothing and says so. Opening the keyboard never resizes the agent's pane.
 - **Pinch** adjusts the font size, resizing the pane once the gesture ends.
 
 ### Chat
@@ -123,6 +123,10 @@ Desktop and phone default to **Chat** for Claude and Codex terminal sessions.
 **Chat** and **Terminal** show the same session, process and conversation.
 The browser remembers the choice. Switching keeps the chat draft, attachments,
 history and reading position. Chat does not connect or resize the terminal.
+On phones, the key row follows soft keyboard visibility.
+On desktop and phone, the live prompt line and cursor keep their exact screen
+position when returning from Chat with the same pane size and the keyboard closed.
+Changing focus or loading more history above the prompt preserves that position.
 The header names the selected session. The workspace provides For you when
 its navigation is visible. Opening For you also keeps the chat draft.
 The mobile Chat shortcut returns from Terminal to the selected conversation.
@@ -140,13 +144,20 @@ Activity expands to show recorded tool names. Each tool with a recorded result
 opens independently to show the text matched by call ID.
 Results are plain text, capped at 2,000 characters each and 64,000 per reading.
 Tool arguments, binary content and unrelated results are excluded.
-Chat shows recorded Claude edit hunks and successful Codex patch results,
-plus child identifiers and status when the matching agent result reports them.
+Chat updates open activity as the session records results. It shows successful
+Claude edit hunks and completed Codex edits, additions and deletions. Failed or
+rejected changes never appear as applied. A child run shows its reported ID and
+the latest matching status from a launch or wait result.
 It never infers an applied edit from the requested change. Model, effort,
 token counts and usage limits show only values reported by the selected
-conversation, with the time of the reading. **Stop** interrupts only the displayed Codex turn. It requires a writable
+conversation, with the time of the reading. The model wraps. Usage expands
+below the controls and labels last-turn tokens as a share of the reported
+context window. Narrow composers keep the percentage inside Usage. **Stop** interrupts only the displayed Codex turn. It requires a writable
 terminal session, a declared native store, its verified thread and the same
-in-progress turn under the session lifecycle lock. A stale turn, unconfirmed
+in-progress turn under the session lifecycle lock. When the dashboard says idle
+but Codex still reports an open turn, Stop verifies that turn with Codex
+and Send next stays unavailable. Both solid and hollow bullets on the Codex
+Working line indicate activity. A stale turn, unconfirmed
 outcome or unsupported client stays in Terminal. No stop sends keystrokes,
 stops the session or starts a process in its pane. Changing models uses Terminal. Chat follows changes to the recorded transcript while
 active. An unchanged transcript does not replace the displayed history.
@@ -159,10 +170,15 @@ its delivery ID and cannot be edited or moved until reconciled. Native
 receipts are read-only. Nothing in the local queue sends automatically.
 
 Select message or activity text to quote it beside the attachment button or from its menu.
+On narrow screens the shortcut temporarily takes the model label’s space.
+Both quote actions capture the transcript selection before touch changes focus.
+Only the draft changes. Quoting never queues or sends a prompt.
+The composer grows to fit a quote up to its height limit, then scrolls to the caret.
 Escape clears the selection. Undo restores the previous draft until the next edit.
 Each selected line appends to the draft as a quote. Recorded activity shows
 each call separately with selectable child IDs and added and removed lines.
-Calls with details expand independently. The phone
+The activity summary shows elapsed time when available, otherwise the call count.
+Only calls with recorded details expand. A child ID alone implies no status. The phone
 keyboard can dictate text. Codex offers `$` completion from installed skill
 roots for Codex on this host. Choosing a skill inserts text. It never sends.
 Claude slash commands remain in Terminal.

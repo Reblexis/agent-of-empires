@@ -50,12 +50,13 @@ export function ArrowJoystick({ onArrow }: { onArrow: (sequence: string) => void
     timerRef.current = setTimeout(tick, JOYSTICK_FIRST_REPEAT_MS);
   }, [emit]);
 
-  // The drawer swipe listens on window, so the pad's touches stop here.
+  // Stop drawer swipes here. A native click listener also makes the pad a tap
+  // target for Chromium, which otherwise redirects edge touches to nearby buttons.
   useEffect(() => {
     const pad = padRef.current;
     if (!pad) return;
-    const stop = (e: TouchEvent) => e.stopPropagation();
-    const types = ["touchstart", "touchmove", "touchend", "touchcancel"] as const;
+    const stop = (e: Event) => e.stopPropagation();
+    const types = ["touchstart", "touchmove", "touchend", "touchcancel", "click"] as const;
     for (const type of types) pad.addEventListener(type, stop, { passive: true });
     return () => {
       for (const type of types) pad.removeEventListener(type, stop);
@@ -100,7 +101,7 @@ export function ArrowJoystick({ onArrow }: { onArrow: (sequence: string) => void
       role="group"
       aria-label="Arrow keys joystick"
       data-arrow-joystick
-      className="absolute right-2 bottom-[60px] z-10 w-12 h-12 rounded-full bg-surface-800/90 border border-surface-700/30 shadow-lg backdrop-blur-sm flex items-center justify-center select-none [-webkit-touch-callout:none]"
+      className="relative shrink-0 w-12 h-12 rounded-full bg-surface-800/90 border border-surface-700/30 shadow-lg backdrop-blur-sm flex items-center justify-center select-none [-webkit-touch-callout:none]"
       // No scroll, pinch, or double-tap zoom may start on the pad.
       style={{ touchAction: "none" }}
       // Keep focus on the terminal input, so the keyboard stays as it was.

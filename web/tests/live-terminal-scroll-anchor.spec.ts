@@ -1,3 +1,4 @@
+import { clickSidebarSession, openMobileSidebar } from "./helpers/sidebar";
 import type { Page } from "@playwright/test";
 import { test, expect } from "./helpers/mockedTest";
 import { makeLiveFrame, mockTerminalApis } from "./helpers/terminal-mocks";
@@ -230,4 +231,54 @@ test("Codex scrollback does not blink blank or clip during history refresh", asy
   await page.mouse.up();
   await expect.poll(rowHeight).toBeLessThan(originalHeight);
   await expect.poll(() => topLine(page)).toBe(before);
+});
+
+test.describe("phone history", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("row 255 stays in place after Chat changes the terminal height", async ({ page }) => {
+    const line = lineKinds[0].line;
+    const handle = await mockTerminalApis(page, { tool: "codex", liveHistory: HISTORY, liveHistoryLine: line });
+    await page.route("**/api/sessions/*/reading?*", (r) =>
+      r.fulfill({ json: { available: true, messages: [{ role: "user", offset: 1, text: "Check the log" }] } }),
+    );
+    await page.goto("/");
+    await openMobileSidebar(page);
+    await clickSidebarSession(page, "pinch-test");
+    const open = page.getByTestId("reading-show-terminal");
+    await open.tap();
+    await handle.waitForLiveReady();
+    const total = HISTORY + handle.livePaneRows.at(-1)!;
+    const publish = (history = total - handle.livePaneRows.at(-1)!) =>
+      handle.pushLiveFrame({
+        ...makeLiveFrame({ rows: handle.livePaneRows.at(-1)!, history, window: 4000, line }),
+        cols: handle.livePaneCols.at(-1)!,
+      });
+    // Control the first streamed frame on each reconnect so a fast reply cannot mask a lost anchor.
+    await publish();
+    const el = scroller(page);
+    await el.hover();
+    await page.mouse.wheel(0, -850);
+    await expect(page.locator("[data-live-cursor]")).toHaveCount(0);
+    await el.evaluate((n) => (n.scrollTop = n.scrollHeight / 2));
+    await expect.poll(() => lineOffset(page, "0255")).not.toBeNull();
+    await el.evaluate((n, offset) => (n.scrollTop += offset + 4), (await lineOffset(page, "0255"))!);
+    await expect.poll(() => topLine(page)).toBe("0255");
+    const before = (await lineOffset(page, "0255"))!;
+    for (const height of [892, 844]) {
+      const rows = handle.livePaneRows.at(-1);
+      await page.getByTestId("terminal-show-reading").tap();
+      await expect(el).toHaveCount(0);
+      await page.setViewportSize({ width: 390, height });
+      await open.tap();
+      await expect.poll(() => handle.livePaneRows.at(-1)).not.toBe(rows);
+      await expect.poll(() => topLine(page)).toBe("0255");
+      // A pane repaint may briefly report a complete history shorter than the saved row.
+      await publish(189);
+      expect(await topLine(page)).toBe("0255");
+      await publish();
+      await expect.poll(() => topLine(page)).toBe("0255");
+      expect(Math.abs((await lineOffset(page, "0255"))! - before)).toBeLessThan(1);
+      await expect(page.locator("[data-live-cursor]")).toHaveCount(0);
+    }
+  });
 });

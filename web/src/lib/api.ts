@@ -2388,19 +2388,52 @@ export function getGlobalForYou(signal?: AbortSignal): Promise<{ items: GlobalFo
   return fetchJson("/api/for-you", { signal, cache: "no-store" });
 }
 
-/** Answer a For you item: the message is delivered without waiting on the terminal's input box and
- *  the item, if still open, closes as answered. Null on success, else the error. */
-export async function answerForYou(id: string, postedAt: string, message: string): Promise<string | null> {
+export type ReplyReceipt = { stage: "queued" | "sent" | "received" | "unknown"; digest?: string };
+
+export async function checkForYouReceipt(id: string, postedAt: string, digest: string): Promise<ReplyReceipt["stage"]> {
+  const result = await fetchJson<{ stage: string }>(
+    `/api/sessions/${encodeURIComponent(id)}/for-you/receipt/${encodeURIComponent(postedAt)}/${encodeURIComponent(digest)}`,
+    { cache: "no-store" },
+  );
+  return result?.stage === "received" || result?.stage === "queued" ? result.stage : "unknown";
+}
+
+export async function answerForYou(id: string, postedAt: string, message: string): Promise<ReplyReceipt | string> {
+  const unknown = "Delivery unknown. Your draft is here.";
   try {
-    const reply = await send(
+    const { ok, payload } = await send(
       `/api/sessions/${encodeURIComponent(id)}/for-you/answer`,
       jsonInit("POST", { posted_at: postedAt, message }),
     );
-    return reply.ok
-      ? null
-      : (stringField(reply.payload, "message") ?? stringField(reply.payload, "error") ?? `HTTP ${reply.status}`);
+    if (!ok) {
+      // Older servers put the same lifecycle prefix on every worker failure.
+      if (
+        payload?.error === "native_queue_rejected" ||
+        (payload?.error === "native_delivery_held" &&
+          /Native RPC rejected thread\/queue\/add(?: \(-?\d+\))?$/.test(stringField(payload, "message") ?? ""))
+      )
+        return "Codex rejected the reply. Your draft is here.";
+      if (
+        payload?.error === "native_delivery_held" &&
+        stringField(payload, "message")?.endsWith("Session is busy. Try again shortly.")
+      )
+        return "Session is busy. Try again shortly.";
+      if (
+        ["message_empty", "session_not_found", "session_not_ready", "read_only"].includes(
+          stringField(payload, "error") ?? "",
+        )
+      )
+        return stringField(payload, "message") ?? "Session unavailable.";
+      return unknown;
+    }
+    if (payload?.sent !== true) return unknown;
+    const stage = payload.stage;
+    if (stage === "received" || stage === "sent") return { stage };
+    if (stage === "queued") return { stage: "queued", digest: stringField(payload, "digest") };
+    // A legacy success proves acceptance only.
+    return stage === undefined ? { stage: "queued" } : unknown;
   } catch {
-    return "network_error";
+    return unknown;
   }
 }
 

@@ -97,7 +97,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div className="fixed bottom-4 right-4 z-[80] flex flex-col gap-2 max-w-[92vw] sm:max-w-sm">
+      <div className="fixed bottom-4 right-4 z-[80] flex flex-col gap-2 max-w-[92vw] sm:max-w-sm max-[660px]:bottom-auto max-[660px]:top-[calc(8.5rem+env(safe-area-inset-top))] max-[660px]:max-h-[25dvh] max-[660px]:overflow-y-auto">
         {toasts.map((t) => {
           const clickable = !!t.sessionId || !!t.href;
           const onToastClick = () => {
@@ -117,9 +117,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               key={t.id}
               role={t.kind === "error" ? "alert" : "status"}
               onClick={clickable ? onToastClick : undefined}
-              className={`flex items-start gap-2 px-3 py-2 rounded-md border shadow-lg animate-slide-up text-sm ${
+              className={`flex items-start max-[660px]:items-center gap-2 px-3 py-2 rounded-md border shadow-lg animate-slide-up text-sm ${
                 t.kind === "error"
-                  ? "bg-status-error/10 border-status-error/40 text-status-error"
+                  ? "bg-status-error/10 max-[660px]:bg-surface-800 border-status-error/40 text-status-error max-[660px]:text-text-primary"
                   : "bg-surface-800 border-surface-700 text-text-primary"
               } ${clickable ? "cursor-pointer hover:bg-surface-700 transition-colors" : ""}`}
             >
@@ -129,7 +129,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   e.stopPropagation();
                   dismiss(t.id);
                 }}
-                className="text-text-dim hover:text-text-secondary cursor-pointer"
+                className="text-text-dim hover:text-text-secondary cursor-pointer max-[660px]:size-10 max-[660px]:shrink-0 max-[660px]:text-lg max-[660px]:text-text-primary"
                 aria-label="Dismiss"
               >
                 &times;

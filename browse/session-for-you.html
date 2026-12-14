@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>For you</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">For you</h1>
+</header>
+<h1 id="for-you-each-sessions-queue-of-what-it-tells-you">For you: each
+session's queue of what it tells you</h1>
+<p>Every session has two parts on the web dashboard: its
+<strong>work</strong>, the terminal, unchanged, and <strong>For
+you</strong>, the queue of what the session needs from you and what is
+useful to know. You read and answer there; the terminal still takes an
+answer too.</p>
+<p>Viktor, 2026-12-06: "each session should be split into it's work.. so
+what its' doing tand then what it wants to tell me/ have an answer from
+me on.. in thsi queu style just like in vcihal.com/io".</p>
+<h2 id="global-and-this-session">Global and This session</h2>
+<p>Global shows every open card in the current profile once, including
+older cards and hidden or inactive sessions. Global follows the profile
+reported by <code>/api/about</code>. Plain <code>aoe serve</code>
+follows the current default profile. An explicit <code>-p</code> selects
+that profile instead. The same access rules apply as in This session.
+Both lanes use the original session ID and posting time for drafts,
+replies, attachments and closing. A change in one applies to both.</p>
+<p>In a long Global queue, the first cards are usable while the rest
+load. All cards appear automatically in order, in small batches that
+preserve any answer already started. Opening or reordering the queue
+does not measure empty answer boxes. A draft grows to fit its text up to
+a third of the screen and shrinks when cleared. Refreshing the queue
+reuses unchanged card bodies.</p>
+<p>A reply leaves a dismissible receipt below the tabs in both views,
+with the original owner, card number and submission time. Receipts stay
+in this browser and profile across reloads. They do not count as open
+items. Seen and Done never create receipts. Queued means accepted for
+delivery. Sent means handed to a terminal. Received requires the exact
+reply in the original Codex thread history. None of these states means
+read. Check looks up a queued Codex reply without submitting or starting
+anything. Missing proof shows Delivery unknown. A failed or uncertain
+send keeps the draft. An explicit Codex queue rejection says the queue
+rejected the reply. Only a busy lifecycle lock suggests trying again
+shortly. A lost acknowledgment stays unknown. Neither a rejection nor a
+missing acknowledgment triggers another submission. An answer or receipt
+check that fails with a server or network error gives one explanation
+beside the draft or receipt. No generic error toast duplicates it.</p>
+<p>Global sorts by descending effective score, then newest first, then
+session ID and descending item number. The local score applies unless
+Daily goals sets a Global score. A local edit leaves that override
+intact. Reset uses the latest local score. Ranking never posts a card or
+changes the local order.</p>
+<p>Only Daily goals (<code>4de934002dfa4308</code> in the selected
+profile, identified by <code>AOE_INSTANCE_ID</code>) runs these
+commands. Neither accepts a session selector.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-you global</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-you rank <span class="op">&lt;</span>full-session-id<span class="op">&gt;</span> 12 9</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-you rank <span class="op">&lt;</span>full-session-id<span class="op">&gt;</span> 12 reset</span></code></pre></div>
+<p>The first prints the Global response as JSON. Ranking names an open
+item by its owner's full ID and item number and accepts 0 to 10 or
+<code>reset</code>.</p>
+<h2 id="the-rules">The rules</h2>
+<ol type="1">
+<li><strong>An open item is yours.</strong> It stays exactly as it is,
+the same card in the same place with the same time and your draft, until
+you answer it, press Seen or Done, or the session takes it out as
+addressed.</li>
+<li><strong>New information is a new item</strong>, added beside the
+open ones.</li>
+<li><strong>A turn with nothing new changes nothing.</strong></li>
+<li><strong>The session touches an item only by naming it</strong>: it
+edits that one item in place, any part of it, or takes it out as
+addressed.</li>
+<li><strong>An item is current, or it is gone.</strong> One that is
+addressed, or no longer matters, is taken out of the queue
+(<code>addressed</code>); one whose facts changed is updated in place.
+There is no outdated state. Addressed is the only way a session takes an
+item out: it is kept in the session's history and can be put back
+(<code>restore</code>).</li>
+</ol>
+<p>Viktor, 2026-12-09: "the point isthat blocks i havent answered or
+read / information i havent received i being delted even though it is
+still useful for me ot answer it and not outdated.. so i woul djust like
+eto fix the root ccause there", and "i can clear it if it ontains
+outdated important imformation.. or if it already has been adressed".
+Viktor, 2026-12-10: "and actually when something is adressed then it
+should be removed.. outdated shouldnt exist it either is irrelevant or
+useulless now and then it should be removed or it is in need of update
+and then it should jsut be updataed..". 6. <strong>An item's number
+never changes.</strong> It is given when the item is added and is never
+shifted or reused, so a number a session saw earlier names that same
+item or none.</p>
+<p>Viktor, 2026-12-08: "if there is a prompt repeating in fromation of
+alrady present one.. and the infromation doesn't need updating.. or it's
+not outdated it shouldn't remove it and spanw itself instead.. it should
+keep the prompt thtere and add a new prompt with the new infromation..
+because right now it just keeps refreshing too mcuh and i keep losing
+the for mes".</p>
+<h2 id="what-the-session-runs">What the session runs</h2>
+<p>Every turn ends with the state and score call (<a
+href="session-priority.md#the-session-state-and-its-color">session-priority.md</a>).
+Its line is what adds an item:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session priority 7 <span class="at">--state</span> answer                       <span class="co"># nothing new: state and score only</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session priority 7 <span class="at">--state</span> answer <span class="st">&quot;Build, change or drop the Timeline redraw&quot;</span>   <span class="co"># a new item</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-you                                         <span class="co"># the open items, with their numbers</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-you update 12 <span class="st">&quot;Build or drop the Timeline redraw&quot;</span>   <span class="co"># item #12&#39;s line, in place</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-you update 12 <span class="at">--body-file</span> card.md <span class="at">--score</span> 8         <span class="co"># its body and score</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-you addressed 14                            <span class="co"># item #14 is addressed: out of the queue</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-you restore 14                              <span class="co"># back in the queue, as it was</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-you score 11 8                              <span class="co"># item #11 now scores 8</span></span></code></pre></div>
+<ul>
+<li>Without a line the call sets the state and score and leaves the
+queue as it is. A still open question keeps the session on
+<code>answer</code> this way.</li>
+<li>A line that an open item of the same kind already says adds nothing,
+and the call says so. The same words in another case or punctuation
+count as the same line, and so does a re-wording that shares four words
+in five with every number equal. The open item takes the new score.</li>
+<li>An <code>info</code> line scored 0 adds nothing.</li>
+<li><code>update</code> edits any part of the item in place and keeps
+the rest: the line (its words), the body
+(<code>--body &lt;text&gt;</code> or
+<code>--body-file &lt;path&gt;</code>, <code>-</code> for stdin), the
+kind (<code>--state</code>), the score (<code>--score</code>) and the
+choices (<code>--option</code>, repeated, or <code>--no-options</code>).
+The item keeps its number and time, so it is the same card with the same
+draft; a new kind or score moves it in the order as any item of that
+kind and score. A card whose asks were answered or got cards of their
+own is refreshed this way, not re-posted.</li>
+</ul>
+<p>Viktor, 2026-12-09: "ok but then cant you then refresh the cards
+correspondingly", and "all the cards should be editable fully".</p>
+<ul>
+<li><code>addressed</code> takes the items out of the queue, closed as
+addressed and kept in the history; <code>restore</code> opens an item
+closed as addressed again, with its number, time and body.</li>
+<li>What the call prints after the items names <code>update</code>,
+<code>addressed</code> and <code>score</code>.</li>
+<li>A number that names no open item changes nothing and the command
+fails; <code>addressed</code> with several numbers changes all or
+none.</li>
+<li>The call prints the open items in the order they show, each with its
+number as <code>#n</code>. The commands default to the session in
+<code>$AOE_INSTANCE_ID</code>;
+<code>--session &lt;id or title&gt;</code> names another.</li>
+</ul>
+<h2 id="an-item">An item</h2>
+<ul>
+<li><strong>Kind</strong>: <code>answer</code> shows as <strong>Needs
+you</strong>, <code>info</code> as <strong>For you</strong>,
+<code>done</code> as <strong>Done</strong>.</li>
+<li><strong>Line</strong>: the call's text, the item's heading.</li>
+<li><strong>Options</strong>: the call's <code>--option</code> choices;
+tapping one answers with it.</li>
+<li><strong>Body</strong>: the reply that ended the turn the item was
+added in, whole, taken from the session's transcript: the agent's text
+after the call and before the next prompt. Until that turn ends, or when
+aoe cannot read the transcript, the item shows its line alone. A body
+the session set with <code>update</code> replaces it and is kept.</li>
+<li><strong>Score</strong>: the call's score.</li>
+<li><strong>Number</strong>: one more than the highest number the
+session's queue has given, fixed for the item's life.</li>
+</ul>
+<p>Items are kept in
+<code>&lt;app_dir&gt;/for-you/&lt;session id&gt;.json</code>, the newest
+50 per session.</p>
+<h2 id="interactive-html">Interactive HTML</h2>
+<p><code>aoe session for-you update 12 --html-file preview.html</code>
+attaches or replaces a self-contained UTF-8 document up to 2 MiB. An
+empty file removes it. The line and markdown must stand alone. They stay
+unless explicitly edited. The item keeps its number, time, choices,
+draft and attachment across unrelated edits and restore. Only the
+revision is in queue JSON and drafts. The file lives separately under
+<code>for-you/&lt;session id&gt;/</code> until replaced, removed or
+evicted with the item.</p>
+<p>On desktop and phone the document opens below the text. Hide and Show
+preserve its state. In Global and This session, Maximize preview fills
+the available screen. The expanded toolbar zooms only the document, from
+50% to 300% in 25-point steps. Scroll to reach magnified content. The
+percentage resets zoom to 100%. Restore or Escape returns to the same
+card and scroll position at inline size, even from inside the preview.
+Only the expanded viewer can request its own restoration. Resizing keeps
+the running document and reply draft intact and never sends a reply or
+marks the card Seen. Replies and card actions remain outside it, usable
+even when the document fails. Inline styles, scripts, SVG, canvas and
+embedded data work in a sandbox without dashboard access, persistent
+browser storage, network resources, form submission, popups or outer
+navigation.</p>
+<h2 id="pictures-in-an-item">Pictures in an item</h2>
+<p>The body is markdown, and the queue draws what a session wants to
+show:</p>
+<ul>
+<li><p>A <code>```chart</code> block becomes a bar chart from zero: one
+<code>label: value</code> per line, anything after the number kept as
+its unit, and an optional <code># title</code> line. A block with no
+number stays as code.</p>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode md"><code class="sourceCode markdown"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="in">```chart</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="in"># Annual return (%)</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="in">Momentum: 22.7%</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="in">Baseline: 17.1%</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span></code></pre></div></li>
+<li><p>A <code>```diff</code> block colors its added and removed lines
+and counts them.</p></li>
+<li><p>A checklist (<code>- [x]</code> / <code>- [ ]</code>) shows how
+many are done.</p></li>
+</ul>
+<h2 id="how-an-item-closes">How an item closes</h2>
+<ul>
+<li><strong>Seen</strong>: you pressed Seen on a For you or Done
+item.</li>
+<li><strong>Done</strong>: you pressed Done on a Needs you item without
+answering it.</li>
+<li><strong>Answered</strong>: you answered it from the queue.</li>
+<li><strong>Addressed</strong>: the session took it out as addressed
+(<code>restore</code> puts it back).</li>
+<li><strong>Skip</strong> on the dashboard (state <code>done</code>)
+closes every open item.</li>
+</ul>
+<h2 id="answering">Answering</h2>
+<p>Every Needs you and For you item has an answer box of its own; a Done
+item has none. You read and answer here, and a For you item often draws
+a reply.</p>
+<p>Viktor, 2026-12-09: "also the for you should support typing into an
+input field there jus tand input fiedlr subsiting the one in the
+terminal so that temrinal messages cna still coe... btw all input fields
+should support images pasting as wlell tehre".</p>
+<p>The box grows with what you write; Enter sends, Shift+Enter starts a
+new line. The answer reaches the session as a message from you naming
+the item: <code>Re "&lt;line&gt;": &lt;answer&gt;</code>.</p>
+<ul>
+<li>Once you focus an answer box, a terminal finishing startup leaves
+focus and subsequent typing in that box.</li>
+<li><strong>Sending never waits on the terminal.</strong> An answer is
+taken at once, whatever the session is doing and whatever is in its
+terminal input box. It reaches the agent the way <a
+href="send-queue.md"><code>aoe send</code></a> does: through the
+session's channel when it has one, typed at once when the terminal input
+is empty, and otherwise held in the session's send queue until that
+input is empty. Your terminal draft is never touched. Answers arrive in
+the order you sent them. While any are held, the queue says so at its
+top:
+<code>N message(s) wait until the terminal input is empty</code>.</li>
+<li><strong>A Codex session takes the answer as one delivery.</strong>
+An answer to a Codex session goes into its native input with a delivery
+ID fixed by the item, so sending the same item's answer again, after a
+failure or a lost reply, delivers it once. A delivery failure or missing
+confirmation appears under the box, without a traceback; the item stays
+open and the draft stays in the box.</li>
+<li><strong>Pictures.</strong> An image pasted into the box, or several,
+uploads at once and shows inside the box above the text as a small
+thumbnail, with a spinner until it is uploaded and an x that takes it
+out. Send adds each uploaded image's path after the text, so the agent
+reads it as an image; an image alone is an answer. An image that cannot
+be uploaded shows its thumbnail marked failed and is not sent. Images
+are uploaded the way a terminal paste is (<a
+href="web/terminal.md">terminal.md</a>), into the session's
+<code>.aoe-pasted-images/</code>.</li>
+<li><strong>A draft is never lost.</strong> What you type is saved with
+its item on every keystroke, in the browser, and is there again after
+you switch session or tab, close the panel, or reload the page. It is
+removed when the answer is sent or you close the item yourself.</li>
+<li><strong>A draft outlives its item.</strong> When an item leaves the
+queue while its box holds a draft, the item stays, marked <strong>No
+longer open</strong>, with your draft in its box. Nothing is sent for
+you: Send delivers it as the answer to that item, Discard removes
+it.</li>
+</ul>
+<h2 id="where-it-shows">Where it shows</h2>
+<p>On desktop and phone, Global opens first. Both lane buttons show
+their open counts. Switching sessions keeps the lane. Each lane
+remembers its scroll position. Global is one list without group
+headings. Each card links to its source session and shows the stable
+item number, numeric priority and time. A compact meter accompanies the
+score where it fits. An adjustment icon identifies a changed Global
+score. Switching lanes keeps the same reply, pasted images, delivery
+error and interactive document. Only successful actions remove an open
+card from both counts. Global only shows saved drafts belonging to
+sessions in the current profile.</p>
+<ul>
+<li><strong>Desktop</strong>: <strong>For you</strong> starts first in
+the shared right dock. Its tab shows the open count. Closing or moving
+it is remembered.</li>
+<li><strong>Phone</strong>: <strong>For you</strong> in the bottom bar
+shows the count and opens the queue full screen. The Chat header leaves
+this action to the workspace.</li>
+<li><strong>Session list</strong>: a row whose session has open items
+shows their number.</li>
+<li><strong>This session order</strong>: Needs you items first, then For
+you and Done items, each group under its heading with its count; within
+each, highest score first, then newest. An item shows its numeric score,
+how long ago it came, its line and its body. A long For you or Done body
+folds with <strong>Show all</strong>; a Needs you body always shows
+whole. A Needs you item has the answer box and Done; a For you item has
+the answer box and Seen; a Done item has Seen. They are hidden in
+read-only mode.</li>
+</ul>
+<p>The <a href="session-inbox.md">Inbox</a> keeps its own rules.</p>
+<h2 id="api">API</h2>
+<ul>
+<li><p><code>GET /api/for-you</code> returns the open <code>items</code>
+in Global order with the same fields as the local read plus
+<code>session_id</code>, <code>session_title</code> and effective
+<code>global_score</code>. All actions use the owner's existing
+routes.</p></li>
+<li><p><code>GET /api/sessions</code> carries <code>for_you</code> on
+each session: its number of open items.</p></li>
+<li><p><code>GET /api/sessions/{id}/for-you</code>:
+<code>{"items": [{"posted_at", "n", "state", "score", "line", "options", "body"}]}</code>,
+the open items in order; <code>body</code> is <code>null</code> until
+the turn's reply is found.</p></li>
+<li><p>An attached item includes <code>html_revision</code>.
+<code>GET /api/sessions/{id}/for-you/html/{revision}</code> returns the
+current attachment as plain text, or 404 if unavailable.</p></li>
+<li><p><code>POST /api/sessions/{id}/for-you/answer</code> with
+<code>{"posted_at", "message"}</code>: delivers the message as above and
+closes that item as answered if it is still open. A success returns
+<code>sent</code>, <code>queued</code>, <code>stage</code> and, for
+queued Codex replies, the message digest. Empty messages return
+400.</p></li>
+<li><p><code>GET /api/sessions/{id}/for-you/receipt/{posted_at}/{digest}</code>
+checks the original Codex delivery ID and content against the journal
+and native queue or history. It returns queued, received or
+unknown.</p></li>
+<li><p><code>POST /api/sessions/{id}/for-you/close</code> with
+<code>{"posted_at", "how": "seen" | "done" | "answered"}</code>: closes
+that item; <code>400</code> for anything else, <code>404</code> for an
+unknown item.</p></li>
+</ul>
+<p>Both POST routes are refused in read-only mode.</p>
+</body>
+</html>

@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Web dashboard</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Web dashboard</h1>
+</header>
+<h1 id="dashboard--workspaces">Dashboard &amp; Workspaces</h1>
+<p>The dashboard is the home screen of the web app: a workspace sidebar
+on the left, the active session in the main pane, and a top bar with
+global actions. For running the server and its auth, see the <a
+href="../web-dashboard.md">Web Dashboard overview</a>.</p>
+<p><img src="../../assets/web/dashboard.png"
+alt="The dashboard with the workspace sidebar, session summary, and status glyphs" /></p>
+<h2 id="layout">Layout</h2>
+<ul>
+<li><strong>Workspace sidebar</strong> starts at 276px. Search sits
+above Active, All and grouping. On phones, Sessions opens the full list
+and a phone without an open session starts there.</li>
+<li><strong>Main pane</strong> shows the selected session: the agent
+terminal or structured view, with the diff and paired terminal reachable
+from the top bar.</li>
+<li><strong>Top bar</strong> carries the command palette, the
+right-panel picker, and the overflow menu.</li>
+<li><strong>Home screen</strong> (no session selected) shows a count of
+running, waiting, and error sessions. It shows no Inbox: in aoe mode the
+list's colors say what needs you.</li>
+</ul>
+<p>The task path above the conversation follows the task tree through
+collapsed branches. Each ancestor with a main session links to it.</p>
+<p>Icons in the top bar open and close panes. Dock tabs show their icons
+when space permits, and a tab shows the pane's name, cut short in a
+narrow column so every tab stays in view. A tab's close button lies over
+the tab's end while the pointer is on it, so hovering never moves the
+other tabs. Diff and the starter Terminal tab are opt-in through the
+panel picker; existing layouts drop those two starter tabs once and
+disable their auto-open preferences, preserving additional terminals and
+their running shells. Manually reopened tabs stay open. Auto-open
+preferences still apply to new sessions.</p>
+<p>The right dock starts at 386px with For you, Task info and Timeline
+in one tab strip. Custom columns and bottom placement persist. Below
+1120px the right dock overlays the workspace. On wider screens a
+terminal keeps its width when the dock closes to avoid rewrapping
+scrollback.</p>
+<p>The <strong>Open in its own column</strong> button in a column's
+header moves the active tab into a new column beside it; dragging a tab
+onto a column's left or right half does the same. The bar between two
+columns drags their widths. A column collapses to a narrow strip from
+its header and opens again from that strip; a column whose last tab
+closes goes away. Columns, widths and collapse are kept with the rest of
+the layout.</p>
+<p>Viktor, 2026-12-07, on For you and Timeline: "cant we support them
+being like side to side horziontally to each other?" On the tabs: "why
+are they twice there when i hover over one it shows the close next to it
+and shifts nad its weird.. and hten aslo i still can't put multiple next
+to each other horiontally or idk how to ahieve it".</p>
+<p>The last tab you choose follows you between sessions and survives
+reload in the same browser. A destination keeps its own tab placement,
+collapse state and terminals; an absent or explicitly closed tab falls
+back to that session's active tab without reopening it. Mobile remembers
+its selected panel separately, falling back to the agent view when that
+panel is unavailable.</p>
+<h3 id="timeline-pane">Timeline pane</h3>
+<p>The <strong>Timeline</strong> tab shows the planner's now marker and
+its tasks as a tree, with expandable subtasks and the time spent and
+remaining on the current task. On desktop and phone, selecting a title
+opens <a href="#task-info">Task info</a> in place, even without a
+session. Back returns through linked tasks to the same Timeline position
+and expanded rows. Timeline and Task info share a task link. Activating
+it by click, Enter or tap selects the task’s live owner and shows its
+details. When several independent sessions own a task, its details open
+without a switch. The session count opens the command palette with only
+those owners. Each name has a unique ID prefix. Selecting a session
+switches to it. Escape closes the palette without leaving the task. With
+no owner, the current session stays selected. Back restores the previous
+task, session, scroll position and focus on the link that opened the
+child. The first Back selects the parent’s session, even when Timeline
+started in a different session. The next Back restores that original
+session. Read-only navigation grants no writes. Its top switches between
+<strong>Tasks</strong> and <strong>Replay</strong> (the choice is kept
+per browser). <strong>Replay</strong> plays back a day minute by minute,
+and loads only when chosen: the session in front, its task, what he sent
+and what came back (<a href="../activity-log.md#replay">activity
+log</a>). It stays available across sessions and reloads. See the <a
+href="../web-dashboard.md#planner-timeline">planner contract</a> for
+date precision, refresh, timezone and operator setup.</p>
+<h3 id="task-info">Task info</h3>
+<p><strong>Task info</strong> follows the selected <a
+href="../session-tasks.md">session task</a>. It clears on every task
+change, including a return to a previous task, and shows when no task is
+assigned. Desktop and phone show the title and existing planner
+description, including Done when, together. Status, owner, progress and
+due date stay in the header. There is no separate outcome or brief.</p>
+<p><strong>Task notes</strong> immediately follow. The opening HTML is
+visible without a click. Only supporting details fold. Existing plain
+text stays readable. In older descriptions the opening paragraph and
+completion criteria remain in the header, with subsequent context in
+notes. Work in a block comes from task mentions, never new parent links.
+Required subtasks and incoming block mentions remain visible in notes.
+The parent relationship still determines completion and inherited
+utility without a Required by row.</p>
+<p>In a block, Task notes lead with intended tasks. Unfinished main work
+is highlighted and counted before finished work. General HTML remains
+open below the intended tasks, followed by any explicitly labelled
+supporting work. The block clock shows time remaining and the elapsed
+share of its window. Only a reported block percentage or the block's own
+completion counts as block progress.</p>
+<p>The planner description can list <code>Main work: #21 #22</code> and
+<code>Supporting work: #23</code> on separate lines. Existing
+<code>Work in this block</code> and
+<code>Independent work in context</code> lists identify intended tasks.
+A heading can also introduce consecutive lines starting with a task
+number and optional purpose. Only the leading number on each line
+belongs to that list. Each task appears once. References in the
+surrounding evidence remain inline. Unlabelled blocks show their
+mentions as intended tasks, unfinished first. A completed task keeps its
+role. Worker status never determines importance. The lists leave planner
+relationships intact.</p>
+<p>Task mentions in notes use native links. Each row keeps the current
+planner name, number, progress and status alongside any Timeline clock.
+Completed tasks stay visible as done at 100%. A missing task shows its
+number and an unavailable label. The visible pane checks for updates
+every five seconds without overlapping requests and checks again on
+reconnect or return. A failed refresh or a request that stalls for 15
+seconds marks retained data stale until recovery. Updating a row
+preserves the open notes and navigation. After 300 ms of hover or
+keyboard focus, the preview shows the full completion criteria. Move
+into the preview or press Tab to reach <strong>Open details</strong>.
+Escape dismisses the preview first, then returns one task level per
+press. Returning preserves the expanded tree, scroll position, focus and
+unsent For you reply. A click or tap follows the same task and session
+rules as Timeline. A phone shares one strip between For you, Task info
+and Timeline.</p>
+<p><strong><a href="../task-utility.md">Utility</a></strong> follows
+notes in full. <strong>Task log</strong> comes last, newest first. It
+combines dated agent updates and reasons with planner timestamps for
+creation, start, latest reported progress, required subtasks and
+completion.</p>
+<h4 id="writing-task-notes">Writing task notes</h4>
+<p><code>aoe session task-notes 12 --html-file notes.html --details-file details.html --agent Codex --update "Checked both layouts" --why "The phone hid the last task"</code>
+replaces the supplied documents and appends a timestamped entry. The
+responsible agent records meaningful changes and their reasons. Each
+file is optional, self-contained UTF-8 up to 2 MiB. An empty file clears
+that document. Omitted documents and prior entries survive. An update
+requires all three text arguments. With just the number the command
+prints the stored JSON. The agent name is supplied by the local
+writer.</p>
+<p>Desktop and phone read the same notes from the same AoE daemon. The
+stable key is the profile and planner task number. Closing a session or
+restarting the daemon preserves the documents and log. Concurrent
+appends retain every entry. Only the authenticated detail for that task
+includes its notes. The planner stores none of this content.</p>
+<p>Run the command on the daemon host in its profile. Use
+<code>aoe -p work session task-notes 12</code> to check a named profile.
+See <a href="../session-tasks.md#recording-progress">when agents write
+updates</a>.</p>
+<p>Inline styles, scripts, embedded data, previews and visualizations
+run in the <a href="../session-for-you.md#interactive-html">For you
+sandbox</a>. The dashboard draws task buttons for visible text
+references like <code>#23</code> and separate, explicit work links for
+absolute HTTPS anchors below each document. The document cannot open
+links on the user's behalf or send dashboard commands.</p>
+<p>Saved templates and sessions replace Context and Utility with one
+Task info, preferring the selected location. Inbox resolves to For you.
+Old close entries and empty groups disappear. Other tabs, terminal
+numbers, widths and folds survive. The preferred tab and phone selection
+follow the same mapping. Later moves and closures persist.</p>
+<h2 id="fields-that-send-to-a-session-take-pictures">Fields that send to
+a session take pictures</h2>
+<p>Every field that sends text to a session takes pasted images: the
+terminal, the phone's Compose, the Chat's message box, the ask page, and
+every For you answer box. A pasted image is uploaded into the session's
+<code>.aoe-pasted-images/</code>
+(<code>POST /api/sessions/{id}/paste-image</code>) and its path goes
+with the message, so the agent reads it as an image. A field with a
+Picture button attaches the same way.</p>
+<h2 id="creating-a-session">Creating a session</h2>
+<p>The <strong>New session</strong> wizard is one screen of one-line
+rows, like the TUI dialog; a row with a chevron opens its details in a
+panel:</p>
+<ul>
+<li><strong>Project</strong>: pick the working directory from the Recent
+tab (saved projects first, then the directories of recent sessions),
+browse for one, clone a URL, or start a <a
+href="../scratch-sessions.md">scratch session</a> with no path.</li>
+<li><strong>Title</strong>: auto-slugifies into a worktree branch name
+unless you edit the branch.</li>
+<li><strong>Agent</strong>: the tool, plus instructions, command
+override, and extra args.</li>
+<li><strong>Structured</strong>, <strong>Auto-approve</strong>,
+<strong>Worktree</strong>, and <strong>Sandbox</strong> switches; the
+Worktree and Sandbox rows open their branch, base, image, and env
+options.</li>
+</ul>
+<p>Choosing a profile (the <strong>Profile</strong> row, shown when
+there is more than one) seeds these defaults; switching profiles after
+you have edited a field asks first. A create that runs
+<code>on_create</code> hooks shows their output while it runs, and
+<strong>Continue in background</strong> closes the wizard and reports
+the result when it finishes.</p>
+<p>A plain New session opens on the project you launched last; pick
+another from Recent or Browse to change it.</p>
+<p>Opening the project picker uses the session snapshot already loaded
+by the dashboard; saved projects and projects retained after their last
+session was deleted come from their own current records. The picker does
+not wait for another full session-list request. If it opens before the
+first dashboard list completes, session-derived recent projects appear
+when that list arrives. The dashboard starts its next session-list poll
+only after the previous poll completes, so a slow server cannot build a
+queue of duplicate requests.</p>
+<h2 id="command-palette">Command palette</h2>
+<p>The palette (top-bar button or keyboard shortcut) is a fuzzy launcher
+for global actions: jump to a session, open settings, start a session,
+toggle the right panel.</p>
+<p>When an embedded agent or paired terminal, or the structured-session
+composer, has keyboard focus, press <code>Ctrl+Q</code> to return focus
+to the active session in the sidebar. Then press <code>a</code> to move
+to the next session needing attention; <code>a</code> works when a
+terminal or text field is not focused.</p>
+<p>With a session row focused, use <strong>↑</strong> and
+<strong>↓</strong> to move through visible rows without opening one;
+press <strong>Enter</strong> to open the focused row.</p>
+<p>Individual settings appear under <code>Settings</code>: a writable
+toggle flips inline with a toast, while read-only servers and settings
+needing elevation open the settings view instead. The Settings header
+has its own search box (the TUI settings screen uses <code>/</code>)
+that filters across every tab.</p>
+<h2 id="first-run-onboarding">First-run onboarding</h2>
+<p>The first time you open the dashboard, a <strong>Choose your
+theme</strong> card appears; picking one applies it live and saves it to
+your default profile. After it, an interactive walkthrough highlights
+the command bar, sidebar, session creation, settings, and, inside a
+session, the diff panel and composer. Two steps open Settings for you
+(Worktree and Plugins).</p>
+<p>Completing or skipping it records
+<code>app_state.has_seen_web_tour</code> on the server (in
+<code>state.toml</code>, see the <a
+href="../configuration.md#file-locations">configuration reference</a>),
+so it does not relaunch on another device. Replay it from the overflow
+menu's <strong>Show tutorial</strong>; it does not auto-launch on touch
+devices. Both the theme card and the tour are skipped in read-only
+mode.</p>
+<h2 id="sidebar-activity-view">Sidebar activity view</h2>
+<p>The sidebar starts in <strong>Active</strong> view. While central is
+<a href="../central-pause.md">running</a> and the <a
+href="../session-owners.md">owners file</a> names an outside agent, the
+agent's card and its session tree show in every view, beside the
+ordinary rows; while central is paused they are ordinary rows. Active
+shows working, starting, creating, waiting and error sessions, sessions
+with unread output (finished work not yet read stays until it is read),
+the current workspace and deliberately pinned or favorited workspaces.
+Fresh idle sessions follow the configured idle-decay window. Other idle,
+stopped and unknown rows are hidden from this view. The home screen's
+recent-session list follows the same choice, using the activity rule;
+its total counter continues to describe retained sessions. Archived,
+snoozed and trashed rows keep their existing separate recovery
+controls.</p>
+<p>Hidden sessions are left out of both views; the count beside Trash
+and its <strong>Hidden</strong> section are in <a
+href="../session-focus.md">session focus</a>.</p>
+<p><strong>All</strong> shows the full live list again. The Active/All
+choice persists with the existing web display preferences, including
+their cross-browser synchronization. It remains available in compact
+mode and combines with text and plugin filters across every grouping
+axis. Switching the view never stops, archives, snoozes, trashes,
+deletes or resumes a session, changes its favorite or ownership, or
+navigates away from the current terminal. Reordering requires All view
+so hidden rows cannot be reordered accidentally.</p>
+<h2 id="a-refresh-that-changes-nothing-costs-nothing">A refresh that
+changes nothing costs nothing</h2>
+<p>The dashboard asks the server for the session list and the plugin
+state every 3 seconds. A refresh that brings the same data draws nothing
+again, however many sessions (trashed ones included) the list holds, so
+it does not interrupt typing, scrolling or the terminal. When a session
+did change, every other session keeps its data untouched. A saved
+sidebar setting still reconciles with the first successful read started
+after the save, even if the server data stayed the same.</p>
+<h2 id="sorting-and-grouping">Sorting and grouping</h2>
+<p>By default the sidebar keeps your manual order. Drag a row (press and
+hold) to move it; that order syncs across browsers via
+<code>workspace-ordering.json</code>. Drag a project or group header to
+reorder whole groups, which is per-browser and disabled while a filter
+or a computed sort is active.</p>
+<p>The sort picker offers three modes, and drag is available only in the
+first:</p>
+<ul>
+<li><strong>Manual</strong> (default).</li>
+<li><strong>Recent activity</strong>: by the most recent of
+<code>last_accessed_at</code>, <code>idle_entered_at</code>, and
+<code>created_at</code> across the workspace's sessions.</li>
+<li><strong>Attention</strong>: sessions needing a human first,
+mirroring the TUI. Ranks by effective <a
+href="../session-priority.md">session priority</a> (highest first), then
+by status (Waiting, Error, Idle, Unknown, Running, Stopped, transient
+last), floats sessions the <code>attention-urgent</code> hook flagged
+above non-urgent rows in their tier, favorites first within a rank, then
+most recent activity. A session with a plugin <code>row-column</code>
+entry toned <code>warn</code> or <code>danger</code> ranks at least as
+high as Error (Waiting stays ahead), and counts toward the attention
+badges and the jump-to-next shortcut like a Waiting or Error session.
+Archived, snoozed, and trashed sessions never count.</li>
+</ul>
+<p>A grouping toggle next to it cycles <strong>By repo</strong>
+(default), <strong>By group</strong> (the group set in the TUI rename
+dialog, with <code>aoe group move</code>, or from the row's <strong>Edit
+group</strong> menu; ungrouped sessions sit in a bucket at the bottom),
+and <strong>By repo and group</strong> (repo headers with groups nested
+inside). Group paths use <code>/</code> for hierarchy. Collapse state is
+tracked per axis, and the sort and grouping choices are per-browser. The
+Multi-repo and Scratch groups default to the bottom.</p>
+<h2 id="triage-pin-archive-snooze">Triage: pin, archive, snooze</h2>
+<p><strong>Favorites</strong>: with <code>session.favorites_first</code>
+enabled (the default), live favorited workspaces appear once in a
+<strong>Favorites</strong> section above every project or group, on
+every grouping axis and in every sort mode. Favorites sort by workspace
+ID so selection, activity, status and priority changes cannot move them.
+Project and group collapse does not hide them. Text and plugin filters
+still apply, including matches on their original group names. A
+workspace spanning groups is reunited in its one favorite row,
+preserving its sessions and routing. Snoozed, archived and trashed
+sessions do not qualify. An outside agent's whole session tree from the
+<a href="../session-owners.md">owners file</a> sits at the top of the
+section under a card for the agent, each session nested under its parent
+(collapsed until expanded) with the budget it has left and, for a
+session with an end, a progress bar. Disabling the setting restores
+ordinary grouping and the within-tier Attention favorite signal. The
+setting refreshes with the dashboard settings.</p>
+<p>Right-click (long-press on touch) a session row:</p>
+<ul>
+<li><strong>Pin</strong> floats the workspace to the top inside its
+group in every sort mode. Pin is web-only and distinct from the favorite
+mark. Favorites keep their <code>✦</code> marker in both normal and
+compact sidebars.</li>
+<li><strong>Archive</strong> tears down every tmux session the workspace
+owns (pass <code>kill_pane: false</code> in the API, or
+<code>--no-kill</code> on the CLI, to skip that) and shuts down the
+structured-view worker, then sinks the row into the collapsible "Snoozed
+&amp; archived" footer. An archived session never starts or resumes,
+whether from a message, <strong>Start</strong>, attaching, or a daemon
+restart; unarchive it first.</li>
+<li><strong>Snooze</strong> sinks the row for a chosen duration (1h
+through 1w); it wakes when the timer expires, or early if you send a
+message.</li>
+</ul>
+<p>Trashed sessions live behind the <strong>Trash</strong> control in
+the sidebar footer. Right-click a trashed row for <strong>Open</strong>,
+<strong>Restore</strong>, or <strong>Delete permanently</strong>. Like
+an archived session, a trashed one cannot start until it is
+restored.</p>
+<p>A session is never pinned and sunk at once, but either transition is
+one step: pinning a sunk row surfaces it, and archiving or snoozing a
+pinned row removes the pin. All three entries are hidden in read-only
+mode.</p>
+<p><strong>Multi-select.</strong> Cmd/Ctrl+click toggles a row in or out
+of the selection, Shift+click takes the range from the anchor (the last
+plain-clicked or toggled row) to the clicked row, and a plain click
+clears the selection and opens that session. With several rows selected,
+the context menu opens with an <strong>N selected</strong> header and
+splits actions by the rows they affect (<strong>Pin 3</strong> next to
+<strong>Unpin 2</strong>). Right-clicking a row outside the selection
+resets to that row. Bulk actions are best-effort, report a summary, and
+then clear the selection; <strong>Escape</strong> clears it too. The
+selection is not saved across reloads.</p>
+<h2 id="projects">Projects</h2>
+<p>A <strong>Projects</strong> section near the bottom of the sidebar
+lists saved projects that are not pinned and have no live session; a
+project with sessions, or a pinned one, renders above as its own header.
+It is the same registry the wizard's "Saved projects" tab reads. See <a
+href="../multi-repo-workspaces.md#the-project-registry">Multi-repo
+workspaces</a>.</p>
+<p>Add one with the <strong>+</strong> on the section header (browse or
+type a path, optionally a name and default base branch, global or
+profile scope). Clicking a project row starts a session in that repo.
+<strong>Project settings</strong> (default base branch,
+worktree-by-default, smart-rename and start-in-container overrides) and
+<strong>Remove</strong> live in the row's context menu, opened by
+right-click or long-press; removing deletes every registration for that
+path. The add / edit / remove controls are hidden in read-only mode.</p>
+<h2 id="settings-and-profiles">Settings and profiles</h2>
+<p><img src="../../assets/web/settings.png"
+alt="The settings view with its section groups and the profile picker on the Session tab" /></p>
+<p>Settings are grouped into <strong>Dashboard</strong> (Theme,
+Notifications for <a href="../../push-notifications.md">web push</a>,
+Terminal, Panels, Diff, Devices, Security), <strong>Sessions</strong>
+(Profiles, session defaults, Structured view, MCP servers, Skills),
+<strong>Environment</strong> (Sandbox, Worktree, Tmux, Systemd, Sound),
+and <strong>System</strong> (Updates, Telemetry, Logging, Logs,
+Plugins). On a phone, Settings opens on this grouped list. The panel is
+generated from the same settings schema as the TUI, so a field declared
+once appears on both and they cannot drift; fields only the TUI reads
+sit under a <strong>Terminal UI</strong> fold. The host environment list
+is the one config knob the dashboard does not surface.</p>
+<p>The profile picker, shown beside the title of tabs that hold
+profile-overridable fields, scopes which profile you are editing; global
+settings apply where a profile does not override a field. The
+<strong>Profiles</strong> tab (<code>/settings/profiles</code>) creates,
+renames, deletes, and sets the default profile, and its <strong>Edit
+configuration</strong> buttons deep-link into a tab scoped to that
+profile. Lifecycle hooks are shown read-only with their source, since
+hooks run arbitrary shell commands; the same applies to agent-command
+and environment fields. Creating, deleting, or renaming a profile, and
+saving global settings, are <a
+href="../web-dashboard.md#security">step-up</a> actions.</p>
+<p><strong>Logs</strong> (System) shows the last 500 lines of the log
+file, with a Download button. Tokens, passphrases, passwords, secrets,
+API keys, and authorization and cookie values are redacted on the server
+before they reach the browser; other log content is shown as written.
+The tab is hidden on read-only servers.</p>
+<p><strong>Conversation display</strong> (Sessions &gt; Structured view)
+sets the base font size of the structured-view transcript, separately
+for mobile and desktop, from 6px to 28px with a 14px default. Prose,
+headings, lists, tables, and code all scale from it. The mobile value
+applies on a coarse pointer under 768px, switching live as you resize or
+rotate. The size is relative to your browser's own font setting, so it
+stacks with zoom and accessibility preferences. Both values are
+dashboard preferences stored with your web settings, not agent config,
+so they follow you across devices and never appear in
+<code>config.toml</code>.</p>
+<h2 id="on-mobile">On mobile</h2>
+<p>Below 660px the bottom bar switches between full-screen Sessions,
+Chat, For you, Task info and Timeline. A planner error stays readable
+and dismissible above the terminal keys and bottom bar. The Chat and
+Terminal switch and both rows of wrapped controls remain usable. The
+right-panel button swaps the main pane between <strong>Agent
+terminal</strong>, <strong>Paired terminal</strong>, and whichever panes
+the session allows: <strong>Sub agents</strong> in structured-view
+sessions, <strong>For you</strong>, <strong>Task info</strong>,
+<strong>Timeline</strong>, <strong>Diff</strong> and
+<strong>Files</strong> (hidden in CityHall mode), and plugin panes.
+Tapping Chat returns to the active conversation and its draft, even when
+Chat is already selected and Terminal is visible. The workspace requests
+Chat on the next animation frame after the agent view becomes active.
+Leaving that view or switching sessions cancels the pending request. The
+bottom bar provides the only For you shortcut on phones where the queue
+is available. Other panels keep their back chip. Both terminals stay
+alive in the background, preserving scrollback and focus.</p>
+<p>In a structured-view conversation, a tab at the top right and another
+just above the composer fold away the top bar and the composer
+independently, giving the transcript their height back; both tabs stay
+on screen while collapsed. Leaving the conversation shows the top bar
+again.</p>
+</body>
+</html>

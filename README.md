@@ -127,18 +127,20 @@ The web dashboard starts with active sessions; select **All** in the sidebar to 
 
 [By task](docs/guides/session-tasks.md#the-list-by-task) shows session roles, progress and shared windows in the Sessions sidebar.
 
-[For you cards](docs/guides/session-for-you.md#where-it-shows) keep replies and interactive HTML when switching between Global and This session.
+[For you cards](docs/guides/session-for-you.md#where-it-shows) keep drafts, replies and interactive HTML when switching between Global and This session. Maximize and zoom a preview on phone or desktop and restore it without restarting it. Long queues show the first cards while the rest load. [Dashboard refreshes](docs/guides/web/dashboard.md#a-refresh-that-changes-nothing-costs-nothing) skip unchanged sessions.
 
-The daemon keeps recording live Codex thread IDs when all [session pollers](docs/guides/configuration.md#session) are busy.
+The daemon keeps recording live Codex thread IDs when all [session pollers](docs/guides/configuration.md#session) are busy. [Waking a dormant Codex session](docs/guides/codex-automated-delivery.md#hibernation-and-wake) requires its original thread. Automated messages stay held while it sleeps.
 
 Use [`aoe central`](docs/guides/central-pause.md) to check Central while its sidebar switch is hidden.
 
-[For you](docs/guides/session-for-you.md#global-and-this-session) shows the same cards across the served profile or in one session. Plain `aoe serve` follows the default profile. Daily goals can rank them separately in Global. Starting a terminal keeps the focused answer box active.
+[For you](docs/guides/session-for-you.md#global-and-this-session) shows the same cards across the served profile or in one session. Plain `aoe serve` follows the default profile. Daily goals can rank them separately in Global. Starting a terminal keeps the focused answer box active. [Codex replies](docs/guides/codex-automated-delivery.md#shared-lifecycle-worker) wait up to two seconds for a busy session, recheck the original thread and keep the draft on failure. Both tabs distinguish a busy session from a rejected reply and let you check a queued reply against its original thread. Failures appear once beside the reply.
+
+On phones, the keyboard button and joystick sit below [terminal output](docs/guides/web/terminal.md). The live prompt stays visible when the keys wrap. Tapping the joystick edge leaves nearby controls alone.
 
 Select a task in Timeline or Task info to follow its session and open [Task info](docs/guides/web/dashboard.md#task-info). For a task with several owners, select its session count to choose one. Hover or focus a link to preview it and choose **Open details**. Escape closes the preview or goes back one level. Back restores the previous session and focuses the link you followed. Task info shows the task description, open HTML notes with live task names, status, progress and time left for intended work, including completed tasks, [Utility](docs/guides/task-utility.md) with task-specific forecasts, uncertainty and shared effects, and a dated log. You can [refresh forecasts](docs/guides/task-utility.md#refresh) manually or let the schedule run. [Writing notes](docs/guides/web/dashboard.md#writing-task-notes) keeps updates and reasons with the task across sessions and daemon restarts. Desktop and phone share them within a profile.
 
-The [workspace](docs/guides/web/dashboard.md#layout) traces the open session through collapsed branches. On phones, tap Chat in the bottom bar to return from Terminal to the current draft.
+The [workspace](docs/guides/web/dashboard.md#layout) traces the open session through collapsed branches. On phones, tap Chat in the bottom bar to return from Terminal to the current draft. You can dismiss planner errors without losing access to the bottom bar, the Chat and Terminal switch or wrapped terminal controls.
 
-[Chat](docs/guides/web/terminal.md#chat) opens Claude and Codex conversations on desktop and phone. Stage and reorder follow-ups, inspect individual tool results and switch to Terminal for approvals without losing the chat draft.
+[Chat](docs/guides/web/terminal.md#chat) opens Claude and Codex conversations on desktop and phone. Stage and reorder follow-ups, inspect individual tool results and switch to Terminal for approvals without losing the chat draft. Returning to an unchanged terminal keeps the prompt and cursor in place.
 
-[Terminal scrollback](docs/guides/web/terminal.md#scrollback-is-local) keeps the current page readable while refreshing history after a resize or burst of output.
+[Terminal scrollback](docs/guides/web/terminal.md#scrollback-is-local) keeps your place across height changes in Chat and while refreshing history after a resize or burst of output.

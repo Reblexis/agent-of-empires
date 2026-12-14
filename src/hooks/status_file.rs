@@ -159,22 +159,9 @@ pub(crate) fn read_hook_session_id_within(
     max_age: Option<std::time::Duration>,
 ) -> Option<String> {
     let dir = dir_guard::open_instance_dir_read_only(instance_id).ok()??;
-    let meta = dir_guard::metadata_at(dir.as_fd(), leaf).ok()??;
-    // The one extra byte permits a conventional trailing newline. Checking the
-    // metadata before the bounded read prevents a longer valid prefix from
-    // being accepted as a different, truncated identity.
-    if meta.len() > SESSION_ID_FILE_MAX_PAYLOAD as u64 {
-        return None;
-    }
-    if let Some(max_age) = max_age {
-        let mtime = meta.modified().ok()?;
-        if mtime.elapsed().ok()? > max_age {
-            return None;
-        }
-    }
-    let bytes = dir_guard::read_file_at(dir.as_fd(), leaf, SESSION_ID_FILE_READ_CAP).ok()??;
-    // Recheck the opened file, not only the earlier path metadata: the hook
-    // writer publishes by atomic rename, so the leaf can change between them.
+    let bytes =
+        dir_guard::read_file_at_within(dir.as_fd(), leaf, SESSION_ID_FILE_READ_CAP, max_age)
+            .ok()??;
     if bytes.len() > SESSION_ID_FILE_MAX_PAYLOAD {
         return None;
     }

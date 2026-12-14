@@ -11,6 +11,9 @@ impl Instance {
             return;
         }
         if src.lifecycle_generation > self.lifecycle_generation {
+            if self.is_dormant_host_codex() && self.tool == src.tool && !src.is_idle_dormant() {
+                self.idle_dormant_since = None;
+            }
             self.idle_entered_at = src.idle_entered_at;
             self.last_accessed_at = src.last_accessed_at;
             self.last_error = src.last_error.clone();
@@ -372,12 +375,11 @@ impl Instance {
             self.archived_at = None;
             self.snoozed_until = None;
         }
-        // touch_last_accessed(): clears archived + snoozed + idle-dormant. Does NOT clear favorite
-        // or pin (both are explicit user-surfacing signals, not sink states).
+        // Match touch_last_accessed without losing a pending Codex wake.
         if touched {
             self.archived_at = None;
             self.snoozed_until = None;
-            self.idle_dormant_since = None;
+            self.clear_dormancy_on_touch();
         }
         // Final-state invariant: archive is the strongest dismiss and wins over snooze.
         if self.archived_at.is_some() {

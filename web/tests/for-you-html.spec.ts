@@ -90,11 +90,72 @@ for (const phone of [false, true])
           return [denied.length, !!document.querySelector("canvas")?.getContext("2d"), !!document.querySelector("svg")];
         }),
       ).toEqual([4, true, true]);
-      if (phone) await button.tap();
-      else await button.click();
+      const maximize = card.getByRole("button", { name: "Maximize preview" });
+      const restore = card.getByRole("button", { name: "Restore preview" });
+      const preview = card.locator("iframe");
+      await maximize.scrollIntoViewIfNeeded();
+      const inline = await preview.boundingBox();
+      if (phone) await maximize.tap();
+      else await maximize.press("Enter");
+      await expect(restore).toBeFocused();
+      const bounds = await preview.boundingBox();
+      expect(bounds!.width).toBe(page.viewportSize()!.width);
+      expect(bounds!.height).toBeGreaterThan(page.viewportSize()!.height - 60);
+      const zoomIn = card.getByRole("button", { name: "Zoom in" });
+      if (phone) await zoomIn.tap();
+      else await zoomIn.press("Enter");
+      const reset = card.getByRole("button", { name: "Reset zoom" });
+      await expect(reset).toHaveText("125%");
+      expect((await preview.boundingBox())!.width).toBeCloseTo(bounds!.width * 1.25);
+      expect(
+        await preview.evaluate((el) => {
+          const pane = el.parentElement!;
+          pane.scrollLeft = pane.scrollWidth;
+          const distance = pane.scrollLeft;
+          pane.scrollLeft = 0;
+          return distance;
+        }),
+      ).toBeGreaterThan(0);
+      // Chrome can report coordinates inside an isolated frame before its outer transform.
+      // Click the rendered button inside the borderless document using viewport coordinates.
+      const target = await button.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      });
+      const enlarged = (await preview.boundingBox())!;
+      const x = enlarged.x + target.x * 1.25;
+      const y = enlarged.y + (target.y + (await preview.evaluate((el) => el.clientTop))) * 1.25;
+      if (phone) await page.touchscreen.tap(x, y);
+      else await page.mouse.click(x, y);
+      await expect(button).toHaveText("clicked");
+      if (phone) await restore.tap();
+      else await page.keyboard.press("Escape");
+      await expect(maximize).toBeFocused();
+      expect(await preview.boundingBox()).toEqual(inline);
+      await expect(preview).toHaveCSS("height", "260px");
+      await expect(button).toHaveText("clicked");
+      await expect(box).toHaveValue("Saved reply");
       await page.getByText("This session", { exact: true }).click();
       await expect(button).toHaveText("clicked");
       await expect(box).toHaveValue("Saved reply");
+      await maximize.click();
+      await expect(button).toHaveText("clicked");
+      await expect(reset).toHaveText("100%");
+      await card.getByRole("button", { name: "Zoom out" }).click();
+      await expect(reset).toHaveText("75%");
+      const reduced = await preview.evaluate((el) => el.getBoundingClientRect().width / el.offsetWidth);
+      expect(reduced).toBeCloseTo(0.75, 2);
+      expect((await preview.boundingBox())!.width).toBeCloseTo(bounds!.width, 1);
+      await reset.click();
+      await expect(reset).toHaveText("100%");
+      await expect(button).toHaveText("clicked");
+      await page.evaluate(() => window.postMessage("restore-preview", "*"));
+      await expect(restore).toBeVisible();
+      if (phone) await restore.click();
+      else await restore.press("Escape");
+      await expect(maximize).toBeFocused();
+      await expect(card.getByRole("button", { name: "Seen" })).toBeVisible();
+      expect(answer).toBe("");
       await page.getByText("Global", { exact: true }).click();
       await page.getByTestId("for-you").getByRole("link", { name: "Other owner" }).click();
       await expect(page).toHaveURL(/session\/remote/);

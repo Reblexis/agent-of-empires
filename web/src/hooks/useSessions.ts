@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { SessionResponse } from "../lib/types";
 import { fetchSessions, type SessionsEnvelope } from "../lib/api";
 import { setServerDown } from "../lib/connectionState";
-import { beginRead, markReadApplied } from "../lib/sessionReads";
+import { beginRead, markReadApplied, readRequested } from "../lib/sessionReads";
 
 const POLL_INTERVAL = 3000;
 const LOCAL_ORDERING_WINDOW_MS = 4000;
@@ -70,7 +70,7 @@ export function useSessions() {
       if (read < lastReadRef.current) return;
       lastReadRef.current = read;
       setSessions((prev) => keepUnchanged(prev, data.sessions));
-      setAppliedRead(read);
+      if (readRequested()) setAppliedRead(read);
       // Ignore server ordering while a local drag's PUT may still be landing.
       if (Date.now() - lastLocalOrderingAtRef.current > LOCAL_ORDERING_WINDOW_MS) {
         setWorkspaceOrdering((prev) => (sameJson(prev, data.workspace_ordering) ? prev : data.workspace_ordering));

@@ -406,6 +406,36 @@ impl Instance {
         self.stop_committing(Status::Idle)
     }
 
+    // Older host launches have no launch-specific hook filename. Require the
+    // full pane owner and bound the publication by this launch, not by idle time.
+    fn flush_hibernating_codex(
+        &self,
+        storage: &crate::session::storage::Storage,
+    ) -> Option<SidWrite> {
+        if self.agent_session_id.is_some()
+            || !self.resume_intent.is_default()
+            || !self.capture_reads_hook_sidecar()
+        {
+            return None;
+        }
+        let live = crate::tmux::LiveSessionSnapshot::new();
+        let name = crate::tmux::live_agent_name_for_id_in(&live, &self.id)?;
+        if crate::tmux::env::get_hidden_env(&name, crate::tmux::env::AOE_INSTANCE_ID_KEY).as_deref()
+            != Some(self.id.as_str())
+        {
+            return None;
+        }
+        let age = self.capture_started_at?.elapsed().ok()?;
+        let observation = super::execution::hook_session_observation(&self.id, None, Some(age))?;
+        Uuid::parse_str(&observation.sid).ok()?;
+        Some(super::sid_persist::persist_session_with_storage(
+            storage,
+            &self.id,
+            &observation,
+            &self.conversation_state(),
+        ))
+    }
+
     /// The shared body of [`Self::stop`] and [`Self::hibernate_stop`]: tear
     /// down, then commit `committed` on success or `Error` on failure.
     fn stop_committing(&self, committed: Status) -> Result<()> {
@@ -434,7 +464,14 @@ impl Instance {
                 .find(|row| row.id == self.id)
                 .context("session disappeared during stop")?;
             current.source_profile = profile.clone();
-            let flushed = current.flush_published_conversation(&storage);
+            let flushed = if committed == Status::Idle
+                && current.is_dormant_host_codex()
+                && current.active_execution.is_none()
+            {
+                current.flush_hibernating_codex(&storage)
+            } else {
+                current.flush_published_conversation(&storage)
+            };
             let killed = current.kill_locked();
             self.release_scope();
             killed?;
@@ -477,6 +514,115 @@ impl Instance {
 mod tests {
 
     use super::*;
+
+    #[test]
+    #[serial_test::serial]
+    fn hibernated_codex_loses_its_thread_or_wakes_at_a_blank_prompt() {
+        use crate::tmux::test_helpers::{tmux_available, TmuxTestSession};
+        if !tmux_available() {
+            return;
+        }
+        let (_guard, _base, _tmp) = crate::hooks::test_support::BaseGuard::ready();
+        let root = tempfile::tempdir().unwrap();
+        let _home = crate::session::test_support::isolate_app_dir_at(root.path());
+        let profile = "codex-hibernate";
+        let storage = crate::session::storage::Storage::new_unwatched(profile).unwrap();
+        let original = uuid::Uuid::new_v4().to_string();
+        for case in [
+            "published",
+            "missing",
+            "before_launch",
+            "peer",
+            "wrong_pane",
+            "no_boundary",
+            "recorded",
+        ] {
+            let mut inst = Instance::new(case, root.path().to_str().unwrap());
+            inst.source_profile = profile.into();
+            inst.tool = "codex".into();
+            inst.status = Status::Idle;
+            inst.mark_idle_dormant();
+            let start = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
+            inst.capture_started_at = (case != "no_boundary").then_some(start);
+            let sid = if matches!(case, "published" | "peer") {
+                original.clone()
+            } else {
+                uuid::Uuid::new_v4().to_string()
+            };
+            if case == "recorded" {
+                inst.agent_session_id = Some(sid.clone());
+            } else if case != "missing" {
+                crate::hooks::write_session_id_via_guard(&inst.id, &sid, None).unwrap();
+                let path = crate::hooks::ensure_instance_dir_path(&inst.id)
+                    .unwrap()
+                    .join("session_id");
+                let delta = std::time::Duration::from_secs(1);
+                std::fs::File::open(path)
+                    .unwrap()
+                    .set_modified(if case == "before_launch" {
+                        start - delta
+                    } else {
+                        start + delta
+                    })
+                    .unwrap();
+            }
+            storage
+                .update(|rows, _| {
+                    rows.push(inst.clone());
+                    Ok(())
+                })
+                .unwrap();
+            let pane = TmuxTestSession::from_name(crate::tmux::Session::generate_name(
+                &inst.id,
+                &inst.title,
+            ));
+            assert!(crate::tmux::tmux_command()
+                .args(["new-session", "-d", "-s", pane.name(), "sleep 60"])
+                .status()
+                .unwrap()
+                .success());
+            crate::tmux::env::set_hidden_env(
+                pane.name(),
+                crate::tmux::env::AOE_INSTANCE_ID_KEY,
+                if case == "wrong_pane" {
+                    "ffffffffffffffff"
+                } else {
+                    &inst.id
+                },
+            )
+            .unwrap();
+            crate::tmux::refresh_session_cache();
+            inst.hibernate_stop().unwrap();
+            let mut row = storage
+                .load()
+                .unwrap()
+                .into_iter()
+                .find(|r| r.id == inst.id)
+                .unwrap();
+            assert!(row.is_idle_dormant());
+            match case {
+                "published" => assert_eq!(row.agent_session_id.as_ref(), Some(&original)),
+                "recorded" => assert_eq!(row.agent_session_id.as_ref(), Some(&sid)),
+                _ => {
+                    assert!(row.agent_session_id.is_none(), "{case}");
+                    row.touch_last_accessed();
+                    assert!(row.is_idle_dormant());
+                    assert!(
+                        row.start().unwrap_err().to_string().contains("wake held"),
+                        "{case}"
+                    );
+                    assert!(
+                        row.restart_with_resume_policy(None, false, ResumeAttemptPolicy::Allow)
+                            .unwrap_err()
+                            .to_string()
+                            .contains("wake held"),
+                        "{case}"
+                    );
+                    assert!(!row.tmux_session().unwrap().exists());
+                }
+            }
+        }
+    }
 
     /// Hibernation (the LRU cap) is the stop teardown with the row kept
     /// `Idle`: a hibernated row must render dormant and wake through

@@ -160,7 +160,16 @@ impl Instance {
                 prepared =
                     self.refresh_prepared_prime_launch_after_pane_stop(prepared, publication)?;
             }
+            let verify_wake =
+                self.is_dormant_host_codex() && prepared.expected_conversation.intent.is_default();
             let outcome = self.spawn_prepared_launch(size, &profile, prepared)?;
+            if verify_wake {
+                anyhow::ensure!(
+                    self.finish_resume_launch(outcome.clone(), None, &profile)?
+                        == StartOutcome::Resumed,
+                    "Codex wake held: could not resume the original thread"
+                );
+            }
             self.commit_lifecycle_launch(&storage, false)?;
             Ok(outcome)
         })();
@@ -245,6 +254,12 @@ impl Instance {
         } else {
             None
         };
+        if self.is_dormant_host_codex() && prepared.expected_conversation.intent.is_default() {
+            anyhow::ensure!(
+                launch_sid.is_some() && launch_sid == prepared.expected_conversation.session_id,
+                "Codex wake held: launch would not resume the original thread"
+            );
+        }
         // Read before `finalize_launch`, which may replace `agent_session_id`.
         let pinned_prior_sid = self.agent_session_id.clone().filter(|sid| {
             prepared.expected_conversation.session_id.as_deref() == Some(sid.as_str())

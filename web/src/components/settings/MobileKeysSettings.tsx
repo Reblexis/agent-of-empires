@@ -101,7 +101,7 @@ export function MobileKeysSettings() {
           </div>
         )}
         <p className="text-[11px] text-text-muted mt-1">
-          Keys above the soft keyboard in the live terminal, left to right. Up to {MAX_TOOLBAR_KEYS} fit on one row.
+          Choose up to {MAX_TOOLBAR_KEYS} keys. They wrap when space is tight.
         </p>
       </div>
 
@@ -109,7 +109,7 @@ export function MobileKeysSettings() {
         <div>
           <div className="text-[13px] text-text-secondary">Arrow joystick on mobile</div>
           <p className="text-[11px] text-text-muted mt-1">
-            Drag the pad above the keyboard button to send arrow keys; drag further to repeat faster.
+            Drag the pad beside the keyboard button to send arrow keys. Drag farther to repeat faster.
           </p>
         </div>
         <input

@@ -514,6 +514,9 @@ impl Instance {
     pub(crate) fn capture_freshest_conversation(
         &self,
     ) -> Option<crate::session::poller::SessionIdObservation> {
+        if self.is_dormant_host_codex() {
+            return None;
+        }
         if self.is_sandboxed()
             && !crate::migrations::v033_isolate_sandbox_content::instance_ready(self).ok()?
         {

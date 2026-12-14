@@ -24,7 +24,7 @@ export function useLiveEdgeScroll({
   returnToLive: (rows: number) => void;
   forwardModeRef: RefObject<boolean>;
   scheduleViewSync: () => void;
-  /** A soft keyboard can cover the bottom of the pane (a touch device). */
+  /** The soft keyboard is open on a touch device. */
   softKeyboard: boolean;
 }) {
   // No programmatic scroll while a finger is down: it cancels the native gesture on iOS.

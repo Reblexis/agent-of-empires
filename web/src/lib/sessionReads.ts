@@ -6,14 +6,22 @@ let applied = 0;
 const listeners = new Set<() => void>();
 
 export const beginRead = () => ++started;
-export const startedReads = () => started;
+// Register at save completion, before React can defer the pending setting's subscription.
+let requestedAfter: number | null = null;
+export function requestPostSaveRead() {
+  requestedAfter = started;
+  return started;
+}
+
+export const readRequested = () => requestedAfter !== null;
 
 export function markReadApplied(n: number) {
+  if (requestedAfter !== null && n > requestedAfter) requestedAfter = null;
   applied = n;
   listeners.forEach((l) => l());
 }
 
-/** Ordinal of the session read currently on screen; 0 and no subscription while inactive. */
+/** Ordinal of the latest session read published for pending saves; 0 and no subscription while inactive. */
 export function useAppliedRead(active: boolean) {
   return useSyncExternalStore(
     (l) => {

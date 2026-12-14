@@ -36,6 +36,8 @@ export function isLoginAttemptPath(path: string): boolean {
   );
 }
 
+// For you keeps the failure with the draft or receipt, even after switching lanes.
+const FOR_YOU_REPLY_PATH = /^\/api\/sessions\/[^/]+\/for-you\/(?:answer|receipt\/[^/]+\/[^/]+)$/;
 const ACP_PROMPT_PATH = /^\/api\/sessions\/[^/]+\/acp\/prompt$/;
 
 /** The retryable `worker_not_ready` 503 of a prompt POST to a resuming worker. Reads a clone. */
@@ -64,6 +66,7 @@ export function installFetchErrorToasts(): void {
     const path = toPath(rawUrl);
     const isApi = path.startsWith("/api/");
     const sameOrigin = isSameOrigin(rawUrl);
+    const toastFailure = isApi && !FOR_YOU_REPLY_PATH.test(path);
 
     // X-Request-Id correlates a devtools entry with the backend `http.request` span.
     let patchedInit = attachAuthHeader(sameOrigin, init);
@@ -105,7 +108,7 @@ export function installFetchErrorToasts(): void {
           // Body not JSON; ignore.
         }
       }
-      if (isApi && res.status >= 500 && !isServerDown()) {
+      if (toastFailure && res.status >= 500 && !isServerDown()) {
         // The structured view treats this 503 as "queued, will retry", so don't toast it.
         if (await isTransientWorkerNotReady(res, path)) {
           return res;
@@ -118,7 +121,7 @@ export function installFetchErrorToasts(): void {
         throw err;
       }
       // The DisconnectBanner covers a known-down server.
-      if (isApi && !isServerDown() && !isPageLifecycleNetworkGlitch()) {
+      if (toastFailure && !isServerDown() && !isPageLifecycleNetworkGlitch()) {
         reportError(`Network error contacting ${path}. Check your connection.`);
       }
       throw err;

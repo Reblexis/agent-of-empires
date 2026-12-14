@@ -128,6 +128,48 @@ fn answer_route(
     }
 }
 
+fn reply_id(id: &str, posted_at: chrono::DateTime<chrono::Utc>) -> String {
+    format!(
+        "for-you-answer:{id}:{}",
+        posted_at.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)
+    )
+}
+
+pub async fn get_for_you_receipt(
+    State(state): State<Arc<AppState>>,
+    Path((id, posted_at, digest)): Path<(String, chrono::DateTime<chrono::Utc>, String)>,
+) -> axum::response::Response {
+    if let Some(resp) = crate::server::api::read_only_block(&state) {
+        return resp;
+    }
+    if let Some(resp) = cityhall_block_non_structured(&state, &id).await {
+        return resp;
+    }
+    let profile = crate::session::config::effective_profile(&state.profile);
+    let Some(owner) = state
+        .instances
+        .read()
+        .await
+        .iter()
+        .find(|i| i.id == id && i.source_profile == profile)
+        .cloned()
+    else {
+        return session_not_found();
+    };
+    let stage = crate::session::automated_delivery::check_receipt(
+        &owner,
+        &reply_id(&id, posted_at),
+        &digest,
+    )
+    .await
+    .unwrap_or("unknown");
+    (
+        [(axum::http::header::CACHE_CONTROL, "no-store")],
+        Json(serde_json::json!({"stage":stage})),
+    )
+        .into_response()
+}
+
 /// Deliver an answer typed into the queue and close its item as answered if
 /// it is still open.
 pub async fn post_for_you_answer(
@@ -213,15 +255,10 @@ pub async fn post_for_you_answer(
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
     };
-    if route == AnswerRoute::Type {
-        // A native Codex target refuses input without a delivery ID; fixed by
-        // the item, so a resend of the same answer is one delivery.
-        let delivery_id = format!(
-            "for-you-answer:{id}:{}",
-            req.posted_at
-                .to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)
-        );
-        if let Err(e) = send_terminal_message(
+    let digest = crate::session::automated_delivery::digest(message.as_bytes());
+    let stage = if route == AnswerRoute::Type {
+        let delivery_id = reply_id(&id, req.posted_at);
+        match send_terminal_message(
             &state.session_service,
             &state.status_tx,
             &id,
@@ -231,25 +268,44 @@ pub async fn post_for_you_answer(
         )
         .await
         {
-            let (status, code, why) = match e {
-                SendKeysError::NotFound | SendKeysError::Gone => {
-                    (StatusCode::NOT_FOUND, "session_not_found", None)
-                }
-                SendKeysError::Tmux(_) | SendKeysError::Internal => {
-                    (StatusCode::INTERNAL_SERVER_ERROR, "not_typed", None)
-                }
-                SendKeysError::NativeDelivery(why) => {
-                    (StatusCode::CONFLICT, "native_delivery_held", Some(why))
-                }
-                _ => (StatusCode::CONFLICT, "session_not_ready", None),
-            };
-            let message = why.map_or_else(
-                || "The answer was not delivered".to_string(),
-                |why| format!("The answer was not delivered: {why}"),
-            );
-            return api_error(status, code, message);
+            Ok(delivery) => match delivery.native_disposition {
+                Some("recorded") => "received",
+                Some("queued") => "queued",
+                None => "sent",
+                Some(_) => "unknown",
+            },
+            Err(e) => {
+                let (status, code, why) = match e {
+                    SendKeysError::NotFound | SendKeysError::Gone => {
+                        (StatusCode::NOT_FOUND, "session_not_found", None)
+                    }
+                    SendKeysError::Tmux(_) | SendKeysError::Internal => {
+                        (StatusCode::INTERNAL_SERVER_ERROR, "not_typed", None)
+                    }
+                    SendKeysError::NativeDelivery(why) => {
+                        // A rejected start can follow a successful add. Only classify the add itself.
+                        if why.contains("Native RPC rejected thread/queue/add") {
+                            return api_error(
+                                StatusCode::CONFLICT,
+                                "native_queue_rejected",
+                                "Codex rejected the reply. Your draft is here.",
+                            );
+                        }
+                        (StatusCode::CONFLICT, "native_delivery_held", Some(why))
+                    }
+                    _ => (StatusCode::CONFLICT, "session_not_ready", None),
+                };
+                let message = why.map_or_else(
+                    || "The answer was not delivered".to_string(),
+                    |why| format!("Delivery unconfirmed: {why}"),
+                );
+                return api_error(status, code, message);
+            }
         }
-    }
+    } else {
+        "queued"
+    };
+    let native_queue = route == AnswerRoute::Type && stage == "queued";
     let posted_at = req.posted_at;
     let closed = tokio::task::spawn_blocking(move || {
         let root = for_you::root()?;
@@ -261,7 +317,13 @@ pub async fn post_for_you_answer(
     if !matches!(closed, Ok(Ok(_))) {
         tracing::warn!(target: "http.api.sessions", "For you item not closed after its answer");
     }
-    Json(serde_json::json!({"sent": true, "queued": route == AnswerRoute::Hold})).into_response()
+    Json(serde_json::json!({
+        "sent": true,
+        "queued": stage == "queued",
+        "stage": stage,
+        "digest": native_queue.then_some(digest),
+    }))
+    .into_response()
 }
 
 /// Close one item as done or answered; `404` when no open item was posted then.
@@ -482,6 +544,9 @@ else console.log(JSON.stringify({deliveryId:p.deliveryId,textSha256:crypto.creat
         std::fs::remove_file(project.path().join("uncertain")).unwrap();
         let (status, json) = answer().await;
         assert_eq!(status, StatusCode::OK, "{json}");
+        assert_eq!(json["stage"], "queued");
+        assert_eq!(json["queued"], true);
+        assert_eq!(json["digest"].as_str().unwrap().len(), 64);
         assert!(!open(), "a delivered answer closes the item");
         let ids = std::fs::read_to_string(project.path().join("ids")).unwrap();
         let ids: Vec<&str> = ids.lines().collect();

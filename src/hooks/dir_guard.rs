@@ -329,6 +329,16 @@ pub(crate) fn read_file_at(
     name: &str,
     max_bytes: usize,
 ) -> Result<Option<Vec<u8>>> {
+    read_file_at_within(dir, name, max_bytes, None)
+}
+
+// A hook publishes by atomic rename. Check the age of the same inode we read.
+pub(super) fn read_file_at_within(
+    dir: BorrowedFd<'_>,
+    name: &str,
+    max_bytes: usize,
+    max_age: Option<std::time::Duration>,
+) -> Result<Option<Vec<u8>>> {
     use std::io::Read;
     validate_hook_leaf(name)?;
     let fd = match openat(
@@ -342,8 +352,18 @@ pub(crate) fn read_file_at(
         Err(e) => return Err(e).with_context(|| format!("openat read {name}")),
     };
     let mut file = std::fs::File::from(fd);
-    if !file.metadata()?.is_file() {
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
         return Ok(None);
+    }
+    if let Some(age) = max_age {
+        if metadata
+            .modified()?
+            .elapsed()
+            .map_or(true, |elapsed| elapsed > age)
+        {
+            return Ok(None);
+        }
     }
     let mut buf = Vec::with_capacity(max_bytes.min(4096));
     let limit = u64::try_from(max_bytes).unwrap_or(u64::MAX);

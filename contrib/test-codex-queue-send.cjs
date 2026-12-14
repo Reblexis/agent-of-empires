@@ -15,23 +15,23 @@ async function fixture() {
  fs.mkdirSync(path.dirname(socket),{recursive:true});
  const sessionsFile=path.join(root,'sessions.json');
  fs.writeFileSync(sessionsFile,JSON.stringify([{id:sessionsId,tool:'codex',status:'running',agent_session_id:threadId,trashed_at:null,archived_at:null}]));
- const server=http.createServer(), wss=new wsServer({server}); const queue=[],history=[];let adds=0, drop=false, rejectRead=false, hold=false, onAdd, ackRewrite; const lockObservations=[];let status="active",starts=[],dropStart=false,busyStart=false;
+ const server=http.createServer(), wss=new wsServer({server}); const queue=[],history=[];let adds=0, drop=false, rejectRead=false, rejectAdd=false, hold=false, onAdd, ackRewrite; const lockObservations=[];let nativeId=threadId,status="active",starts=[],dropStart=false,busyStart=false;
  wss.on('connection', ws=>ws.on('message', b=>{const q=JSON.parse(b);if(!q.id)return;
   let result={};
   if(q.method==='initialize'){ const lock=path.join(root,`.instance-lifecycle-${sessionsId}.lock`);lockObservations.push(require('node:child_process').spawnSync('flock',['-n',lock,'true']).status);result={codexHome:store}; }
-  else if(q.method==='thread/read') {if(rejectRead){ws.send(JSON.stringify({id:q.id,error:{message:'unknown thread'}}));return;} result={thread:{id:threadId,source:'cli',status:{type:status}}};}
   else if(q.method==='turn/interrupt') {starts.push(q.params);history[0].status='interrupted';}
+  else if(q.method==='thread/read') {if(rejectRead){ws.send(JSON.stringify({id:q.id,error:{message:'unknown thread'}}));return;} result={thread:{id:nativeId,source:'cli',status:{type:status}}};}
   else if(q.method==='thread/queue/list')result={data:queue,nextCursor:null};
   else if(q.method==='thread/turns/list')result={data:history,nextCursor:null};
   else if(q.method==='thread/queue/start') {starts.push(q.params);if(busyStart){status='active';ws.send(JSON.stringify({id:q.id,error:{message:'active turn'}}));return;}const index=queue.findIndex(x=>x.id===q.params.queuedSubmissionId);if(index<0)throw Error('foreign queue start');const item=queue.splice(index,1)[0];history.push({items:[{type:'userMessage',clientId:item.clientUserMessageId,content:item.input}]});status='active';if(dropStart){dropStart=false;ws.close();return;}result={turn:{id:'turn-started',status:'inProgress'}};}
-  else if(q.method==='thread/queue/add') {adds++; const item={id:'queue-'+adds,clientUserMessageId:q.params.clientUserMessageId,input:q.params.input};queue.push(item);onAdd?.();if(hold)return;if(drop){drop=false;ws.close();return;}result={queuedSubmission:ackRewrite?ackRewrite(item):item};}
+  else if(q.method==='thread/queue/add') {adds++; if(rejectAdd){ws.send(JSON.stringify({id:q.id,error:{code:-32602,message:'private server detail'}}));return;} const item={id:'queue-'+adds,clientUserMessageId:q.params.clientUserMessageId,input:q.params.input};queue.push(item);onAdd?.();if(hold)return;if(drop){drop=false;ws.close();return;}result={queuedSubmission:ackRewrite?ackRewrite(item):item};}
   else {ws.send(JSON.stringify({id:q.id,error:{message:'unexpected method'}}));return;}
   ws.send(JSON.stringify({id:q.id,result}));
  }));
  await new Promise(r=>server.listen(socket,r));
  const options={store,stateDir:state,sessionsFile,wsModule:process.env.AOE_TEST_WS_MODULE,timeoutMs:1000};
  const packet={sessionId:sessionsId,threadId,deliveryId:'original-action-1',text:'Central agent: distinct background instruction.'};
- return {root,store,options,packet,queue,history,server,wss,lockObservations,starts,set status(v){status=v},set dropStart(v){dropStart=v},set busyStart(v){busyStart=v},get adds(){return adds},set drop(v){drop=v},set rejectRead(v){rejectRead=v},set hold(v){hold=v},set onAdd(v){onAdd=v},set ackRewrite(v){ackRewrite=v},async close(){for(const c of wss.clients)c.terminate();await new Promise(r=>wss.close(r));await new Promise(r=>server.close(r));fs.rmSync(root,{recursive:true,force:true});}};
+ return {root,store,options,packet,queue,history,server,wss,lockObservations,starts,set nativeId(v){nativeId=v},set status(v){status=v},set dropStart(v){dropStart=v},set busyStart(v){busyStart=v},get adds(){return adds},set drop(v){drop=v},set rejectAdd(v){rejectAdd=v},set rejectRead(v){rejectRead=v},set hold(v){hold=v},set onAdd(v){onAdd=v},set ackRewrite(v){ackRewrite=v},async close(){for(const c of wss.clients)c.terminate();await new Promise(r=>wss.close(r));await new Promise(r=>server.close(r));fs.rmSync(root,{recursive:true,force:true});}};
 }
 async function editor(root){
  const sock=path.join(root,'tmux.sock'), out=path.join(root,'editor.json'), script=path.join(root,'editor.cjs');
@@ -65,6 +65,14 @@ test('confirmed and lost-ack retries never enqueue an instruction twice',async()
 test('uncertain absence is held and ID reuse cannot replace the original instruction',async()=>{
  const f=await fixture();try {const {deliver}=implementation();f.drop=true;await assert.rejects(deliver(f.packet,f.options));f.queue.length=0;await assert.rejects(deliver(f.packet,f.options),/uncertain/i);assert.equal(f.adds,1);await assert.rejects(deliver({...f.packet,text:'different authority'},f.options),/conflict/i);assert.equal(f.adds,1);}finally{await f.close();}
 });
+test('a dormant idle owner holds delivery even when the original thread is reachable',async()=>{
+ const f=await fixture();try {
+  fs.writeFileSync(f.options.sessionsFile,JSON.stringify([{id:sessionsId,tool:'codex',status:'idle',agent_session_id:threadId,idle_dormant_since:'2026-12-13T17:33:00Z'}]));
+  await assert.rejects(implementation().deliver(f.packet,f.options),/dormant/i);
+  assert.equal(f.adds,0);assert.equal(f.starts.length,0);
+ }finally{await f.close();}
+});
+
 test('bad identity, archived owner, unavailable socket and invalid input never touch an editor',async()=>{
  const f=await fixture();try {const {deliver}=implementation();for(const p of [{...f.packet,threadId:'22222222-2222-4222-8222-222222222222'},{...f.packet,text:''},{...f.packet,deliveryId:''}])await assert.rejects(deliver(p,f.options));f.rejectRead=true;await assert.rejects(deliver(f.packet,f.options));f.rejectRead=false;assert.equal(f.adds,0);
   fs.writeFileSync(f.options.sessionsFile,JSON.stringify([{id:sessionsId,tool:'codex',status:'running',agent_session_id:threadId,archived_at:'2026-11-09T00:00:00Z'}]));await assert.rejects(deliver(f.packet,f.options));assert.equal(f.adds,0);
@@ -94,18 +102,66 @@ test('no native submission is allowed without a durable journal and pre-send fai
 
 test('the default embedded transport accepts stdin and reuses the original delivery ID', async()=>{
  const f=await fixture();try {
-  const run=()=>new Promise((resolve,reject)=>{const child=spawn(process.execPath,['-e','const AOE_EMBEDDED_SOURCE='+JSON.stringify(fs.readFileSync(require.resolve('./codex-queue-send.cjs'),'utf8'))+';\n'+fs.readFileSync(require.resolve('./codex-queue-send.cjs'),'utf8').replace(/^#![^\n]*\n/,'')+'\nmodule.exports.main(process.argv.slice(1)).catch(e=>{console.error(e.message);process.exitCode=1;});','--','--packet','-','--state-dir',f.options.stateDir,'--store',f.store,'--sessions-file',f.options.sessionsFile,'--ws-module',f.options.wsModule],{stdio:['pipe','pipe','pipe']});let stdout='',stderr='';child.stdout.on('data',b=>stdout+=b);child.stderr.on('data',b=>stderr+=b);child.on('error',reject);child.on('close',code=>code?reject(Error(stderr)):resolve(JSON.parse(stdout)));child.stdin.end(JSON.stringify(f.packet));});
-  assert.equal((await run()).disposition,'queued');assert.equal((await run()).disposition,'queued');assert.equal(f.adds,1);
+  const run=(mode="--packet",input=f.packet)=>new Promise((resolve,reject)=>{const child=spawn(process.execPath,['-e','const AOE_EMBEDDED_SOURCE='+JSON.stringify(fs.readFileSync(require.resolve('./codex-queue-send.cjs'),'utf8'))+';\n'+fs.readFileSync(require.resolve('./codex-queue-send.cjs'),'utf8').replace(/^#![^\n]*\n/,'')+'\nmodule.exports.main(process.argv.slice(1)).catch(e=>{console.error(e.message);process.exitCode=1;});','--',mode,'-','--state-dir',f.options.stateDir,'--store',f.store,'--sessions-file',f.options.sessionsFile,'--ws-module',f.options.wsModule],{stdio:['pipe','pipe','pipe']});let stdout='',stderr='';child.stdout.on('data',b=>stdout+=b);child.stderr.on('data',b=>stderr+=b);child.on('error',reject);child.on('close',code=>code?reject(Error(stderr)):resolve(JSON.parse(stdout)));child.stdin.end(JSON.stringify(input));});
+  assert.equal((await run()).disposition,'queued');assert.equal((await run()).disposition,'queued');const {sessionId,threadId,deliveryId,text}=f.packet;
+  const textSha256=require('node:crypto').createHash('sha256').update(text).digest('hex');
+  assert.equal((await run('--receipt',{sessionId,threadId,deliveryId,textSha256})).disposition,'queued');
+  assert.equal(f.adds,1);
  }finally{await f.close();}
 });
 
 test('standalone and embedded native RPC keep the exact lifecycle lock until acceptance',async()=>{
  const f=await fixture();try{await implementation().deliver(f.packet,f.options);assert.ok(f.lockObservations.length);assert.deepEqual(f.lockObservations,[1]);}finally{await f.close();}
 });
-test('an archive that owns the lifecycle lock prevents any standalone native submission',async()=>{
- const f=await fixture();const lock=path.join(f.root,`.instance-lifecycle-${sessionsId}.lock`);
- const holder=spawn('python3',['-c',"import fcntl,sys; f=open(sys.argv[1],'a'); fcntl.flock(f,fcntl.LOCK_EX); print('LOCKED',flush=True); sys.stdin.read()",lock],{stdio:['pipe','pipe','pipe']});
- try{await new Promise((resolve,reject)=>{holder.stdout.once('data',resolve);holder.once('error',reject);});await assert.rejects(implementation().deliver(f.packet,f.options),/lifecycle.*(locked|unavailable)/i);assert.equal(f.adds,0);}finally{holder.stdin.end();await new Promise(r=>holder.once('close',r));await f.close();}
+test('For you reply survives a busy lifecycle lock or keeps its draft without an Errno 11 traceback',async t=>{
+ const replacement='22222222-2222-4222-8222-222222222222';
+ const cases=[
+  ['released'],
+  ['archived',row=>row.archived_at=new Date().toISOString(),/unarchived/],
+  ['stored thread changed',row=>row.agent_session_id=replacement,/Recorded native identity/],
+  ['stored thread disappeared',row=>delete row.agent_session_id,/Recorded native identity/],
+  ['native thread changed',(_,f)=>f.nativeId=replacement,/Native thread identity/,[1]],
+  ['native thread disappeared',(_,f)=>f.rejectRead=true,/rejected thread\/read/,[1]],
+  ['timeout'],
+ ];
+ for(const [outcome,change,reason,locks=[]] of cases) await t.test(outcome,async()=>{
+  const f=await fixture(), lock=path.join(f.root,`.instance-lifecycle-${sessionsId}.lock`);
+  const holder=spawn('python3',['-c',"import fcntl,sys; f=open(sys.argv[1],'a'); fcntl.flock(f,fcntl.LOCK_EX); print('LOCKED',flush=True); sys.stdin.read()",lock]);
+  const closed=new Promise(r=>holder.once('close',r));
+  try{
+   await new Promise((resolve,reject)=>{holder.stdout.once('data',resolve);holder.once('error',reject);});
+   const start=performance.now();
+   const pending=implementation().deliver(f.packet,f.options);
+   if(outcome==='timeout'){
+    await assert.rejects(pending,{message:'Session is busy. Try again shortly.'});
+    assert.ok(performance.now()-start<5000);
+    assert.equal(fs.existsSync(f.options.stateDir),false);
+   }else{
+    const release=setTimeout(()=>{
+     if(change){
+      const rows=JSON.parse(fs.readFileSync(f.options.sessionsFile));
+      change(rows[0],f);
+      fs.writeFileSync(f.options.sessionsFile,JSON.stringify(rows));
+     }
+     holder.stdin.end();
+    },250);
+    try{
+     if(reason) await assert.rejects(pending,reason);
+     else {
+      const first=await pending, second=await implementation().deliver(f.packet,f.options);
+      assert.equal(first.nativeQueueId,'queue-1');
+      assert.equal(second.nativeQueueId,first.nativeQueueId);
+      assert.equal(second.duplicate,true);
+      assert.equal(f.adds,1);
+      return;
+     }
+    }finally{clearTimeout(release);}
+   }
+   assert.equal(f.adds,0);
+   assert.deepEqual(f.lockObservations,locks);
+   assert.deepEqual(f.starts,[]);
+  }finally{holder.stdin.end();await closed;await f.close();}
+ });
 });
 
 test('an inherited but unlocked descriptor cannot authorize a standalone native submission',async()=>{
@@ -189,5 +245,35 @@ test('Stop interrupts only the verified active turn and never targets a newer on
   assert.deepEqual(f.starts,[{threadId,turnId}]);
   assert.equal(f.adds,0);
   assert(f.lockObservations.every(code=>code!==0));
+ }finally{await f.close();}
+});
+test('checking a busy For you reply requires the exact original thread and never adds or starts it',async()=>{
+ const f=await fixture();try{
+  const {deliver}=implementation(), {packet,options}=f;
+  await deliver(packet,options);
+  const digest=require('node:crypto').createHash('sha256').update(packet.text).digest('hex');
+  const check=(textSha256=digest)=>deliver({sessionId:sessionsId,threadId,deliveryId:packet.deliveryId,textSha256},{...options,receiptOnly:true});
+  f.status='idle';
+  assert.equal((await check()).disposition,'queued');
+  await assert.rejects(check('0'.repeat(64)));
+  const item=f.queue.pop();
+  assert.equal((await check()).disposition,'unknown');
+  f.history.push({items:[{type:'userMessage',clientId:packet.deliveryId,content:item.input}]});
+  assert.equal((await check()).disposition,'recorded');
+  f.nativeId='22222222-2222-4222-8222-222222222222';
+  await assert.rejects(check(),/identity/);
+  assert.equal(f.adds,1);assert.deepEqual(f.starts,[]);
+ }finally{await f.close();}
+});
+
+test('a rejected queue add is not a busy lifecycle lock and cannot be replayed blindly',async()=>{
+ const f=await fixture();try{
+  f.rejectAdd=true;
+  const submit=()=>implementation().deliver(f.packet,f.options);
+  await assert.rejects(submit(),{message:'Native RPC rejected thread/queue/add (-32602)'});
+  assert.deepEqual(f.lockObservations,[1]);
+  f.rejectAdd=false;
+  await assert.rejects(submit(),/uncertain/);
+  assert.equal(f.adds,1); assert.equal(f.queue.length,0); assert.deepEqual(f.starts,[]);
  }finally{await f.close();}
 });

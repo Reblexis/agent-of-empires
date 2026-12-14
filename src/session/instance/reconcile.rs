@@ -68,7 +68,7 @@ impl Instance {
             self.absorb_published_pi_session();
             return;
         }
-        if !self.capture_reads_hook_sidecar() {
+        if self.is_dormant_host_codex() || !self.capture_reads_hook_sidecar() {
             return;
         }
         if !matches!(self.resume_intent, ResumeIntent::Default) {

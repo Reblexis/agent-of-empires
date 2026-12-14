@@ -418,8 +418,6 @@ export function LiveTerminalView({ session, active = true, surface = "agent", te
           predictEcho={live.state.connected}
           echoWrapMargin={surface === "agent" ? (AGENT_WRAP_MARGIN[session.tool] ?? null) : undefined}
         />
-        {coarse && live.state.connected && <KeyboardFab keyboardOpen={inputFocused} onToggle={toggleKeyboard} />}
-        {coarse && live.state.connected && webSettings.showArrowJoystick && <ArrowJoystick onArrow={sendArrow} />}
       </div>
 
       {coarse && live.state.connected && (
@@ -430,11 +428,14 @@ export function LiveTerminalView({ session, active = true, surface = "agent", te
           onCompose={openCompose}
           inputElRef={inputRef}
           keyboardOpen={inputFocused}
-          compact={!keyboardOpen && !inputFocused}
+          compact={!keyboardOpen}
           ctrlActive={ctrlActive}
           onCtrlToggle={() => setCtrlActive((v) => !v)}
           onCtrlClear={clearCtrl}
-        />
+        >
+          {webSettings.showArrowJoystick && <ArrowJoystick onArrow={sendArrow} />}
+          <KeyboardFab keyboardOpen={inputFocused} onToggle={toggleKeyboard} />
+        </MobileTerminalToolbar>
       )}
 
       {composeOpen && (

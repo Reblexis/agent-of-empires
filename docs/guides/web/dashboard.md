@@ -140,7 +140,7 @@ Hidden sessions are left out of both views; the count beside Trash and its **Hid
 
 ## A refresh that changes nothing costs nothing
 
-The dashboard asks the server for the session list and the plugin state every 3 seconds. A refresh that brings the same data draws nothing again, however many sessions (trashed ones included) the list holds, so it does not interrupt typing, scrolling or the terminal. When a session did change, every other session keeps its data untouched.
+The dashboard asks the server for the session list and the plugin state every 3 seconds. A refresh that brings the same data draws nothing again, however many sessions (trashed ones included) the list holds, so it does not interrupt typing, scrolling or the terminal. When a session did change, every other session keeps its data untouched. A saved sidebar setting still reconciles with the first successful read started after the save, even if the server data stayed the same.
 
 ## Sorting and grouping
 
@@ -190,6 +190,6 @@ The profile picker, shown beside the title of tabs that hold profile-overridable
 
 ## On mobile
 
-Below 660px the bottom bar switches between full-screen Sessions, Chat, For you, Task info and Timeline. The right-panel button swaps the main pane between **Agent terminal**, **Paired terminal**, and whichever panes the session allows: **Sub agents** in structured-view sessions, **For you**, **Task info**, **Timeline**, **Diff** and **Files** (hidden in CityHall mode), and plugin panes. Tapping Chat returns to the active conversation and its draft, even when Chat is already selected and Terminal is visible. The workspace requests Chat on the next animation frame after the agent view becomes active. Leaving that view or switching sessions cancels the pending request. The bottom bar provides the only For you shortcut on phones where the queue is available. Other panels keep their back chip. Both terminals stay alive in the background, preserving scrollback and focus.
+Below 660px the bottom bar switches between full-screen Sessions, Chat, For you, Task info and Timeline. A planner error stays readable and dismissible above the terminal keys and bottom bar. The Chat and Terminal switch and both rows of wrapped controls remain usable. The right-panel button swaps the main pane between **Agent terminal**, **Paired terminal**, and whichever panes the session allows: **Sub agents** in structured-view sessions, **For you**, **Task info**, **Timeline**, **Diff** and **Files** (hidden in CityHall mode), and plugin panes. Tapping Chat returns to the active conversation and its draft, even when Chat is already selected and Terminal is visible. The workspace requests Chat on the next animation frame after the agent view becomes active. Leaving that view or switching sessions cancels the pending request. The bottom bar provides the only For you shortcut on phones where the queue is available. Other panels keep their back chip. Both terminals stay alive in the background, preserving scrollback and focus.
 
 In a structured-view conversation, a tab at the top right and another just above the composer fold away the top bar and the composer independently, giving the transcript their height back; both tabs stay on screen while collapsed. Leaving the conversation shows the top bar again.

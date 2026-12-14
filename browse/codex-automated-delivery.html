@@ -221,8 +221,31 @@ failure, reconcile the same ID and text against the native queue or
 paginated history. Positive evidence confirms delivery; absent or
 inaccessible evidence leaves an explicit uncertain hold and never
 re-adds blindly. Definite failures before the add remain safely
-retryable. A stale journal lock is a visible maintenance blocker, never
-automatically discarded.</p>
+retryable. An explicit RPC rejection of thread/queue/add reports the
+rejected operation and numeric code when available, without exposing
+server text. It retains the sending journal for reconciliation. Only
+lock acquisition contention reports a busy lifecycle lock. A stale
+journal lock is a visible maintenance blocker, never automatically
+discarded.</p>
+<h2 id="hibernation-and-wake">Hibernation and wake</h2>
+<p>A dormant owner cannot receive automated messages, even if its status
+is idle and the original native thread is still reachable. Delivery
+stays held until the owner wakes.</p>
+<p>A host Codex session keeps its recorded thread across hibernation.
+Before teardown, a missing ID may be saved from the unique live agent
+pane’s own hook when the UUID was published during the current launch
+and passes ownership, exclusion and pin checks. A publication from
+before launch, a missing launch boundary or a peer’s thread cannot
+establish identity. Conflicting evidence cannot replace a recorded
+thread.</p>
+<p>A normal wake of a dormant host Codex session must resume the exact
+recorded thread. Missing or invalid identity, a failed resume or a
+launch that would start fresh holds the wake with an explicit error. No
+replacement conversation opens. After the original thread resumes and
+the pane passes its readiness probe, the saved session counts as
+recently used and leaves the starting state so a fresh message can reach
+that thread. Automated delivery remains connect-only and never retries a
+held message on wake.</p>
 <h2 id="operator-transport">Operator transport</h2>
 <p>Native Codex CLI, HTTP and plugin message sends use the same
 connect-only transport in <code>contrib/codex-queue-send.cjs</code>. The
@@ -321,12 +344,18 @@ lifecycle descriptor to a Python standard-library
 <code>fcntl</code>/<code>exec</code> launcher. No shell is involved. The
 worker verifies the descriptor against the exact existing profile lock
 inode and its own Linux FLOCK ownership before reading owner metadata or
-connecting. Unsupported lock attestation, missing launcher, busy lock or
-missing IPC holds delivery. The worker exits if its parent disconnects;
-a bounded worker timeout preserves uncertain journal state. No lifecycle
-lock file is removed. This Linux worker is the single gate for
-standalone and embedded invocation, with no caller flag that skips
-it.</p>
+connecting. The launcher waits up to two seconds for the exclusive
+lifecycle lock before any journal or native operation. A busy timeout
+leaves the lock intact and returns a short retry message without a
+traceback. Global and This session keep the card and draft. After
+acquisition, the stored owner and native thread/read response must both
+match the original packet’s thread ID before any queue add. A missing or
+changed thread holds delivery without retargeting. Unsupported lock
+attestation, missing launcher or missing IPC holds delivery. The worker
+exits if its parent disconnects; a bounded worker timeout preserves
+uncertain journal state. No lifecycle lock file is removed. This Linux
+worker is the single gate for standalone and embedded invocation, with
+no caller flag that skips it.</p>
 <h2 id="image-packet-and-retained-bytes">Image packet and retained
 bytes</h2>
 <p>An optional <code>images</code> array contains at most ten

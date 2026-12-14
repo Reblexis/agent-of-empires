@@ -286,6 +286,22 @@ describe("installFetchErrorToasts", () => {
     else expect(reportError).not.toHaveBeenCalled();
   });
 
+  it("a For you 502 or network failure shows no generic toast alongside the reply status", async () => {
+    await install();
+    for (const path of ["/api/sessions/abc/for-you/answer", "/api/sessions/abc/for-you/receipt/stamp/digest"]) {
+      const init = { method: path.endsWith("/answer") ? "POST" : "GET" };
+      const response = json(502, { error: "unknown" });
+      const disconnected = new TypeError("Failed to fetch");
+      original.mockResolvedValueOnce(response).mockRejectedValueOnce(disconnected);
+      expect(await window.fetch(path, init)).toBe(response);
+      await expect(window.fetch(path, init)).rejects.toBe(disconnected);
+    }
+    expect(reportError).not.toHaveBeenCalled();
+    original.mockResolvedValueOnce(json(502, {}));
+    await window.fetch("/api/sessions/abc/for-you/html/revision");
+    expect(reportError).toHaveBeenCalledWith("Server error 502 from /api/sessions/abc/for-you/html/revision");
+  });
+
   it("suppresses network toasts while hidden", async () => {
     await install();
     original.mockRejectedValue(new TypeError("Failed to fetch"));

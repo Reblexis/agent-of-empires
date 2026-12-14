@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { startedReads, useAppliedRead } from "../../lib/sessionReads";
+import { requestPostSaveRead, useAppliedRead } from "../../lib/sessionReads";
 
 interface Pending<T> {
   value: T;
@@ -40,7 +40,8 @@ export function usePendingSetting<T>(server: T, save: (next: T) => Promise<boole
         setPending(null);
         onError();
       } else if (inflight.current === 0) {
-        setPending((p) => (p ? { ...p, settledAt: startedReads() } : p));
+        const settledAt = requestPostSaveRead();
+        setPending((p) => (p ? { ...p, settledAt } : p));
       }
     });
   };

@@ -1,8 +1,8 @@
 import { test, expect, observeFor } from "./helpers/mockedTest";
 import type { MockHandle } from "./helpers/terminal-mocks";
-import { openLiveTerminal } from "./helpers/liveTerminal";
+import { openLiveSession, openLiveTerminal, scroller } from "./helpers/liveTerminal";
 import { clickSidebarSession, openMobileSidebar } from "./helpers/sidebar";
-import { seedSettings } from "./helpers/terminal-mocks";
+import { mockTerminalApis, seedSettings } from "./helpers/terminal-mocks";
 import { iPhone13 } from "./helpers/viewports";
 
 const pastes = (handle: MockHandle) =>
@@ -30,7 +30,11 @@ test.describe("Live terminal mobile controls", () => {
     const message = page.getByRole("textbox", { name: "Message" });
     await expect(message).toBeFocused();
     const sheet = page.getByRole("dialog", { name: "Compose" });
-    expect(await sheet.evaluate((el) => innerHeight - el.getBoundingClientRect().bottom)).toBe(34);
+    expect(
+      await sheet.evaluate(
+        (el) => el.closest("[data-term]")!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom,
+      ),
+    ).toBe(34);
     await page.keyboard.type("first line");
     await page.keyboard.press("Enter");
     await page.keyboard.type("second");
@@ -91,8 +95,8 @@ test.describe("Live terminal mobile controls", () => {
         const bar = key.parentElement!.getBoundingClientRect();
         const cap = key.getBoundingClientRect();
         return {
-          barGap: innerHeight - bar.bottom,
-          keyGap: innerHeight - cap.bottom,
+          barGap: key.closest("[data-term]")!.getBoundingClientRect().bottom - bar.bottom,
+          keyGap: bar.bottom - cap.bottom,
           left: cap.left,
           height: cap.height,
         };
@@ -103,8 +107,47 @@ test.describe("Live terminal mobile controls", () => {
     expect(closed.left).toBeCloseTo(23.8, 0);
 
     await page.getByLabel("Live terminal input").focus();
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperty(viewport, "height", { configurable: true, value: innerHeight - 320 });
+      viewport.dispatchEvent(new Event("resize"));
+    });
     await expect.poll(async () => (await layout()).keyGap).toBe(40);
-    expect(await layout()).toMatchObject({ barGap: 0, left: 8, height: 40 });
+    expect(await layout()).toMatchObject({ barGap: 320 - 34, left: 8, height: 40 });
+  });
+
+  test("joystick edge taps stay on the pad when the toolbar wraps", async ({ page }) => {
+    await page.setViewportSize({ width: 349, height: 844 });
+    const handle = await openLiveTerminal(page, { mobile: true });
+    const pad = page.getByLabel("Arrow keys joystick");
+    const box = (await pad.boundingBox())!;
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    // Chromium can redirect a real touch even when elementFromPoint returns the pad.
+    const hits = await pad.evaluateHandle((el) => {
+      const events: string[] = [];
+      const record = (event: Event) => {
+        if (el.contains(event.target as Node)) events.push(event.type);
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      };
+      for (const type of ["pointerdown", "touchstart"])
+        window.addEventListener(type, record, { capture: true, passive: false });
+      return events;
+    });
+    for (const [x, y] of [
+      [cx, box.y + 1],
+      [cx, box.y + box.height - 1],
+      [box.x + 1, cy],
+      [box.x + box.width - 1, cy],
+    ]) {
+      await page.touchscreen.tap(x, y);
+      expect(await hits.evaluate((events) => events.splice(0)), `tap at ${x},${y}`).toEqual([
+        "pointerdown",
+        "touchstart",
+      ]);
+    }
+    expect(handle.liveInput).toEqual([]);
   });
 
   test("dragging the joystick sends arrows and never opens the sidebar", async ({ page }) => {
@@ -156,4 +199,65 @@ test.describe("Live terminal mobile controls", () => {
     await swipeRight("[data-live-terminal] > div");
     await expect.poll(sidebarOpen).toBe(true);
   });
+});
+
+test.describe("Codex mobile controls", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  for (const mobileFontSize of [8, 14]) {
+    test(`the joystick and keyboard keep the Codex prompt visible at ${mobileFontSize}px`, async ({ page }) => {
+      const handle = await mockTerminalApis(page, { tool: "codex", liveHistory: 0 });
+      await page.route("**/api/sessions/*/reading?*", (route) =>
+        route.fulfill({ json: { available: true, messages: [{ role: "user", offset: 1, text: "Check" }] } }),
+      );
+      await openLiveSession(page, handle, { mobile: true, waitForLive: false, settings: { mobileFontSize } });
+      await page.getByTestId("reading-show-terminal").tap();
+      await handle.waitForLiveReady();
+      const lines = [
+        "› 1. Yes, proceed (y)",
+        "  2. Yes, and don't ask again for commands that start with `mkdir isolated-",
+        "     approval-example` (p)",
+        "  3. No, and tell Codex what to do differently (esc)",
+        "",
+        "  Press enter to confirm or esc to cancel",
+      ];
+      const rows = 64;
+      const menu = {
+        rows,
+        cols: 80,
+        history: 0,
+        cursor: null,
+        content: [...Array(rows - lines.length).fill(""), ...lines].join("\n") + "\n",
+      };
+      await handle.pushLiveFrame(menu);
+      const grid = scroller(page);
+      await expect(grid).toContainText("approval-example");
+      await expect(grid).toContainText("enter to confirm");
+      const bounds = (await grid.boundingBox())!;
+      for (const control of [
+        page.getByLabel("Arrow keys joystick"),
+        page.getByLabel("Open keyboard", { exact: true }),
+      ]) {
+        await expect(control).toBeInViewport();
+        expect.soft((await control.boundingBox())!.y).toBeGreaterThanOrEqual(bounds.y + bounds.height);
+      }
+
+      if (mobileFontSize === 14) {
+        const bottomGap = () => grid.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+        // The toolbar wraps at 349px but the terminal stays 41 columns wide.
+        for (const width of [350, 349, 350]) {
+          await page.setViewportSize({ width, height: 844 });
+          await expect.poll(() => handle.livePaneCols.at(-1)).toBe(41);
+          await handle.pushLiveFrame(menu);
+          await expect.poll(bottomGap).toBeLessThanOrEqual(1);
+          await expect(page.getByText(/enter to confirm/).first()).toBeInViewport();
+        }
+
+        await grid.evaluate((el) => (el.scrollTop = 180));
+        await expect(page.getByLabel("Back to live")).toBeVisible();
+        await page.setViewportSize({ width: 349, height: 844 });
+        await handle.pushLiveFrame(menu);
+        await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBe(180);
+      }
+    });
+  }
 });

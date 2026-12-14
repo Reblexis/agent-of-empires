@@ -789,7 +789,7 @@ pub async fn interrupt_turn(
     else {
         return session_not_found();
     };
-    if instance.status == Status::Running
+    if matches!(instance.status, Status::Running | Status::Idle)
         && crate::session::automated_delivery::interrupt_turn(&instance, &request.turn_id)
             .await
             .is_ok()

@@ -51,7 +51,7 @@ impl NativeImage {
     }
 }
 
-fn digest(bytes: &[u8]) -> String {
+pub(crate) fn digest(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -121,6 +121,38 @@ pub(crate) async fn send_with_images(
         Some("recorded") => Ok("recorded"),
         _ => bail!("Native Codex queue acceptance unconfirmed; retain the original delivery ID"),
     }
+}
+
+pub(crate) async fn check_receipt(
+    instance: &Instance,
+    delivery_id: &str,
+    digest: &str,
+) -> Result<&'static str> {
+    instance.ensure_startable()?;
+    if !is_native_codex(instance)
+        || instance.tool != "codex"
+        || instance.is_sandboxed()
+        || digest.len() != 64
+        || !digest.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        bail!("Receipt unavailable");
+    }
+    let thread = instance
+        .agent_session_id
+        .as_deref()
+        .context("Missing native thread")?;
+    uuid::Uuid::parse_str(thread)?;
+    let query = serde_json::json!({"sessionId":instance.id,"threadId":thread,
+        "deliveryId":delivery_id,"textSha256":digest});
+    let receipt = invoke_native(instance, "--receipt", &query).await?;
+    if receipt["deliveryId"] != delivery_id || receipt["textSha256"] != digest {
+        bail!("Receipt mismatch");
+    }
+    Ok(match receipt["disposition"].as_str() {
+        Some("recorded") => "received",
+        Some("queued") => "queued",
+        _ => "unknown",
+    })
 }
 
 pub(crate) async fn interrupt_turn(instance: &Instance, turn_id: &str) -> Result<()> {

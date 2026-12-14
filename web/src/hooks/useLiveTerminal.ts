@@ -193,10 +193,14 @@ export function useLiveTerminal(
     const recalled = recallFittingScreen(sessionId, wsPath);
     streamShownRef.current = false;
     // Display only: a prefetched screen carries no history count, so it must not replace the copy.
-    const shown = recalled && historyRef.current ? mergeFrame(historyRef.current, recalled).frame : recalled;
+    const restored = recalled && historyRef.current ? mergeFrame(historyRef.current, recalled) : null;
+    const shown = restored?.frame ?? recalled;
+    let saved = restored?.complete && shown?.history && !shown.altScreen ? shown : undefined;
+    let shorter: LiveFrame | undefined;
+    let redrawTimer: ReturnType<typeof setTimeout> | null = null;
     // Reading mode is the pane's choice (a restored reading position enters it before the stream starts), so the
     // state keeps agreeing with `readingRef`.
-    setState(() => ({ ...INITIAL_STATE, frame: shown ?? null, reading: readingRef.current }));
+    setState(() => ({ ...INITIAL_STATE, frame: shown ?? null, reading: readingRef.current, readingFrame: saved }));
 
     let disposed = false;
     const stats: LiveStats = { frames: 0, patches: 0, wireBytes: 0, resyncs: 0 };
@@ -479,16 +483,38 @@ export function useLiveTerminal(
             }, wait);
         }
         syncWindow();
+        // A height change can briefly expose a complete but truncated capture while the
+        // agent redraws. Keep the saved page through one refresh, without blocking live input.
+        const redrawing =
+          saved &&
+          saved.rows !== incoming.rows &&
+          saved.cols === incoming.cols &&
+          !incoming.altScreen &&
+          saved.history + saved.rows > incoming.history + incoming.rows;
+        if (merged.complete) {
+          if (redrawing) {
+            shorter = incoming.history ? incoming : undefined;
+            // Accept the latest shorter capture if history really was cleared.
+            redrawTimer ??= setTimeout(() => {
+              saved = undefined;
+              setState((prev) => ({ ...prev, readingFrame: shorter }));
+            }, MIN_REDOWNLOAD_MS + FIRST_SCREEN_HOLD_MS);
+          } else {
+            saved = undefined;
+            if (redrawTimer) clearTimeout(redrawTimer);
+          }
+        }
         setState((prev) => ({
           ...prev,
           retryCount: retryCountRef.current,
           retryCountdown: 0,
           frame: incoming,
-          readingFrame: merged.complete
-            ? incoming.altScreen || !incoming.history
-              ? undefined
-              : incoming
-            : prev.readingFrame,
+          readingFrame:
+            merged.complete && !redrawing
+              ? incoming.altScreen || !incoming.history
+                ? undefined
+                : incoming
+              : prev.readingFrame,
           stats: { ...stats },
         }));
       };
@@ -544,6 +570,7 @@ export function useLiveTerminal(
 
     return () => {
       disposed = true;
+      if (redrawTimer) clearTimeout(redrawTimer);
       disposeInflater();
       stopVisibility();
       stopNetwork();

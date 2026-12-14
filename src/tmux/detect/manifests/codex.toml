@@ -47,7 +47,7 @@ line_regex = ['(?i)^\s*[\x{276F}\x{203A}]\s*[1-9]\.']
 not = [
   { region = "after(submit_hint)", any = [
     { line_regex = ['(?i)^\s*(?:•\s*)?(?:esc|ctrl\+c) to interrupt\s*$'] },
-    { line = { regex = ['(?i)^\s*(?:•\s*)?(working|thinking|processing|generating|running command|starting mcp servers)\b'], not_regex = ['(?i)^\s*\S+(?:\W+\w+){0,4}\W+(completed?|done|finished|successful|successfully|success)\b'] }, contains_any = ["esc to interrupt", "ctrl+c to interrupt"] },
+    { line = { regex = ['(?i)^\s*(?:[•◦]\s*)?(working|thinking|processing|generating|running command|starting mcp servers)\b'], not_regex = ['(?i)^\s*\S+(?:\W+\w+){0,4}\W+(completed?|done|finished|successful|successfully|success)\b'] }, contains_any = ["esc to interrupt", "ctrl+c to interrupt"] },
   ] },
 ]
 
@@ -66,7 +66,7 @@ state = "running"
 priority = 970
 region = "after(divider)"
 visible = true
-line = { regex = ['(?i)^\s*(?:•\s*)?(working|thinking|processing|generating|running command|starting mcp servers)\b.*(esc|ctrl\+c) to interrupt'], not_regex = ['(?i)^\s*\S+(?:\W+\w+){0,4}\W+(completed?|done|finished|successful|successfully|success)\b'] }
+line = { regex = ['(?i)^\s*(?:[•◦]\s*)?(working|thinking|processing|generating|running command|starting mcp servers)\b.*(esc|ctrl\+c) to interrupt'], not_regex = ['(?i)^\s*\S+(?:\W+\w+){0,4}\W+(completed?|done|finished|successful|successfully|success)\b'] }
 
 [[rules]]
 id = "activity_line"
@@ -74,7 +74,7 @@ state = "running"
 priority = 970
 region = "after(divider, 10)"
 visible = true
-line = { regex = ['(?i)^\s*(?:\u{2022}\s*)?[\x{2800}-\x{28FF}]?\s*(working|thinking|processing|generating)[\s.:\x{2026}]'], not_regex = ['(?i)^\s*\S+(?:\W+\w+){0,4}\W+(completed?|done|finished|successful|successfully|success)\b'] }
+line = { regex = ['(?i)^\s*(?:[•◦]\s*)?[\x{2800}-\x{28FF}]?\s*(working|thinking|processing|generating)[\s.:\x{2026}]'], not_regex = ['(?i)^\s*\S+(?:\W+\w+){0,4}\W+(completed?|done|finished|successful|successfully|success)\b'] }
 
 # Ranked below `hook_running_fresh`: `(y/n)` and `run command?` appear in
 # ordinary turn output, so on their own they are not enough to contradict a
@@ -97,7 +97,7 @@ region = "after(choice_cursor)"
 visible = true
 not = [
   { line_regex = ['(?i)^\s*(?:•\s*)?(?:esc|ctrl\+c) to interrupt\s*$'] },
-  { line = { regex = ['(?i)^\s*(?:•\s*)?[\x{2800}-\x{28FF}]?\s*(working|thinking|processing|generating)[\s.:\x{2026}]'], not_regex = ['(?i)^\s*\S+(?:\W+\w+){0,4}\W+(completed?|done|finished|successful|successfully|success)\b'] } },
+  { line = { regex = ['(?i)^\s*(?:[•◦]\s*)?[\x{2800}-\x{28FF}]?\s*(working|thinking|processing|generating)[\s.:\x{2026}]'], not_regex = ['(?i)^\s*\S+(?:\W+\w+){0,4}\W+(completed?|done|finished|successful|successfully|success)\b'] } },
   { line_regex = ['(?i)^\s*[\x{276F}\x{203A}]\s*(?:[^1-9\s].*)?$'] },
 ]
 
@@ -110,7 +110,7 @@ region = "after(interruption)"
 visible = true
 not = [
   { line_regex = ['(?i)^\s*(?:•\s*)?(?:esc|ctrl\+c) to interrupt\s*$'] },
-  { line = { regex = ['(?i)^\s*(?:•\s*)?[\x{2800}-\x{28FF}]?\s*(working|thinking|processing|generating)[\s.:\x{2026}]'], not_regex = ['(?i)^\s*\S+(?:\W+\w+){0,4}\W+(completed?|done|finished|successful|successfully|success)\b'] } },
+  { line = { regex = ['(?i)^\s*(?:[•◦]\s*)?[\x{2800}-\x{28FF}]?\s*(working|thinking|processing|generating)[\s.:\x{2026}]'], not_regex = ['(?i)^\s*\S+(?:\W+\w+){0,4}\W+(completed?|done|finished|successful|successfully|success)\b'] } },
   { line_regex = ['(?i)^\s*[\x{276F}\x{203A}]\s*[1-9]\.'] },
   { contains_any = ["(y/n)", "[y/n]", "approve", "allow", "continue?", "proceed?", "execute?", "run command?", "enter to select", "esc to cancel"] },
   # Two cursor prompts below the banner means the session moved on twice.
