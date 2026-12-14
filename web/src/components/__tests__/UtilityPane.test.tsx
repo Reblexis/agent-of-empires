@@ -246,7 +246,7 @@ it("block work stays above legacy detail and refreshes the same linked task with
   const { container } = render(<TaskInfoPane session={session} sessions={[session]} readOnly />);
   await flush();
   const link = screen.getByRole("link", { name: /Linked/ });
-  expect(link.textContent).toContain("40% · 15m left");
+  expect(link.textContent).toContain("40% · open · 15m left");
   expect(container.querySelector("header")?.textContent).toContain("Done when: Agreed.");
   expect(container.textContent).not.toContain("#123");
   expect(container.textContent).not.toContain("#23 #23");
@@ -254,7 +254,7 @@ it("block work stays above legacy detail and refreshes the same linked task with
     link.compareDocumentPosition(screen.getByText(/Earlier context/)) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
   await act(async () => vi.advanceTimersByTimeAsync(60_000));
-  expect(link.textContent).toContain("75% · 14m left");
+  expect(link.textContent).toContain("75% · open · 14m left");
 });
 
 it("unfinished main work leads the block even when most workers are done", async () => {
@@ -296,10 +296,73 @@ it("unfinished main work leads the block even when most workers are done", async
   expect(screen.getByText("1 unfinished")).toBeTruthy();
   const items = container.querySelectorAll("section:first-of-type a, section:first-of-type iframe");
   expect(Array.from(items, (item) => item.textContent || item.getAttribute("title"))).toEqual([
-    expect.stringContaining("Pick the date#2 · 30% · 8m left"),
+    expect.stringContaining("Pick the date#2 · 30% · open · 8m left"),
     expect.stringContaining("Check 3"),
     "Task notes",
     expect.stringContaining("Check 4"),
     expect.stringContaining("Check 5"),
   ]);
+});
+
+it("completed task names and live status stay in the work list through connection loss", async () => {
+  const { TaskInfoPane } = await import("../TaskInfoPane");
+  const block = {
+    id: "block",
+    number: 2330,
+    title: "Block 1",
+    status: "open" as const,
+    priority: null,
+    startDate: null,
+    dueDate: null,
+    description:
+      "Work in this block\n#4 Old title\n#5 Review after #17\n#6 Unknown\n\nDone when we agree. Next #8.\n\nEvidence from #7 and #4",
+  };
+  const entry = { ...block, description: "", dueDate: "2026-12-06T23:15" };
+  const result = (done: boolean) => ({
+    tasks: [block, { ...entry, id: "7", number: 7, title: "Evidence only" }],
+    linked: [
+      { ...entry, id: "4", number: 4, title: "Finished", status: "done", progress: 5 },
+      {
+        ...entry,
+        id: "5",
+        number: 5,
+        title: done ? "Approved" : "Review",
+        status: done ? "done" : "open",
+        progress: 55,
+      },
+    ],
+    timeZone: "UTC",
+    fetchedAt: new Date().toISOString(),
+    truncated: false,
+  });
+  const timeline = vi.mocked(api.getPlannerTimeline);
+  timeline.mockReset().mockResolvedValueOnce(result(false)).mockResolvedValueOnce(null).mockResolvedValue(result(true));
+  render(<TaskInfoPane session={session} sessions={[session]} readOnly />);
+  await flush();
+  const rows = () => Array.from(document.querySelectorAll("section:first-of-type a:has(svg)"), (el) => el.textContent);
+  expect(rows()).toEqual(["Review#5 · 55% · open · 15m left", "Task unavailable#6", "Finished#4 · 100% · done"]);
+  expect(screen.queryByText(/Old title/)).toBeNull();
+  expect(screen.getByText(/Evidence from/)).toBeTruthy();
+  await act(async () => vi.advanceTimersByTimeAsync(5000));
+  expect(screen.getByRole("status").textContent).toMatch(/stale/i);
+  expect(rows()[0]).toContain("55%");
+  act(() => window.dispatchEvent(new Event("online")));
+  await flush();
+  expect(screen.queryByText(/stale/i)).toBeNull();
+  expect(rows()).toContain("Approved#5 · 100% · done");
+  expect(screen.queryByText(/unfinished/)).toBeNull();
+  timeline.mockImplementationOnce(
+    (signal) =>
+      new Promise((resolve) => {
+        signal!.addEventListener("abort", () => resolve(null));
+      }),
+  );
+  await act(async () => vi.advanceTimersByTimeAsync(5000));
+  const pending = timeline.mock.calls.length;
+  await act(async () => vi.advanceTimersByTimeAsync(10000));
+  expect(timeline.mock.calls.length).toBe(pending);
+  await act(async () => vi.advanceTimersByTimeAsync(5000));
+  expect(screen.getByRole("status").textContent).toMatch(/stale/i);
+  await act(async () => vi.advanceTimersByTimeAsync(5000));
+  expect(screen.queryByText(/stale/i)).toBeNull();
 });

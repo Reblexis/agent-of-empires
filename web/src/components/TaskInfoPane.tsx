@@ -16,24 +16,24 @@ const section = "border-t border-surface-700 py-3";
 const heading = "flex items-center gap-2 font-semibold text-sm mb-2";
 const references = (text: string) => [...new Set(Array.from(text.matchAll(/#([1-9]\d{0,8})\b/g), (m) => Number(m[1])))];
 
+type LinkRow = { facts?: ReturnType<typeof rowFacts>; highlight: boolean };
+
 function TaskLink({
   number,
   node,
   open,
-  facts,
-  highlight,
+  row,
   children,
 }: {
   number: number;
   node?: TaskNode;
   open: () => void;
-  facts?: ReturnType<typeof rowFacts>;
-  highlight?: boolean;
+  row?: LinkRow;
   children?: ReactNode;
 }) {
   const anchor = useRef<HTMLAnchorElement>(null);
   const hover = useHoverCard(
-    node ? () => <TimelinePreview node={node} details={facts && timelineDetails(node, facts)} /> : null,
+    node ? () => <TimelinePreview node={node} details={row?.facts && timelineDetails(node, row.facts)} /> : null,
     anchor,
   );
   return (
@@ -50,9 +50,9 @@ function TaskLink({
           open();
         }}
         className={
-          facts
+          row
             ? "mt-2 flex min-h-11 items-center gap-2.5 rounded-lg border border-surface-700 bg-surface-800/60 px-3 py-2.5 transition-colors duration-200 hover:bg-surface-700 focus-visible:outline-brand-400" +
-              (highlight ? " border-l-[3px] border-l-brand-400" : "")
+              (row.highlight ? " border-l-[3px] border-l-brand-400" : "")
             : "text-brand-400 hover:underline focus-visible:underline"
         }
       >
@@ -78,16 +78,31 @@ function taskText(task: TreeTask) {
   if (task.doneWhen && !/\bDone when\b/i.test(raw)) description.push("Done when: " + task.doneWhen);
   const work: number[] = [];
   const support: number[] = [];
+  let list: number[] | undefined;
   const legacy = notes
     .join("\n\n")
-    .replace(
-      /^(?:work in (?:this )?block|independent work in context|main work|supporting work)[: \t]*(?:#[1-9]\d{0,8}[, .\t]*)+$/gim,
-      (line) => {
-        const group = /^supporting work/i.test(line) ? support : work;
-        group.push(...references(line));
-        return "";
-      },
-    )
+    .split(/\r?\n/)
+    .filter((line) => {
+      const label = line
+        .trim()
+        .match(
+          /^(work in (?:this )?block|independent work in context|main work|supporting work)[: \t]*((?:#[1-9]\d{0,8}[, .\t]*)*)$/i,
+        );
+      if (label) {
+        const group = /^supporting work/i.test(label[1]!) ? support : work;
+        group.push(...references(label[2]!));
+        list = label[2] ? undefined : group;
+        return false;
+      }
+      const item = list && line.match(/^\s*(?:[-*] )?#([1-9]\d{0,8})\b/);
+      if (item && list) {
+        list.push(Number(item[1]));
+        return false;
+      }
+      list = undefined;
+      return true;
+    })
+    .join("\n")
     .trim();
   return { description: description.join("\n\n"), notes: legacy, work, support };
 }
@@ -189,22 +204,34 @@ function TaskBrowser({ selected, ...props }: Props & { selected: number }) {
   const [now, setNow] = useState(() => new Date());
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    const controller = new AbortController();
+    let pending: AbortController | null = null;
     const load = async () => {
-      const value = await getPlannerTimeline(controller.signal, id);
-      if (controller.signal.aborted) return;
+      if (pending || document.hidden) return;
+      const controller = new AbortController();
+      pending = controller;
+      const timeout = setTimeout(() => controller.abort(), 15000);
+      const value = await getPlannerTimeline(controller.signal, id).catch(() => null);
+      clearTimeout(timeout);
+      if (pending !== controller) return;
+      pending = null;
+      setNow(new Date());
       if (value && validPlannerSnapshot(value)) {
         setSnapshot(value);
         setFailed(false);
       } else setFailed(true);
     };
     void load();
-    const clock = setInterval(() => setNow(new Date()), 15000);
-    const timer = setInterval(() => void load(), 60000);
+    const timer = setInterval(load, 5000);
+    window.addEventListener("online", load);
+    window.addEventListener("focus", load);
+    document.addEventListener("visibilitychange", load);
     return () => {
-      controller.abort();
+      pending?.abort();
+      pending = null;
       clearInterval(timer);
-      clearInterval(clock);
+      window.removeEventListener("online", load);
+      window.removeEventListener("focus", load);
+      document.removeEventListener("visibilitychange", load);
     };
   }, [id]);
   const nodes = useMemo(
@@ -214,12 +241,11 @@ function TaskBrowser({ selected, ...props }: Props & { selected: number }) {
   const node = nodes.get(id);
   const zone = snapshot?.timeZone ?? "UTC";
   const wall = wallNow(now, zone);
-  const link = (number: number, children?: ReactNode, facts?: ReturnType<typeof rowFacts>, highlight = false) => (
+  const link = (number: number, children?: ReactNode, row?: LinkRow) => (
     <TaskLink
       key={number}
       number={number}
-      facts={facts}
-      highlight={highlight}
+      row={row}
       node={nodes.get(number)}
       open={() => {
         if (id === number) return;
@@ -244,9 +270,10 @@ function TaskBrowser({ selected, ...props }: Props & { selected: number }) {
   const details = t?.notes?.details ?? "";
   const mainLinks = useDocumentLinks(html);
   const extraLinks = useDocumentLinks(details);
-  const numbers = [
-    ...new Set([...work, ...support, ...mainLinks.tasks, ...references(notes), ...references(description)]),
-  ].filter((n) => n !== id && !node?.parts.some((part) => part.task.number === n));
+  const context = work.length ? [] : [...references(notes), ...references(description)];
+  const numbers = [...new Set([...work, ...support, ...mainLinks.tasks, ...context])].filter(
+    (n) => n !== id && !node?.parts.some((part) => part.task.number === n),
+  );
   const unfinishedFirst = (a: number, b: number) => Number(!!nodes.get(a)?.done) - Number(!!nodes.get(b)?.done);
   const intended = block
     ? numbers.filter((n) => (work.length ? work.includes(n) : !support.includes(n))).sort(unfinishedFirst)
@@ -255,7 +282,7 @@ function TaskBrowser({ selected, ...props }: Props & { selected: number }) {
   const otherLinks = numbers.filter((n) => !intended.includes(n) && !supporting.includes(n));
   const pending = intended.filter((n) => nodes.has(n) && !nodes.get(n)?.done).length;
   const row = (n: number) => {
-    const highlight = block && intended.includes(n) && !nodes.get(n)?.done;
+    const highlight = block && intended.includes(n) && nodes.get(n)?.done === false;
     const other = nodes.get(n);
     const facts = other && rowFacts(other, wall, zone, other.depth === 0);
     return (
@@ -272,13 +299,13 @@ function TaskBrowser({ selected, ...props }: Props & { selected: number }) {
                 className={"mt-0.5 block font-mono text-xs " + (highlight ? "text-brand-400" : "text-text-secondary")}
               >
                 <span className="text-brand-400">#{n}</span>
-                {other && " · " + other.percent + "% · " + (facts?.timeLeft ?? facts?.soon ?? other.task.status)}
+                {other && " · " + other.percent + "% · " + other.task.status}
+                {(facts?.timeLeft || facts?.soon) && " · " + (facts.timeLeft ?? facts.soon)}
               </span>
             </span>
             <ChevronRight className="shrink-0 text-text-secondary" size={16} />
           </>,
-          facts,
-          highlight,
+          { facts, highlight },
         )}
       </div>
     );
@@ -313,6 +340,11 @@ function TaskBrowser({ selected, ...props }: Props & { selected: number }) {
             </button>
           )}
         </div>
+        {failed && snapshot && (
+          <p role="status" className="text-xs text-brand-400">
+            Stale task data · Retrying
+          </p>
+        )}
         {t && node ? (
           <>
             <h1 className="font-semibold text-xl leading-6 my-2">{marked(t.title)}</h1>

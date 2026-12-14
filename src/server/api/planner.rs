@@ -87,9 +87,32 @@ fn session_refs(text: &str) -> Vec<String> {
     refs
 }
 
-/// Task numbers to read one by one: the wanted ones and the parents of the known ones that no known task has and no
-/// earlier read tried, ascending.
-fn to_read(known: &[(u64, Option<u64>)], wanted: &[u64], tried: &[u64]) -> Vec<u64> {
+/// A detail refresh follows only the viewed task, its references and their ancestor chains.
+/// Otherwise older session tasks and unrelated parents can exhaust the linked read budget.
+fn to_read(known: &[(u64, Option<u64>)], wanted: &[u64], tried: &[u64], detail: bool) -> Vec<u64> {
+    if detail {
+        let parents: std::collections::HashMap<_, _> = known.iter().copied().collect();
+        let mut seen = std::collections::HashSet::new();
+        let mut need = Vec::new();
+        for &number in wanted {
+            let mut next = Some(number);
+            while let Some(n) = next {
+                if n == 0 || !seen.insert(n) {
+                    break;
+                }
+                if let Some(parent) = parents.get(&n) {
+                    next = *parent;
+                } else {
+                    if !tried.contains(&n) {
+                        need.push(n);
+                    }
+                    break;
+                }
+            }
+        }
+        need.sort_by_key(|n| !wanted.contains(n));
+        return need;
+    }
     let have: std::collections::HashSet<u64> = known.iter().map(|(n, _)| *n).collect();
     let mut need: Vec<u64> = wanted
         .iter()
@@ -170,21 +193,28 @@ async fn snapshot(
     can_mark: bool,
 ) -> Result<serde_json::Value, ()> {
     let client = client()?;
-    let (help, open, missed) = tokio::try_join!(
-        read_json::<Help>(&client, &url, &token, &[("usage", "1")]),
-        read_json::<TaskPage>(
-            &client,
-            &url,
-            &token,
-            &[("limit", "500"), ("status", "open")]
-        ),
-        read_json::<TaskPage>(
-            &client,
-            &url,
-            &token,
-            &[("limit", "500"), ("status", "missed")]
-        ),
-    )?;
+    let (required, recent) = tokio::join!(
+        async {
+            tokio::try_join!(
+                read_json::<Help>(&client, &url, &token, &[("usage", "1")]),
+                read_json::<TaskPage>(
+                    &client,
+                    &url,
+                    &token,
+                    &[("limit", "500"), ("status", "open")]
+                ),
+                read_json::<TaskPage>(
+                    &client,
+                    &url,
+                    &token,
+                    &[("limit", "500"), ("status", "missed")]
+                ),
+            )
+        },
+        read_json::<TaskPage>(&client, &url, &token, &[("limit", "500")])
+    );
+    let (help, open, missed) = required?;
+    let mut recent = recent.ok();
     if help.time_zone.is_empty() || help.time_zone.len() > 100 {
         return Err(());
     }
@@ -244,7 +274,21 @@ async fn snapshot(
             .chain(&linked)
             .map(|t| (t.number, t.parent))
             .collect();
-        let mut need = to_read(&known, &wanted, &tried);
+        let mut need = to_read(&known, &wanted, &tried, viewed.is_some());
+        // The same page used for required subtasks usually includes this block's completed work.
+        if let (Some(_), Some(page)) = (viewed, &mut recent) {
+            let before = linked.len();
+            for number in &need {
+                if let Some(i) = page.tasks.iter().position(|t| {
+                    t.number == *number && !t.is_template && t.status.len() <= 40 && !malformed(t)
+                }) {
+                    linked.push(page.tasks.swap_remove(i));
+                }
+            }
+            if linked.len() != before {
+                continue;
+            }
+        }
         need.truncate(LINKED_READS.saturating_sub(tried.len()));
         if need.is_empty() {
             break;
@@ -269,7 +313,7 @@ async fn snapshot(
         }
     }
     // The parts of every task known, in any state, among the planner's newest tasks. A failed read leaves them out.
-    if let Ok(recent) = read_json::<TaskPage>(&client, &url, &token, &[("limit", "500")]).await {
+    if let Some(recent) = recent {
         let known: Vec<(u64, Option<u64>)> = tasks
             .iter()
             .chain(&linked)
@@ -472,17 +516,17 @@ pub async fn get_planner_timeline(
             serde_json::json!({"error": "planner_not_configured"}),
         );
     }
-    let mut wanted: Vec<u64> = state
-        .instances
-        .read()
-        .await
-        .iter()
-        .filter(|i| !i.is_trashed() && !i.is_archived())
-        .filter_map(|i| i.own_task().map(u64::from))
-        .collect();
-    if let Some(task) = query.task {
-        wanted.insert(0, task);
-    }
+    let wanted = match query.task {
+        Some(number) => vec![number],
+        None => state
+            .instances
+            .read()
+            .await
+            .iter()
+            .filter(|i| !i.is_trashed() && !i.is_archived())
+            .filter_map(|i| i.own_task().map(u64::from))
+            .collect(),
+    };
     let result = async {
         let (url, token) = connection(&endpoint, &token_file).await?;
         snapshot(
@@ -655,11 +699,21 @@ mod tests {
         ];
         for (known, wanted, tried, expected) in cases {
             assert_eq!(
-                to_read(known, wanted, tried),
+                to_read(known, wanted, tried, false),
                 expected,
                 "{known:?} {wanted:?}"
             );
         }
+    }
+
+    #[test]
+    fn completed_task_names_survive_more_old_parents_than_the_linked_read_limit() {
+        let known: Vec<_> = (1..=100).map(|n| (n + 100, Some(n))).collect();
+        let wanted = [500, 501, 500];
+        let need = to_read(&known, &wanted, &[], true);
+        assert_eq!(need, [500, 501]);
+        assert_eq!(to_read(&known, &[101, 501], &[], true), [501, 1]);
+        assert!(to_read(&known, &[101, 501], &[1, 501], true).is_empty());
     }
 
     #[test]
