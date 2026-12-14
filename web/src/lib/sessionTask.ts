@@ -1,4 +1,4 @@
-import { formatMinutes as minutes } from "./taskTree";
+import { formatMinutes as minutes, type TaskNode, type RowFacts } from "./taskTree";
 import type { SessionResponse } from "./types";
 
 type TaskLink = Pick<SessionResponse, "task" | "parent_session_id">;
@@ -115,4 +115,19 @@ export function windowMinutes(start?: string | null, due?: string | null): numbe
 export function doneSentence(doneWhen: string): string {
   const end = /[.!?](?=\s|$)/.exec(doneWhen);
   return (end ? doneWhen.slice(0, end.index + 1) : doneWhen).trim();
+}
+
+export function timelineDetails(node: TaskNode, facts: RowFacts) {
+  const { task } = node;
+  return [
+    windowLabel(task.startDate, task.dueDate),
+    [
+      `${node.percent}% done`,
+      node.ownSeconds != null && node.ownSeconds >= 30 ? `you ${minutes(node.ownSeconds / 60)}` : "",
+      [facts.timeIn, facts.timeLeft].filter(Boolean).join(" · "),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    node.main ? `Main session: ${node.main.title}` : "",
+  ].filter(Boolean);
 }

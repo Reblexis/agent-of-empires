@@ -65,14 +65,15 @@
         "src/components/__tests__/UtilityPane.test.tsx",
         "src/lib/__tests__/taskUtility.test.ts",
         "src/lib/__tests__/taskInfoDock.test.ts",
-        "tests/task-info.spec.ts"
+        "tests/task-info.spec.ts",
+        "tests/live/planner-timeline.spec.ts"
       ],
       "components": [
         "web/src/components/UtilityPane.tsx",
         "web/src/components/TaskInfoPane.tsx",
         "web/src/components/TaskRowParts.tsx"
       ],
-      "description": "The selected session's task utility: formula of metric futures, stop-now and finish estimates, last and next refresh, manual Refresh asking the main session."
+      "description": "Task info on phone and desktop, isolated HTML notes, live task buttons, agent reasons, planner history and full utility: formula of metric futures, stop-now and finish estimates, last and next refresh, manual Refresh asking the main session."
     },
     {
       "id": "activity.log",

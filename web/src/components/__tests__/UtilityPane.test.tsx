@@ -166,3 +166,51 @@ it("a late task and estimate cannot replace the newly assigned task", async () =
   expect(screen.queryByText("45.09")).toBeNull();
   expect(screen.getByText("Task 7")).toBeTruthy();
 });
+
+it("block work stays above legacy detail and refreshes the same linked task without stale time", async () => {
+  const { TaskInfoPane } = await import("../TaskInfoPane");
+  const task = {
+    id: "a",
+    number: 2330,
+    title: "Plan",
+    status: "open" as const,
+    priority: null,
+    startDate: null,
+    dueDate: null,
+    description:
+      "Choose the plan.\n\nDone when: Agreed.\n\nBackground\nEarlier context.\n\nWork in this block: #23 #23",
+    notes: { html: "<style>p{color:#123}</style><p>#23</p><p>Evidence</p>", details: "", entries: [] },
+  };
+  const planner = (progress: number) => ({
+    tasks: [
+      task,
+      {
+        ...task,
+        id: "b",
+        number: 23,
+        title: "Linked",
+        dueDate: "2026-12-06T23:15",
+        progress,
+        description: "",
+        notes: undefined,
+      },
+    ],
+    timeZone: "UTC",
+    fetchedAt: new Date().toISOString(),
+    truncated: false,
+  });
+  vi.mocked(api.getPlannerTimeline).mockResolvedValueOnce(planner(40)).mockResolvedValue(planner(75));
+  get.mockResolvedValue(snapshot);
+  const { container } = render(<TaskInfoPane session={session} sessions={[session]} readOnly />);
+  await flush();
+  const link = screen.getByRole("link", { name: /Linked/ });
+  expect(link.textContent).toContain("40% · 15m left");
+  expect(container.querySelector("header")?.textContent).toContain("Done when: Agreed.");
+  expect(container.textContent).not.toContain("#123");
+  expect(container.textContent).not.toContain("#23 #23");
+  expect(
+    link.compareDocumentPosition(screen.getByText(/Earlier context/)) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  await act(async () => vi.advanceTimersByTimeAsync(60_000));
+  expect(link.textContent).toContain("75% · 14m left");
+});

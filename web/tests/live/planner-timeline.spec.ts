@@ -359,7 +359,14 @@ test("Task info reads a finished reference and inherits its nearest formula in r
   page,
 }) => {
   const formula = { terms: [{ weight: 45, metric: "Discipline", date: "2027-03" }], divisor: 800 };
-  const child = { number: 1, id: "1", title: "Child", parent: 2, status: "open", description: "Review #4." };
+  const child = {
+    number: 1,
+    id: "1",
+    title: "Child",
+    parent: 2,
+    status: "open",
+    description: "Review the invitation. Done when: Sent.\n\nKeep these old notes.",
+  };
   const rows = [
     child,
     { number: 2, id: "2", title: "Parent", status: "done", parent: 3, utility: formula },
@@ -389,6 +396,28 @@ test("Task info reads a finished reference and inherits its nearest formula in r
         const { home, env } = seed;
         seedSessionViaAoeAdd({ title: "Task-synthetic" })(seed);
         execFileSync(resolveAoeBinary(), ["session", "task", "1", "--session", "Task-synthetic"], { env });
+        const html = join(home, "notes.html");
+        writeFileSync(
+          html,
+          `<button onclick="this.textContent='Checked'">Try preview</button>
+          <a href="https://example.org/result">Work</a><a href="javascript:alert(1)">Unsafe</a>
+          <script>try { top.document.body.remove() } catch { document.body.dataset.isolated = "yes" }</script>
+          See #4`,
+        );
+        const write = (...args: string[]) =>
+          execFileSync(resolveAoeBinary(), ["session", "task-notes", "1", ...args], { env });
+        write("--html-file", html, "--agent", "Codex", "--update", "Checked the draft", "--why", "Names changed");
+        write("--agent", "Codex", "--update", "Sent it", "--why", "Review passed");
+        const saved = JSON.parse(write().toString());
+        expect(saved.entries).toHaveLength(2);
+        expect(saved.entries[1]).toMatchObject({ agent: "Codex", update: "Sent it", why: "Review passed" });
+        writeFileSync(html, "x".repeat(2 * 1024 * 1024 + 1));
+        expect(() => write("--html-file", html)).toThrow(/2 MiB/);
+        expect(() => write("--agent", "Codex", "--update", "Missing reason")).toThrow(/--why/);
+        expect(JSON.parse(write().toString())).toEqual(saved);
+        writeFileSync(html, "");
+        write("--details-file", html);
+        expect(JSON.parse(write().toString()).html).toEqual(saved.html);
         const file = join(home, "planner-read-token");
         writeFileSync(file, token, { mode: 0o600 });
         Object.assign(env, { AOE_PLANNER_URL: `http://127.0.0.1:${port}/tasks`, AOE_PLANNER_READ_TOKEN_FILE: file });
@@ -397,6 +426,9 @@ test("Task info reads a finished reference and inherits its nearest formula in r
     const headers = { Authorization: `Bearer ${serve.authToken}` };
     const api = serve.baseUrl + "/api";
     const timeline = await (await fetch(api + "/planner/timeline?task=1", { headers })).json();
+    expect(timeline.tasks[0].notes.html).toContain("Try preview");
+    const plain = await (await fetch(api + "/planner/timeline", { headers })).json();
+    expect(JSON.stringify(plain)).not.toContain("Try preview");
     expect(timeline.linked).toContainEqual(
       expect.objectContaining({ number: 4, responsible: "Morgan", doneAt: rows[3]!.doneAt }),
     );
@@ -415,8 +447,18 @@ test("Task info reads a finished reference and inherits its nearest formula in r
     await expect(pane).toContainText("Inherited from #2");
     await expect(pane).toContainText("Discipline[2027-03]");
     await expect(pane.getByRole("button", { name: "Refresh" })).toHaveCount(0);
-    await pane.getByText("Task notes").click();
-    await pane.getByRole("link", { name: "#4" }).click();
+    await expect(pane).toContainText("Keep these old notes.");
+    await expect(pane).not.toContainText("Required by");
+    await expect(pane).toContainText("Names changed");
+    await expect(pane).toContainText("Review passed");
+    await expect(pane.getByRole("link", { name: "https://example.org/result" })).toHaveAttribute("rel", /noreferrer/);
+    await expect(pane.locator("a[href^='javascript:']")).toHaveCount(0);
+    const doc = pane.frameLocator('iframe[title="Task notes"]').frameLocator("iframe");
+    await expect(doc.locator("body")).toHaveAttribute("data-isolated", "yes");
+    await doc.getByText("Try preview").click();
+    await expect(doc.getByText("Checked")).toBeVisible();
+    await pane.getByRole("link", { name: /Independent/ }).click();
+    await expect(pane).not.toContainText("Names changed");
     await expect(pane.getByRole("heading", { name: "Independent" })).toBeVisible();
     await expect(pane).toContainText("#4 has no utility.");
   } finally {

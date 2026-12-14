@@ -133,4 +133,4 @@ The daemon keeps recording live Codex thread IDs when all [session pollers](docs
 
 Use [`aoe central`](docs/guides/central-pause.md) to check Central while its sidebar switch is hidden.
 
-[Task info](docs/guides/web/dashboard.md#task-info) shows the session task, linked work, required subtasks and the full Utility forecast.
+[Task info](docs/guides/web/dashboard.md#task-info) shows the task description, open HTML notes with live task links, full Utility and a dated log. [Writing notes](docs/guides/web/dashboard.md#writing-task-notes) keeps updates and reasons with the task.

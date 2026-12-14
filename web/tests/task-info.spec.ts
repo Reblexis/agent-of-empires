@@ -21,7 +21,12 @@ for (const phone of [false, true])
         dueDate: "2025-05-14T14:00",
         priority: null,
         description:
-          "Done when the window ends and Morgan confirms the work. Review at 13:45. Work in this block: #23.\n\nSee #23.",
+          "Review the launch plan. Done when the window ends and Morgan confirms the work. Review at 13:45. Work in this block: #23.\n\nSee #23.",
+        notes: {
+          html: "<p>Invitation ready</p>",
+          details: "<p>Extra evidence</p>",
+          entries: [{ at: "2025-05-14T14:01:00Z", agent: "Codex", update: "Checked copy", why: "The deadline moved" }],
+        },
         createdAt: "2025-05-14T14:00:00Z",
       };
       const tasks = [
@@ -32,6 +37,9 @@ for (const phone of [false, true])
           number: 23,
           title: "Review the invitation",
           description: "Done when: Ready.",
+          progress: 42,
+          dueDate: new Date(Date.now() + 3600000).toISOString().slice(0, 16),
+          notes: undefined,
           type: "worker",
         },
       ];
@@ -113,6 +121,23 @@ for (const phone of [false, true])
       await expect(info).toContainText("Inherited from #23");
       expect(await info.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
       const ref = info.getByRole("link", { name: /Review the invitation/ });
+      await expect(ref).toContainText("42%");
+      await expect(ref).toContainText("left");
+      await expect(info.locator("header")).toContainText("Review the launch plan. Done when");
+      await expect(info.getByRole("heading").allTextContents()).resolves.toEqual([
+        task.title,
+        "Task notes",
+        "Utility",
+        "Task log",
+      ]);
+      await expect(info).toContainText("The deadline moved");
+      await expect(info).toContainText("Task created");
+      const note = info.frameLocator('iframe[title="Task notes"]').frameLocator("iframe");
+      await expect(note.getByText("Invitation ready")).toBeVisible();
+      const extra = info.frameLocator('iframe[title="Supporting details"]').frameLocator("iframe");
+      await expect(extra.getByText("Extra evidence")).not.toBeVisible();
+      await info.getByText("Supporting details").click();
+      await expect(extra.getByText("Extra evidence")).toBeVisible();
       if (phone) await ref.tap();
       else {
         await ref.hover();
@@ -126,12 +151,6 @@ for (const phone of [false, true])
       await expect(info.getByRole("heading", { name: "Review the invitation" })).toBeVisible();
       await info.getByRole("link", { name: /← #12/ }).click();
       await expect(info.getByRole("heading", { name: task.title })).toBeVisible();
-      await info.getByText("Task notes").click();
-      await expect(info.locator("details").getByRole("link", { name: "#23" })).toHaveCount(2);
-      if (!phone) {
-        const note = info.locator("details").getByRole("link", { name: "#23" }).last();
-        await note.hover();
-        await expect(info.getByTestId("task-hover-card")).toBeInViewport({ ratio: 0.9, timeout: 1800 });
-      }
+      await expect(ref).toBeVisible();
     });
   });

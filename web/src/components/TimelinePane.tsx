@@ -3,16 +3,8 @@ import { getPlannerTimeline, setPlannerTaskStatus } from "../lib/api";
 import { bound, validPlannerSnapshot, wallNow, type PlannerSnapshot } from "../lib/plannerTimeline";
 import { safeGetItem, safeSetItem } from "../lib/safeStorage";
 import { requestOpenSession } from "../lib/sessionRoute";
-import { descriptionRest, doneSentence, windowLabel } from "../lib/sessionTask";
-import {
-  buildTaskTree,
-  formatMinutes,
-  orderParts,
-  orphans,
-  rowFacts,
-  timelineSections,
-  type TaskNode,
-} from "../lib/taskTree";
+import { descriptionRest, doneSentence, timelineDetails, windowLabel } from "../lib/sessionTask";
+import { buildTaskTree, orderParts, orphans, rowFacts, timelineSections, type TaskNode } from "../lib/taskTree";
 import type { SessionResponse } from "../lib/types";
 import { ReplaySection } from "./ReplaySection";
 
@@ -63,17 +55,7 @@ function TaskRow({ node, depth, ctx }: { node: TaskNode; depth: number; ctx: Row
   const { task } = node;
   const facts = rowFacts(node, ctx.now, ctx.timeZone, depth === 0);
   const criteria = task.doneWhen ? `Done when: ${task.doneWhen}` : "";
-  const details = [
-    windowLabel(task.startDate, task.dueDate),
-    [
-      `${node.percent}% done`,
-      node.ownSeconds != null && node.ownSeconds >= 30 ? `you ${formatMinutes(node.ownSeconds / 60)}` : "",
-      [facts.timeIn, facts.timeLeft].filter(Boolean).join(" · "),
-    ]
-      .filter(Boolean)
-      .join(" · "),
-    node.main ? `Main session: ${node.main.title}` : "",
-  ].filter(Boolean);
+  const details = timelineDetails(node, facts);
   const hasParts = node.parts.length > 0;
   const expandable = hasParts || !!criteria;
   const open = expandable && rowOpen(node, ctx);

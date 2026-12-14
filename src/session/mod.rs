@@ -52,6 +52,7 @@ pub mod smart_rename;
 pub mod stop;
 mod storage;
 pub(crate) mod sync;
+pub(crate) mod task_notes;
 pub mod task_utility;
 pub mod terminal_context;
 #[cfg(test)]
