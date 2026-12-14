@@ -95,10 +95,11 @@ the same. It wakes when the session records a different estimate, the
 completion changes, the terms change, or the Refresh button is used.
 
 An unanswered request blocks the schedule for at least 30 minutes. While
-a refresh for that task remains in the session’s send queue, neither the
+a refresh for that task remains in a Claude terminal’s send queue, neither the
 schedule nor the button adds another, even if the request wording changed.
 The original request time and queued messages stay intact. A queued request
 without a matching saved session and terms holds delivery for review.
+Other agents retain their existing delivery paths.
 The tab shows when the request was made. The next
 refresh shown is 15 minutes after the last estimate, or the time the waiting
 request expires, or `now`; none is shown while the task is not active or the

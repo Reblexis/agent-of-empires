@@ -149,32 +149,43 @@ async fn ask(
     ) else {
         return Err(StatusCode::NOT_FOUND);
     };
-    let (id, profile) = {
+    let (id, profile, claude_terminal) = {
         let instances = state.instances.read().await;
         let main = main_session(&instances, task).ok_or(StatusCode::CONFLICT)?;
-        (main.id.clone(), main.source_profile.clone())
+        (
+            main.id.clone(),
+            main.source_profile.clone(),
+            main.tool == "claude" && !main.is_structured(),
+        )
     };
     let exe = std::env::current_exe().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let owner = id.clone();
-    let terms = keys.clone();
-    let refresh = tokio::task::spawn_blocking(move || {
-        begin_refresh(
-            &crate::session::get_app_dir()?,
-            &send_queue::queue_root()?,
-            task,
-            &owner,
-            &terms,
-        )
-    })
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-    .map_err(|e| {
-        tracing::warn!(target: "server.task_utility", task, %e, "refresh held");
-        StatusCode::SERVICE_UNAVAILABLE
-    })?;
-    let (_lock, previous) = match refresh {
-        Refresh::Pending(asked) => return Ok(asked),
-        Refresh::Send(lock, at) => (lock, at),
+    let (_lock, previous) = if claude_terminal {
+        let owner = id.clone();
+        let terms = keys.clone();
+        let refresh = tokio::task::spawn_blocking(move || {
+            begin_refresh(
+                &crate::session::get_app_dir()?,
+                &send_queue::queue_root()?,
+                task,
+                &owner,
+                &terms,
+            )
+        })
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .map_err(|e| {
+            tracing::warn!(target: "server.task_utility", task, %e, "refresh held");
+            StatusCode::SERVICE_UNAVAILABLE
+        })?;
+        match refresh {
+            Refresh::Pending(asked) => return Ok(asked),
+            Refresh::Send(lock, at) => (Some(lock), at),
+        }
+    } else {
+        let previous = with_store(move |s| s.get(&task)?.asked.as_ref().map(|a| a.at))
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        (None, previous)
     };
     let sent = refresh_command(exe, &profile, &id, &message, previous)
         .stdin(std::process::Stdio::null())
