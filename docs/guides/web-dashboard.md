@@ -199,14 +199,11 @@ its done criteria in two lines; tapping them shows them whole with its window,
 its percent and time and its main session. Hovering over a task's title shows
 all of that and its description, open or not.
 
-A row is drawn like the sidebar's [task row](session-tasks.md#the-list-by-task):
-its toggle, its ring (filled to its percent, a check when done, green while a
-Running session is on it or inside it, a red mark while one needs his answer),
-its number on a topmost task only, its title wrapped in full and never cut,
-and, on the right, its percent, on every task at every depth, done ones
-included (100%). Each level is indented one small step. The row of the task
-the open session is on is highlighted. Under the title it shows only its timed
-window (`17:25 to 17:40`) or, before the window, how long until it starts. An
+Timeline and Task info use the same task link, with a wrapping title, number,
+progress, status and timing. A completed task shows 100%. The ring shows
+running work and requests for an answer. On a writable Timeline the ring is
+a separate mark control. Each level keeps its own disclosure and indentation.
+The current session’s task is highlighted. The active window has a time bar. An
 [orphan](session-tasks.md#the-task-tree) says `orphan` there, in the error
 color, open or closed; a folded row of background tasks counts its orphans
 (`2 orphans`).
@@ -238,11 +235,13 @@ tap marks it missed. The row changes at once and the Timeline is read again.
 After a mark a line under now names it (`#2064 done`) with Undo for ten seconds,
 kept in view while he scrolls;
 Undo writes back the state it had. A mark the planner refuses changes nothing
-and the line says `#2064 not saved`. Where the daemon cannot write to the
+and the line says `#2064 not saved`. Where the dashboard is read-only or the daemon cannot write to the
 planner the ring and `missed` are not controls.
 
-Clicking a task's name opens its main session; a task without one opens
-nothing. A task's sessions are the live sessions on it
+Selecting any task name opens its full [Task info](web/dashboard.md#task-info)
+and dated log in Timeline. The same link in Task info and Timeline selects a
+unique owner. A live session whose parent is on the same task belongs to that
+parent’s branch. Multiple independent branches require a choice. A task's sessions are the live sessions on it
 ([session tasks](session-tasks.md), a subsession's inherited task included) or,
 when there is none, the one live session the task's description names by id (8
 or 16 hex digits; several named count as none). Archived and trashed sessions

@@ -43,6 +43,12 @@ export interface TaskTree {
   byNumber: Map<number, TaskNode>;
 }
 
+export function taskOwners(node?: TaskNode) {
+  const sessions = node?.sessions ?? [];
+  const ids = new Set(sessions.map((s) => s.id));
+  return sessions.filter((s) => !s.parent_session_id || !ids.has(s.parent_session_id));
+}
+
 /**
  * The one tree the sidebar and the Timeline draw. `ownSeconds` is today's touched time per session id, from the
  * activity replay; without it only the planner's own-time figures are known.

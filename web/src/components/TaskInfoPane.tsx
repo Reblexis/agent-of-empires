@@ -1,14 +1,25 @@
-import { useEffect, useState, useMemo, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useEffect, useState, useMemo, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { CommandPalette } from "./command-palette/CommandPalette";
+import { useLocation, useInRouterContext } from "react-router-dom";
 import { CalendarDays, ChevronRight } from "lucide-react";
-import { useHoverCard } from "../hooks/useHoverCard";
+import { restoreTaskFocus, useHoverCard } from "../hooks/useHoverCard";
 import { getPlannerTimeline } from "../lib/api";
 import { validPlannerSnapshot, wallNow, type PlannerSnapshot } from "../lib/plannerTimeline";
-import { requestOpenSession } from "../lib/sessionRoute";
+import { requestOpenSession, type TaskVisit } from "../lib/sessionRoute";
 import { sessionTask, timelineDetails, windowLabel } from "../lib/sessionTask";
-import { blockWorkLabel, buildTaskTree, isBlock, rowFacts, type TaskNode, type TreeTask } from "../lib/taskTree";
+import {
+  blockWorkLabel,
+  buildTaskTree,
+  taskOwners,
+  isBlock,
+  rowFacts,
+  type TaskNode,
+  type TreeTask,
+} from "../lib/taskTree";
 import type { SessionResponse } from "../lib/types";
 import { TaskRing, WindowBar } from "./TaskRowParts";
-import { TimelinePreview } from "./TimelinePane";
+import { TimelinePreview, TimelineRing } from "./TimelinePreview";
 import { UtilityPane } from "./UtilityPane";
 
 type Props = { session: SessionResponse | null; sessions: SessionResponse[]; readOnly: boolean };
@@ -16,9 +27,9 @@ const section = "border-t border-surface-700 py-3";
 const heading = "flex items-center gap-2 font-semibold text-sm mb-2";
 const references = (text: string) => [...new Set(Array.from(text.matchAll(/#([1-9]\d{0,8})\b/g), (m) => Number(m[1])))];
 
-type LinkRow = { facts?: ReturnType<typeof rowFacts>; highlight: boolean };
+type LinkRow = { facts?: ReturnType<typeof rowFacts>; highlight: boolean; markable?: boolean; timeline?: boolean };
 
-function TaskLink({
+export function TaskLink({
   number,
   node,
   open,
@@ -27,38 +38,115 @@ function TaskLink({
 }: {
   number: number;
   node?: TaskNode;
-  open: () => void;
+  open: (anchor: HTMLAnchorElement, owner?: string) => void;
   row?: LinkRow;
   children?: ReactNode;
 }) {
   const anchor = useRef<HTMLAnchorElement>(null);
+  const facts = row?.facts;
   const hover = useHoverCard(
-    node ? () => <TimelinePreview node={node} details={row?.facts && timelineDetails(node, row.facts)} /> : null,
+    node ? () => <TimelinePreview node={node} details={facts && timelineDetails(node, facts)} /> : null,
     anchor,
   );
+  const timing = row?.timeline && facts?.on ? null : (facts?.timeLeft ?? facts?.soon);
   return (
     <>
       <a
         ref={anchor}
         href={"#task-" + number}
+        aria-label={row?.timeline ? node?.task.title : undefined}
         {...hover.handlers}
-        onFocus={hover.focus}
-        onBlur={hover.dismiss}
+        onFocus={(event) => {
+          if (!("restoring" in event.currentTarget.dataset) && event.currentTarget.matches(":focus-visible"))
+            hover.focus();
+        }}
+        onBlur={hover.leave}
         onClick={(e) => {
           e.preventDefault();
           hover.dismiss();
-          open();
+          const owners = taskOwners(node);
+          open(e.currentTarget, owners.length === 1 ? owners[0]!.id : undefined);
         }}
         className={
           row
-            ? "mt-2 flex min-h-11 items-center gap-2.5 rounded-lg border border-surface-700 bg-surface-800/60 px-3 py-2.5 transition-colors duration-200 hover:bg-surface-700 focus-visible:outline-brand-400" +
-              (row.highlight ? " border-l-[3px] border-l-brand-400" : "")
+            ? "flex min-h-11 items-center gap-2.5 rounded-lg border border-surface-700 bg-surface-800/60 px-3 py-2.5 transition-colors duration-200 hover:bg-surface-700 focus-visible:outline-brand-400" +
+              (row.highlight ? " border-l-[3px] border-l-brand-400" : "") +
+              (row.timeline ? "" : " mt-2")
             : "text-brand-400 hover:underline focus-visible:underline"
         }
       >
-        {children ?? "#" + number}
+        {row ? (
+          <>
+            {node && !row.markable && <TimelineRing node={node} />}
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+              <span className="block font-semibold leading-5">{node?.task.title ?? "Task unavailable"}</span>
+              <span
+                className={
+                  "mt-0.5 block font-mono text-xs " + (row.highlight ? "text-brand-400" : "text-text-secondary")
+                }
+              >
+                <span className="text-brand-400">#{number}</span>
+                {node && " · " + node.percent + "% · " + node.task.status}
+                {timing && " · " + timing}
+              </span>
+            </span>
+            <ChevronRight className="shrink-0 text-text-secondary" size={16} />
+          </>
+        ) : (
+          (children ?? "#" + number)
+        )}
       </a>
       {hover.card}
+    </>
+  );
+}
+
+function TaskSessions({ owners, select }: { owners: SessionResponse[]; select: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        className="min-h-8 cursor-pointer text-left text-brand-400 hover:underline"
+        onClick={() => setOpen(true)}
+      >
+        {owners.length} sessions
+      </button>
+      {open &&
+        createPortal(
+          <div
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                setOpen(false);
+              }
+            }}
+          >
+            <CommandPalette
+              open
+              onClose={() => setOpen(false)}
+              actions={owners.map((owner) => {
+                let length = 8;
+                while (
+                  length < owner.id.length &&
+                  owners.some((other) => other.id !== owner.id && other.id.startsWith(owner.id.slice(0, length)))
+                )
+                  length++;
+                return {
+                  id: owner.id,
+                  group: "Sessions",
+                  title: owner.id.slice(0, length) + " · " + owner.title,
+                  status: owner.status,
+                  statusCreatedAt: owner.created_at,
+                  perform: () => select(owner.id),
+                };
+              })}
+            />
+          </div>,
+          document.body,
+        )}
     </>
   );
 }
@@ -188,18 +276,45 @@ function log(node: TaskNode) {
 }
 
 export function TaskInfoPane(props: Props) {
-  const selected = props.session && sessionTask(props.session, new Map(props.sessions.map((s) => [s.id, s])));
-  if (!selected) return <div className="p-4 text-left text-sm">No task assigned</div>;
-  return <TaskBrowser key={selected} {...props} selected={selected} />;
+  return useInRouterContext() ? <RoutedTaskInfo {...props} /> : <SessionTaskInfo {...props} />;
 }
 
-function TaskBrowser({ selected, ...props }: Props & { selected: number }) {
-  const [trail, setTrail] = useState<number[]>(() => {
-    const initial = Number(location.hash.match(/^#task-(\d+)$/)?.[1]);
-    return initial && initial !== selected ? [selected, initial] : [selected];
+function RoutedTaskInfo(props: Props) {
+  const { state } = useLocation();
+  const trail = state?.taskTrail as TaskVisit[] | undefined;
+  return (
+    <SessionTaskInfo {...props} initialTrail={trail?.at(-1)?.sessionId === props.session?.id ? trail : undefined} />
+  );
+}
+
+function SessionTaskInfo({ initialTrail, ...props }: Props & { initialTrail?: TaskVisit[] }) {
+  const selected = props.session && sessionTask(props.session, new Map(props.sessions.map((s) => [s.id, s])));
+  if (!selected) return <div className="p-4 text-left text-sm">No task assigned</div>;
+  return (
+    <TaskBrowser
+      key={selected}
+      {...props}
+      selected={selected}
+      initialTrail={initialTrail?.at(-1)?.number === selected ? initialTrail : undefined}
+    />
+  );
+}
+
+export function TaskBrowser({
+  selected,
+  onBack,
+  initialTrail,
+  ...props
+}: Props & { selected: number; onBack?: () => void; initialTrail?: TaskVisit[] }) {
+  const [trail, setTrail] = useState<TaskVisit[]>(() => {
+    if (initialTrail?.length) return initialTrail;
+    const sessionId = props.session?.id ?? null;
+    const root = { number: selected, sessionId };
+    const initial = !onBack && Number(location.hash.match(/^#task-(\d+)$/)?.[1]);
+    return initial && initial !== selected ? [root, { number: initial, sessionId }] : [root];
   });
-  const id = trail.at(-1)!;
-  const back = trail.at(-2);
+  const id = trail.at(-1)!.number;
+  const back = trail.at(-2)?.number;
   const [snapshot, setSnapshot] = useState<PlannerSnapshot | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [failed, setFailed] = useState(false);
@@ -239,6 +354,56 @@ function TaskBrowser({ selected, ...props }: Props & { selected: number }) {
     [snapshot, props.sessions],
   );
   const node = nodes.get(id);
+  const owners = taskOwners(node);
+  const pane = useRef<HTMLElement>(null);
+  const restore = trail.at(-1)?.restore;
+  const ready = !!node;
+  useLayoutEffect(() => {
+    const article = pane.current;
+    if (!ready || !article || !restore) return;
+    const links = article.querySelectorAll<HTMLAnchorElement>(`a[href="#task-${restore.child}"]`);
+    article.scrollTop = restore.top;
+    restoreTaskFocus(links[restore.occurrence]);
+  }, [ready, restore]);
+  const visit = (number: number, owner?: string, anchor?: HTMLAnchorElement) => {
+    const at = trail.findIndex((v) => v.number === number);
+    const sessionId = at >= 0 && number !== id ? trail[at]!.sessionId : (owner ?? props.session?.id ?? null);
+    const next = at < 0 ? [...trail, { number, sessionId }] : trail.slice(0, at + 1);
+    if (number === id) next[at] = { ...trail[at]!, sessionId };
+    if (at < 0 && anchor && pane.current) {
+      const links = pane.current.querySelectorAll(`a[href="#task-${number}"]`);
+      next[trail.length - 1] = {
+        ...trail.at(-1)!,
+        restore: { top: pane.current.scrollTop, child: number, occurrence: Array.from(links).indexOf(anchor) },
+      };
+    }
+    if (number !== id) {
+      setSnapshot(null);
+      setFailed(false);
+    }
+    setTrail(next);
+    if (
+      sessionId &&
+      sessionId !== props.session?.id &&
+      props.sessions.some((s) => s.id === sessionId && !s.archived_at && !s.trashed_at)
+    ) {
+      requestOpenSession(sessionId, undefined, onBack ? [] : next);
+    }
+  };
+  useEffect(() => {
+    if (!back && !onBack) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.repeat || event.isComposing) return;
+      const article = pane.current;
+      if (!article || article.closest("[hidden], [inert]") || document.querySelector('[aria-modal="true"]')) return;
+      if (event.target instanceof Element && event.target !== document.body && !article.contains(event.target)) return;
+      event.preventDefault();
+      if (back) visit(back);
+      else onBack?.();
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  });
   const zone = snapshot?.timeZone ?? "UTC";
   const wall = wallNow(now, zone);
   const link = (number: number, children?: ReactNode, row?: LinkRow) => (
@@ -247,13 +412,7 @@ function TaskBrowser({ selected, ...props }: Props & { selected: number }) {
       number={number}
       row={row}
       node={nodes.get(number)}
-      open={() => {
-        if (id === number) return;
-        setSnapshot(null);
-        setFailed(false);
-        const at = trail.indexOf(number);
-        setTrail(at < 0 ? [...trail, number] : trail.slice(0, at + 1));
-      }}
+      open={(anchor, owner) => visit(number, owner, anchor)}
     >
       {children}
     </TaskLink>
@@ -287,26 +446,7 @@ function TaskBrowser({ selected, ...props }: Props & { selected: number }) {
     const facts = other && rowFacts(other, wall, zone, other.depth === 0);
     return (
       <div key={n} className="relative">
-        {link(
-          n,
-          <>
-            {other && (
-              <TaskRing percent={other.percent} done={other.done} running={other.working > 0} needsYou={false} />
-            )}
-            <span className="min-w-0 flex-1">
-              <span className="block font-semibold leading-5">{other?.task.title ?? "Task unavailable"}</span>
-              <span
-                className={"mt-0.5 block font-mono text-xs " + (highlight ? "text-brand-400" : "text-text-secondary")}
-              >
-                <span className="text-brand-400">#{n}</span>
-                {other && " · " + other.percent + "% · " + other.task.status}
-                {(facts?.timeLeft || facts?.soon) && " · " + (facts.timeLeft ?? facts.soon)}
-              </span>
-            </span>
-            <ChevronRight className="shrink-0 text-text-secondary" size={16} />
-          </>,
-          { facts, highlight },
-        )}
+        {link(n, undefined, { facts, highlight })}
       </div>
     );
   };
@@ -322,23 +462,27 @@ function TaskBrowser({ selected, ...props }: Props & { selected: number }) {
   return (
     <article
       key={id}
+      ref={pane}
       data-testid="task-info"
       className="flex-1 overflow-y-auto min-h-0 text-left px-4 py-4 text-sm bg-surface-900 text-text-primary [overflow-wrap:anywhere]"
     >
       <header className="relative pb-3">
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-text-secondary">
+          {!back && onBack && (
+            <button
+              type="button"
+              className="min-h-8 text-brand-400 cursor-pointer hover:underline"
+              aria-label="Back to Timeline"
+              onClick={onBack}
+            >
+              ← Back
+            </button>
+          )}
           {back && link(back, "← #" + back)}
           {link(id)}
           {t?.type && <span className="capitalize">· {t.type}</span>}
           {t?.responsible && <span>· {t.responsible}</span>}
-          {node?.main && id !== selected && (
-            <button
-              className="ml-auto cursor-pointer hover:underline"
-              onClick={() => requestOpenSession(node.main!.id)}
-            >
-              Open session ↗
-            </button>
-          )}
+          {owners.length > 1 && <TaskSessions owners={owners} select={(owner) => visit(id, owner)} />}
         </div>
         {failed && snapshot && (
           <p role="status" className="text-xs text-brand-400">

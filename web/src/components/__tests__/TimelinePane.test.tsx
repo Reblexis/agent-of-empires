@@ -5,6 +5,7 @@ import { TimelinePane } from "../TimelinePane";
 import * as api from "../../lib/api";
 vi.mock("../../lib/api", () => ({
   getPlannerTimeline: vi.fn(),
+  getTaskUtility: vi.fn(async () => null),
   setPlannerTaskStatus: vi.fn(),
   getActivityReplay: vi.fn(async () => null),
   getActivityTotals: vi.fn(async () => null),
@@ -54,7 +55,7 @@ it("shows loading, timezone, now and timed work without a write control", async 
   expect(screen.getByTestId("timeline-now").textContent).toContain("13:30");
   expect(screen.getByText("Synthetic review")).toBeTruthy();
   expect(screen.getByText("Now and next")).toBeTruthy();
-  expect(screen.queryAllByRole("button")).toHaveLength(0);
+  expect(screen.queryByRole("button", { name: /Mark/ })).toBeNull();
   expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
   await act(async () => {
     vi.advanceTimersByTime(30 * 60 * 1000);
@@ -194,10 +195,9 @@ it("tasks nest under the tasks above them, open down to what runs now, with time
   // Completion on every row, at every depth: a part with no figure and no parts is 0, a done one 100.
   expect(screen.getByTestId("timeline-task-46").textContent).toContain("0%");
   expect(screen.getByTestId("timeline-task-45").textContent).toContain("100%");
-  // Viktor, 6 Dec 2026: "the subtask text gets so squished". The number sits on the topmost row only (a part's is in
-  // its hover card), the title wraps in full, and the task on now carries its window bar under the title.
   const row = (n: number) => screen.getByTestId(`timeline-task-${n}`).firstElementChild as HTMLElement;
-  expect(row(40).textContent!.startsWith("40")).toBe(true);
+  expect(row(40).querySelector("a")?.textContent).toContain("#40 · 100% · done");
+  expect(row(43).querySelector("a")?.textContent).toContain("#43 · 50% · open");
   expect(row(43).textContent!.startsWith("A part")).toBe(true);
   expect(row(43).innerHTML).not.toContain("line-clamp");
   expect(within(row(42)).getByTestId("task-window-bar").textContent).toBe("1h 30m left");
@@ -219,10 +219,10 @@ it("tasks nest under the tasks above them, open down to what runs now, with time
   expect(row(48).textContent).toContain("orphan");
   expect(row(46).textContent).not.toContain("orphan");
 
-  // A name opens the task's main session; a task without one is no button.
-  act(() => screen.getByRole("button", { name: "Synthetic review" }).click());
+  act(() => screen.getByRole("link", { name: "Synthetic review" }).click());
+  await flush();
+
   expect(opened).toEqual(["8c9235711bc24df2"]);
-  expect(screen.queryByRole("button", { name: "Later" })).toBeNull();
   window.removeEventListener("aoe-open-session", listen);
 });
 
@@ -242,7 +242,10 @@ it("he marks a task done or missed in one tap, and it is written to the planner"
   const state = { ...snapshot, canMark: true, tasks: [on, ended] };
   get.mockResolvedValue(state);
   mark.mockResolvedValue(true);
-  render(<TimelinePane />);
+  const { rerender } = render(<TimelinePane readOnly />);
+  await flush();
+  expect(screen.queryAllByRole("button", { name: /^Mark #/ })).toHaveLength(0);
+  rerender(<TimelinePane readOnly={false} />);
   await flush();
   const row = (n: number) => screen.getByTestId(`timeline-task-${n}`);
   // No place here: nothing wraps another task's window.
@@ -320,16 +323,17 @@ it("an open task shows its done criteria, and the rest of the task on a tap or o
   // Hovering a name shows its card, open or not, its description cut short.
   const card = (n: number) => {
     const row = screen.getByTestId(`timeline-task-${n}`).firstElementChild!;
-    fireEvent.mouseEnter(row);
+    const title = within(row as HTMLElement).getByRole("link");
+    fireEvent.mouseEnter(title);
     act(() => {
       vi.advanceTimersByTime(300);
     });
     const shown = within(row as HTMLElement).getByTestId("task-hover-card");
-    fireEvent.mouseLeave(row);
+    fireEvent.mouseLeave(title);
     return shown;
   };
   expect(card(42).textContent).toBe(
-    "42Synthetic review20% doneDone when the review is sent.13:00 to 15:00\n20% done · 30m in · 1h 30m left\nMain session: ControlRead the notes first.",
+    "42Synthetic review20% doneDone when the review is sent.13:00 to 15:00\n20% done · 30m in · 1h 30m left\nMain session: ControlRead the notes first.Open details",
   );
   expect(card(46).textContent).toContain("Done when it is later.");
   expect(details.querySelector("span")!.className).toContain("line-clamp-2");
@@ -353,4 +357,113 @@ it("the replay is one tap away at the top and loads only when chosen", async () 
   expect(screen.getByTestId("replay-view")).toBeTruthy();
   expect(localStorage.getItem("aoe.timeline.view")).toBe("replay");
   localStorage.removeItem("aoe.timeline.view");
+});
+
+it("opens history without a session and returns through subtasks to the expanded Timeline row", async () => {
+  const parent = {
+    ...snapshot.tasks[0]!,
+    description: "Evidence for review",
+    progress: 45,
+    progressAt: snapshot.fetchedAt,
+    notes: {
+      html: "",
+      details: "",
+      entries: [{ at: snapshot.fetchedAt, agent: "Agent", update: "Checked copy", why: "Updated criteria" }],
+    },
+  };
+  get.mockResolvedValue({
+    ...snapshot,
+    tasks: [parent, { ...parent, id: "child", number: 43, parent: 42, title: "Copy review" }],
+  });
+  render(<TimelinePane />);
+  await flush();
+  fireEvent.click(screen.getByRole("button", { name: /Show #42/ }));
+  const title = screen.getByRole("link", { name: parent.title });
+  fireEvent.mouseEnter(title);
+  act(() => vi.advanceTimersByTime(300));
+  const action = screen.getByRole("button", { name: "Open details" });
+  fireEvent.mouseLeave(title);
+  fireEvent.mouseEnter(action);
+  act(() => vi.advanceTimersByTime(300));
+  expect(action.isConnected).toBe(true);
+  fireEvent.click(action);
+  await flush();
+  expect(get).toHaveBeenLastCalledWith(expect.any(AbortSignal), 42);
+  const info = within(screen.getByTestId("task-info"));
+  expect(info.getByText("Evidence for review")).toBeTruthy();
+  expect(info.getByText(/Checked copy Updated criteria/).parentElement?.querySelector("time")?.dateTime).toBe(
+    snapshot.fetchedAt,
+  );
+  expect(info.getByText("Progress reported at 45%")).toBeTruthy();
+  screen.getByTestId("task-info").scrollTop = 137;
+  fireEvent.click(info.getByRole("link", { name: /Copy review/ }));
+  await flush();
+  expect(screen.getByRole("heading", { name: "Copy review" })).toBeTruthy();
+  const parentLink = screen.getByText("← #42");
+  fireEvent.mouseEnter(parentLink);
+  act(() => vi.advanceTimersByTime(300));
+  const preview = screen.getByRole("button", { name: "Open details" });
+  act(() => preview.focus());
+  fireEvent.keyDown(preview, { key: "Escape" });
+  expect(screen.queryByTestId("task-hover-card")).toBeNull();
+  expect(document.activeElement).toBe(parentLink);
+  fireEvent.keyDown(parentLink, { key: "Escape" });
+  await flush();
+  const restored = screen.getByTestId("task-info");
+  expect(restored.scrollTop).toBe(137);
+  expect(document.activeElement).toBe(within(restored).getByRole("link", { name: /Copy review/ }));
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  expect(document.activeElement).toBe(title);
+  expect(screen.getByRole("link", { name: "Copy review" })).toBeTruthy();
+  expect(mark).not.toHaveBeenCalled();
+});
+
+it("shared task links open a unique live owner and never guess between independent sessions", async () => {
+  const opened: string[] = [];
+  const listener = (e: Event) => opened.push((e as CustomEvent).detail.sessionId);
+  window.addEventListener("aoe-open-session", listener);
+  try {
+    const base = { ...snapshot.tasks[0]!, number: 2801, title: "Block", description: "Work in this block: #2813" };
+    const child = { ...base, id: "b", number: 2813, title: "Build chat", description: "" };
+    get.mockResolvedValue({ ...snapshot, tasks: [base, child] });
+    const parent = { id: "parent01", title: "Plan", task: 2801, created_at: "2026-10-25" };
+    const owner = { ...parent, id: "686cce84a1234567", title: "Chat", task: 2813 };
+    const sessions = [
+      parent,
+      owner,
+      { ...owner, id: "nested01", parent_session_id: owner.id },
+      { ...owner, id: "archived", archived_at: "2026-10-25" },
+    ];
+    const { rerender } = render(<TimelinePane sessions={sessions as never} />);
+    await flush();
+    fireEvent.click(screen.getByRole("link", { name: "Build chat" }));
+    await flush();
+    expect(opened).toEqual([owner.id]);
+    fireEvent.click(screen.getByRole("button", { name: "Back to Timeline" }));
+    rerender(<TimelinePane sessions={[...sessions, { ...owner, id: "686cce84f8d14563" }] as never} />);
+    await flush();
+    fireEvent.click(screen.getByRole("link", { name: "Build chat" }));
+    await flush();
+    expect(opened).toEqual([owner.id]);
+    const choose = screen.getByRole("button", { name: "2 sessions" });
+    fireEvent.click(choose);
+    const dialog = screen.getByRole("dialog", { name: "Command palette" });
+    expect(
+      within(dialog)
+        .getAllByRole("option")
+        .map((el) => el.textContent),
+    ).toEqual(["686cce84a · Chat", "686cce84f · Chat"]);
+    fireEvent.keyDown(within(dialog).getByRole("combobox"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Build chat" })).toBeTruthy();
+    expect(opened).toEqual([owner.id]);
+    fireEvent.click(choose);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "686cce84f8d14563" } });
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    fireEvent.click(screen.getByText("686cce84f · Chat"));
+    await flush();
+    expect(opened).toEqual([owner.id, "686cce84f8d14563"]);
+  } finally {
+    window.removeEventListener("aoe-open-session", listener);
+  }
 });

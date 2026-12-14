@@ -118,6 +118,7 @@ export function TaskCardBody({
   doneWhen,
   lines,
   more,
+  fullCriteria,
 }: {
   number: number | null;
   title: string;
@@ -127,6 +128,7 @@ export function TaskCardBody({
   lines: string[];
   /** The rest of its description, cut to three lines. */
   more?: string;
+  fullCriteria?: boolean;
 }) {
   return (
     <>
@@ -139,7 +141,7 @@ export function TaskCardBody({
         {progress}
       </span>
       {doneWhen && (
-        <span className="line-clamp-2 text-xs leading-[17px] text-text-dim">
+        <span className={`${fullCriteria ? "block" : "line-clamp-2"} text-xs leading-[17px] text-text-dim`}>
           <span className="text-text-secondary">Done when</span> {doneWhen}
         </span>
       )}
