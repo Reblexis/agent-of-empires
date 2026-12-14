@@ -44,7 +44,7 @@ fn estimate(args: EstimateArgs) -> Result<()> {
     let session = super::session::current_aoe_session()
         .ok()
         .map(|(_, inst)| inst.id);
-    if let Err(e) = task_utility::record(
+    if let Err(e) = task_utility::record_with_notes(
         &mut store,
         args.task,
         args.stop,

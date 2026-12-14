@@ -182,6 +182,26 @@ pub fn record(
     task: u64,
     stop: Vec<f64>,
     finish: Vec<f64>,
+    session: Option<String>,
+    now: DateTime<Utc>,
+) -> Result<(), String> {
+    record_with_notes(
+        store,
+        task,
+        stop,
+        finish,
+        ForecastNotes::default(),
+        session,
+        now,
+    )
+}
+
+/// Record an estimate and its supporting notes in the same update.
+pub fn record_with_notes(
+    store: &mut Store,
+    task: u64,
+    stop: Vec<f64>,
+    finish: Vec<f64>,
     notes: ForecastNotes,
     session: Option<String>,
     now: DateTime<Utc>,
@@ -282,6 +302,7 @@ mod tests {
             ]
         );
         let message = request_message(2330, &utility()).unwrap();
+        assert_eq!(request_message(2330, &utility()).unwrap(), message);
         for part in [
             "1. 90 × (1000 − Fears[2027-01-01])",
             "2. w × feedglade-3:Activated accounts, last 30 days[2027-01-01]",
@@ -307,7 +328,6 @@ mod tests {
             2330,
             vec![1.0, 2.0],
             vec![1.0, 2.0],
-            ForecastNotes::default(),
             None,
             at(0)
         )
@@ -320,16 +340,7 @@ mod tests {
         ];
         for (stop, finish, ok) in cases {
             assert_eq!(
-                record(
-                    &mut store,
-                    2330,
-                    stop.clone(),
-                    finish,
-                    ForecastNotes::default(),
-                    None,
-                    at(0)
-                )
-                .is_ok(),
+                record(&mut store, 2330, stop.clone(), finish, None, at(0)).is_ok(),
                 ok,
                 "{stop:?}"
             );
@@ -340,7 +351,7 @@ mod tests {
             uncertainty: Some("Trial renewals vary".into()),
             shared_effects: Some("Same renewal as #17".into()),
         };
-        record(
+        record_with_notes(
             &mut store,
             2330,
             vec![600.0, 7.0],
@@ -387,7 +398,6 @@ mod tests {
             1,
             vec![600.0, 7.0],
             vec![592.0, 8.0],
-            ForecastNotes::default(),
             None,
             m(1),
         )
@@ -401,7 +411,6 @@ mod tests {
                 1,
                 vec![600.0, 7.0],
                 vec![592.0, 8.0],
-                ForecastNotes::default(),
                 None,
                 m(min + 1),
             )
@@ -420,7 +429,6 @@ mod tests {
             1,
             vec![600.0, 7.0],
             vec![590.0, 8.0],
-            ForecastNotes::default(),
             None,
             m(70),
         )
@@ -445,7 +453,6 @@ mod tests {
             1,
             vec![600.0, 7.0],
             vec![590.0, 8.0],
-            ForecastNotes::default(),
             None,
             m(96),
         )
