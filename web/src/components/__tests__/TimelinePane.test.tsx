@@ -388,11 +388,15 @@ it("opens history without a session and returns through subtasks to the expanded
     snapshot.fetchedAt,
   );
   expect(info.getByText("Progress reported at 45%")).toBeTruthy();
+  screen.getByTestId("task-info").scrollTop = 137;
   fireEvent.click(info.getByRole("link", { name: /Copy review/ }));
   await flush();
   expect(screen.getByRole("heading", { name: "Copy review" })).toBeTruthy();
   fireEvent.click(screen.getByText("← #42"));
   await flush();
+  const restored = screen.getByTestId("task-info");
+  expect(restored.scrollTop).toBe(137);
+  expect(document.activeElement).toBe(within(restored).getByRole("link", { name: /Copy review/ }));
   fireEvent.click(screen.getByRole("button", { name: "Back to Timeline" }));
   expect(document.activeElement).toBe(title);
   expect(screen.getByRole("link", { name: "Copy review" })).toBeTruthy();

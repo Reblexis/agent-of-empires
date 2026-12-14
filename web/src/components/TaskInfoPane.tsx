@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useEffect, useState, useMemo, useRef, type ReactNode } from "react";
 import { useLocation, useInRouterContext } from "react-router-dom";
 import { CalendarDays, ChevronRight } from "lucide-react";
 import { useHoverCard } from "../hooks/useHoverCard";
@@ -302,10 +302,28 @@ export function TaskBrowser({
   );
   const node = nodes.get(id);
   const owners = taskOwners(node);
-  const visit = (number: number, owner?: string) => {
+  const pane = useRef<HTMLElement>(null);
+  const restore = trail.at(-1)?.restore;
+  const ready = !!node;
+  useLayoutEffect(() => {
+    const article = pane.current;
+    if (!ready || !article || !restore) return;
+    const links = article.querySelectorAll<HTMLAnchorElement>(`a[href="#task-${restore.child}"]`);
+    article.scrollTop = restore.top;
+    links[restore.occurrence]?.focus({ preventScroll: true });
+  }, [ready, restore]);
+  const visit = (number: number, owner?: string, anchor?: HTMLAnchorElement) => {
     const at = trail.findIndex((v) => v.number === number);
     const sessionId = at >= 0 && number !== id ? trail[at]!.sessionId : (owner ?? props.session?.id ?? null);
-    const next = [...(at < 0 ? trail : trail.slice(0, at)), { number, sessionId }];
+    const next = at < 0 ? [...trail, { number, sessionId }] : trail.slice(0, at + 1);
+    if (number === id) next[at] = { ...trail[at]!, sessionId };
+    if (at < 0 && anchor && pane.current) {
+      const links = pane.current.querySelectorAll(`a[href="#task-${number}"]`);
+      next[trail.length - 1] = {
+        ...trail.at(-1)!,
+        restore: { top: pane.current.scrollTop, child: number, occurrence: Array.from(links).indexOf(anchor) },
+      };
+    }
     if (number !== id) {
       setSnapshot(null);
       setFailed(false);
@@ -322,7 +340,13 @@ export function TaskBrowser({
   const zone = snapshot?.timeZone ?? "UTC";
   const wall = wallNow(now, zone);
   const link = (number: number, children?: ReactNode, row?: LinkRow) => (
-    <TaskLink key={number} number={number} row={row} node={nodes.get(number)} open={(_, owner) => visit(number, owner)}>
+    <TaskLink
+      key={number}
+      number={number}
+      row={row}
+      node={nodes.get(number)}
+      open={(anchor, owner) => visit(number, owner, anchor)}
+    >
       {children}
     </TaskLink>
   );
@@ -371,6 +395,7 @@ export function TaskBrowser({
   return (
     <article
       key={id}
+      ref={pane}
       data-testid="task-info"
       className="flex-1 overflow-y-auto min-h-0 text-left px-4 py-4 text-sm bg-surface-900 text-text-primary [overflow-wrap:anywhere]"
     >

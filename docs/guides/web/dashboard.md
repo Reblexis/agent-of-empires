@@ -52,7 +52,8 @@ position and expanded rows. Timeline and Task info share a task link. Activating
 it by click, Enter or tap selects the task’s live owner and shows its details.
 With multiple independent owners the header lists each session by name and
 short ID for explicit selection. With none, the current session stays selected.
-Back restores the previous task and session. Read-only navigation grants no writes.
+Back restores the previous task, session, scroll position and focus on the link
+that opened the child. Read-only navigation grants no writes.
 Its top switches between **Tasks** and **Replay** (the choice is kept per
 browser). **Replay** plays back a day minute by minute, and loads only when chosen: the session in front, its
 task, what he sent and what came back ([activity log](../activity-log.md#replay)).

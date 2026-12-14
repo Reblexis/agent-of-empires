@@ -2,7 +2,11 @@
 // tree (toasts, plugin links). App listens on both and calls its router's
 // `navigate`.
 
-export type TaskVisit = { number: number; sessionId: string | null };
+export type TaskVisit = {
+  number: number;
+  sessionId: string | null;
+  restore?: { top: number; child: number; occurrence: number };
+};
 
 export const OPEN_SESSION_EVENT = "aoe-open-session";
 
