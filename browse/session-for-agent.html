@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="generator" content="pandoc" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
-  <title>session-for-agent</title>
+  <title>For agent</title>
   <style>
     html {
       color: #1a1a1a;
@@ -229,9 +229,12 @@
   </style>
 </head>
 <body>
+<header id="title-block-header">
+<h1 class="title">For agent</h1>
+</header>
 <h1
 id="for-agent-each-sessions-queue-of-what-other-sessions-tell-it">For
-agent: each session’s queue of what other sessions tell it</h1>
+agent: each session's queue of what other sessions tell it</h1>
 <p>Every session has a second queue beside <a
 href="session-for-you.md">For you</a>: <strong>For agent</strong>, the
 queue of what other sessions report to it or need from it. A worker
@@ -239,7 +242,7 @@ posts its result there, a controller its instruction. The session reads
 its queue when its work can take input, and a cheap agent, the
 organizer, keeps the queue in the order that fits what the session is
 doing.</p>
-<p>A posted item never appears in the reader’s conversation as a
+<p>A posted item never appears in the reader's conversation as a
 message. It waits in the queue until the reader reads it.</p>
 <h2 id="posting">Posting</h2>
 <div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-agent add <span class="op">&lt;</span>session id or title<span class="op">&gt;</span> <span class="op">&lt;</span>0-10<span class="op">&gt;</span> <span class="st">&quot;&lt;line&gt;&quot;</span></span>
@@ -272,7 +275,7 @@ For you.</li>
 starts a step, at a milestone, before a handoff and before it ends its
 turn. Nothing reaches it in the middle of a step.</li>
 <li>The turn-ending <a href="session-priority.md">priority call</a>
-prints the session’s open For agent items after its For you items, so
+prints the session's open For agent items after its For you items, so
 every turn end is a read.</li>
 <li>Items print in order, each as
 <code>#n [Ask|Report &lt;score&gt;] &lt;sender&gt;: &lt;line&gt;   (&lt;time&gt;)</code>,
@@ -281,7 +284,7 @@ new ones marked <code>new</code>. An <code>answer</code> item is an
 <strong>Report</strong>. An item is new until the session lists its
 queue.</li>
 <li><code>done</code> takes items out as handled, all or none.
-<code>reply</code> posts the text into the sender’s queue as an
+<code>reply</code> posts the text into the sender's queue as an
 <code>info</code> item scored like the original, headed
 <code>Re "&lt;line&gt;":</code>, and takes the item out as answered. A
 reply to a sender that is no session is refused.</li>
@@ -309,7 +312,7 @@ reader is doing.</li>
 items wait.</li>
 </ul>
 <h2 id="the-organizer">The organizer</h2>
-<p>The organizer is a small model run that re-scores a queue’s open
+<p>The organizer is a small model run that re-scores a queue's open
 items for what its reader is doing now.</p>
 <ul>
 <li>It runs when an item is added to a queue that then holds two or more
@@ -317,13 +320,13 @@ open items, and when the reader lists such a queue after starting a new
 turn since the last run. A run starts 20 seconds after its trigger, so a
 burst of items is one run, and a queue has at most one run every 2
 minutes.</li>
-<li>It reads the reader’s title, its <a
+<li>It reads the reader's title, its <a
 href="session-tasks.md">task</a>, the latest part of its conversation,
-and each open item’s number, sender, kind, sender’s score, line and
+and each open item's number, sender, kind, sender's score, line and
 age.</li>
 <li>It gives each item a rank from 0 to 10 with a reason of at most 12
 words. The queue orders by rank where one is set, otherwise by the
-sender’s score. The sender’s score is kept and shown beside the
+sender's score. The sender's score is kept and shown beside the
 rank.</li>
 <li>It may fold an item that a later item from the same sender makes
 obsolete (an earlier progress report, a question since withdrawn). A
@@ -348,14 +351,14 @@ order.</p>
 Global and This session. Its button shows the count of open For agent
 items in the profile.</p>
 <ul>
-<li>The lane lists each queue that has open items under its reader’s
-title, linked to that session. The selected session’s queue comes first,
+<li>The lane lists each queue that has open items under its reader's
+title, linked to that session. The selected session's queue comes first,
 then queues by their top item.</li>
 <li>A card shows the sender, linked to its session, the kind (Ask or
-Report), the rank with the sender’s score when they differ, the
-organizer’s reason, the time, the line and the body. New items carry a
+Report), the rank with the sender's score when they differ, the
+organizer's reason, the time, the line and the body. New items carry a
 <code>new</code> mark.</li>
-<li>A queue’s heading says when the organizer last ran.</li>
+<li>A queue's heading says when the organizer last ran.</li>
 <li>The lane is read-only: cards have no answer box and no buttons.
 Agent items never count in Global, This session or the session
 list.</li>

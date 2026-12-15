@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="generator" content="pandoc" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
-  <title>session-for-you</title>
+  <title>For you</title>
   <style>
     html {
       color: #1a1a1a;
@@ -229,16 +229,19 @@
   </style>
 </head>
 <body>
+<header id="title-block-header">
+<h1 class="title">For you</h1>
+</header>
 <h1 id="for-you-each-sessions-queue-of-what-it-tells-you">For you: each
-session’s queue of what it tells you</h1>
+session's queue of what it tells you</h1>
 <p>Every session has two parts on the web dashboard: its
 <strong>work</strong>, the terminal, unchanged, and <strong>For
 you</strong>, the queue of what the session needs from you and what is
 useful to know. You read and answer there; the terminal still takes an
 answer too.</p>
-<p>Viktor, 2026-12-06: “each session should be split into it’s work.. so
-what its’ doing tand then what it wants to tell me/ have an answer from
-me on.. in thsi queu style just like in vcihal.com/io”.</p>
+<p>Viktor, 2026-12-06: "each session should be split into it's work.. so
+what its' doing tand then what it wants to tell me/ have an answer from
+me on.. in thsi queu style just like in vcihal.com/io".</p>
 <h2 id="global-and-this-session">Global and This session</h2>
 <p>Global shows every open card in the current profile once, including
 older cards and hidden or inactive sessions. Global follows the profile
@@ -284,7 +287,7 @@ commands. Neither accepts a session selector.</p>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-you rank <span class="op">&lt;</span>full-session-id<span class="op">&gt;</span> 12 9</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-you rank <span class="op">&lt;</span>full-session-id<span class="op">&gt;</span> 12 reset</span></code></pre></div>
 <p>The first prints the Global response as JSON. Ranking names an open
-item by its owner’s full ID and item number and accepts 0 to 10 or
+item by its owner's full ID and item number and accepts 0 to 10 or
 <code>reset</code>.</p>
 <h2 id="the-rules">The rules</h2>
 <ol type="1">
@@ -302,27 +305,27 @@ addressed.</li>
 addressed, or no longer matters, is taken out of the queue
 (<code>addressed</code>); one whose facts changed is updated in place.
 There is no outdated state. Addressed is the only way a session takes an
-item out: it is kept in the session’s history and can be put back
+item out: it is kept in the session's history and can be put back
 (<code>restore</code>).</li>
 </ol>
-<p>Viktor, 2026-12-09: “the point isthat blocks i havent answered or
+<p>Viktor, 2026-12-09: "the point isthat blocks i havent answered or
 read / information i havent received i being delted even though it is
 still useful for me ot answer it and not outdated.. so i woul djust like
-eto fix the root ccause there”, and “i can clear it if it ontains
-outdated important imformation.. or if it already has been adressed”.
-Viktor, 2026-12-10: “and actually when something is adressed then it
+eto fix the root ccause there", and "i can clear it if it ontains
+outdated important imformation.. or if it already has been adressed".
+Viktor, 2026-12-10: "and actually when something is adressed then it
 should be removed.. outdated shouldnt exist it either is irrelevant or
 useulless now and then it should be removed or it is in need of update
-and then it should jsut be updataed..”. 6. <strong>An item’s number
+and then it should jsut be updataed..". 6. <strong>An item's number
 never changes.</strong> It is given when the item is added and is never
 shifted or reused, so a number a session saw earlier names that same
 item or none.</p>
-<p>Viktor, 2026-12-08: “if there is a prompt repeating in fromation of
-alrady present one.. and the infromation doesn’t need updating.. or it’s
-not outdated it shouldn’t remove it and spanw itself instead.. it should
+<p>Viktor, 2026-12-08: "if there is a prompt repeating in fromation of
+alrady present one.. and the infromation doesn't need updating.. or it's
+not outdated it shouldn't remove it and spanw itself instead.. it should
 keep the prompt thtere and add a new prompt with the new infromation..
 because right now it just keeps refreshing too mcuh and i keep losing
-the for mes”.</p>
+the for mes".</p>
 <h2 id="what-the-session-runs">What the session runs</h2>
 <p>Every turn ends with the state and score call (<a
 href="session-priority.md#the-session-state-and-its-color">session-priority.md</a>).
@@ -355,8 +358,8 @@ draft; a new kind or score moves it in the order as any item of that
 kind and score. A card whose asks were answered or got cards of their
 own is refreshed this way, not re-posted.</li>
 </ul>
-<p>Viktor, 2026-12-09: “ok but then cant you then refresh the cards
-correspondingly”, and “all the cards should be editable fully”. -
+<p>Viktor, 2026-12-09: "ok but then cant you then refresh the cards
+correspondingly", and "all the cards should be editable fully". -
 <code>addressed</code> takes the items out of the queue, closed as
 addressed and kept in the history; <code>restore</code> opens an item
 closed as addressed again, with its number, time and body. - What the
@@ -372,17 +375,17 @@ The commands default to the session in <code>$AOE_INSTANCE_ID</code>;
 <li><strong>Kind</strong>: <code>answer</code> shows as <strong>Needs
 you</strong>, <code>info</code> as <strong>For you</strong>,
 <code>done</code> as <strong>Done</strong>.</li>
-<li><strong>Line</strong>: the call’s text, the item’s heading.</li>
-<li><strong>Options</strong>: the call’s <code>--option</code> choices;
+<li><strong>Line</strong>: the call's text, the item's heading.</li>
+<li><strong>Options</strong>: the call's <code>--option</code> choices;
 tapping one answers with it.</li>
 <li><strong>Body</strong>: the reply that ended the turn the item was
-added in, whole, taken from the session’s transcript: the agent’s text
+added in, whole, taken from the session's transcript: the agent's text
 after the call and before the next prompt. Until that turn ends, or when
 aoe cannot read the transcript, the item shows its line alone. A body
 the session set with <code>update</code> replaces it and is kept.</li>
-<li><strong>Score</strong>: the call’s score.</li>
+<li><strong>Score</strong>: the call's score.</li>
 <li><strong>Number</strong>: one more than the highest number the
-session’s queue has given, fixed for the item’s life.</li>
+session's queue has given, fixed for the item's life.</li>
 </ul>
 <p>Items are kept in
 <code>&lt;app_dir&gt;/for-you/&lt;session id&gt;.json</code>, the newest
@@ -402,7 +405,7 @@ the available screen. The expanded toolbar zooms only the document, from
 50% to 300% in 25-point steps. Scroll to reach magnified content. The
 percentage resets zoom to 100%. Restore or Escape returns to the same
 card and scroll position at inline size, even from inside the preview. A
-close the browser makes itself, such as the phone’s Back gesture,
+close the browser makes itself, such as the phone's Back gesture,
 returns it inline too. Once the preview is inline, every click and tap
 reaches the dashboard again. Only the expanded viewer can request its
 own restoration. Resizing keeps the running document and reply draft
@@ -446,10 +449,10 @@ closes every open item.</li>
 <p>Every Needs you and For you item has an answer box of its own; a Done
 item has none. You read and answer here, and a For you item often draws
 a reply.</p>
-<p>Viktor, 2026-12-09: “also the for you should support typing into an
+<p>Viktor, 2026-12-09: "also the for you should support typing into an
 input field there jus tand input fiedlr subsiting the one in the
-terminal so that temrinal messages cna still coe… btw all input fields
-should support images pasting as wlell tehre”.</p>
+terminal so that temrinal messages cna still coe... btw all input fields
+should support images pasting as wlell tehre".</p>
 <p>The box grows with what you write; Enter sends, Shift+Enter starts a
 new line. The answer reaches the session as a message from you naming
 the item: <code>Re "&lt;line&gt;": &lt;answer&gt;</code>.</p>
@@ -460,26 +463,26 @@ focus and subsequent typing in that box.</li>
 taken at once, whatever the session is doing and whatever is in its
 terminal input box. It reaches the agent the way <a
 href="send-queue.md"><code>aoe send</code></a> does: through the
-session’s channel when it has one, typed at once when the terminal input
-is empty, and otherwise held in the session’s send queue until that
+session's channel when it has one, typed at once when the terminal input
+is empty, and otherwise held in the session's send queue until that
 input is empty. Your terminal draft is never touched. Answers arrive in
 the order you sent them. Two cards keep separate answers even when the
 text matches. While any are held, the queue says so at its top:
 <code>N message(s)   wait until the terminal input is empty</code>.</li>
 <li><strong>A Codex session takes the answer as one delivery.</strong>
 An answer to a Codex session goes into its native input with a delivery
-ID fixed by the item, so sending the same item’s answer again, after a
+ID fixed by the item, so sending the same item's answer again, after a
 failure or a lost reply, delivers it once. A delivery failure or missing
 confirmation appears under the box, without a traceback; the item stays
 open and the draft stays in the box.</li>
 <li><strong>Pictures.</strong> An image pasted into the box, or several,
 uploads at once and shows inside the box above the text as a small
 thumbnail, with a spinner until it is uploaded and an x that takes it
-out. Send adds each uploaded image’s path after the text, so the agent
+out. Send adds each uploaded image's path after the text, so the agent
 reads it as an image; an image alone is an answer. An image that cannot
 be uploaded shows its thumbnail marked failed and is not sent. Images
 are uploaded the way a terminal paste is (<a
-href="web/terminal.md">terminal.md</a>), into the session’s
+href="web/terminal.md">terminal.md</a>), into the session's
 <code>.aoe-pasted-images/</code>.</li>
 <li><strong>A draft is never lost.</strong> What you type is saved with
 its item on every keystroke, in the browser, and is there again after
@@ -493,7 +496,7 @@ it.</li>
 </ul>
 <h2 id="where-it-shows">Where it shows</h2>
 <p>On desktop and phone, This session opens first and shows the selected
-session’s cards. Global opens first only while no session is selected.
+session's cards. Global opens first only while no session is selected.
 Both lane buttons show their open counts. Switching sessions keeps the
 lane. Each lane remembers its scroll position. Global is one list
 without group headings. Each card links to its source session and shows
@@ -530,14 +533,14 @@ href="session-for-agent.md#where-it-shows">session-for-agent.md</a>.</p>
 <li><p><code>GET /api/for-you</code> returns the open <code>items</code>
 in Global order with the same fields as the local read plus
 <code>session_id</code>, <code>session_title</code> and effective
-<code>global_score</code>. All actions use the owner’s existing
+<code>global_score</code>. All actions use the owner's existing
 routes.</p></li>
 <li><p><code>GET /api/sessions</code> carries <code>for_you</code> on
 each session: its number of open items.</p></li>
 <li><p><code>GET /api/sessions/{id}/for-you</code>:
 <code>{"items": [{"posted_at", "n", "state",   "score", "line", "options", "body"}]}</code>,
 the open items in order; <code>body</code> is <code>null</code> until
-the turn’s reply is found.</p></li>
+the turn's reply is found.</p></li>
 <li><p>An attached item includes <code>html_revision</code>.
 <code>GET /api/sessions/{id}/for-you/html/{revision}</code> returns the
 current attachment as plain text, or 404 if unavailable.</p></li>
