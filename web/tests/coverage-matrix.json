@@ -542,7 +542,7 @@
       "risk": "high",
       "specs": ["tests/live/live-terminal.spec.ts"],
       "components": ["web/src/components/MobileLiveTerminal.tsx", "web/src/hooks/useLiveTerminal.ts"],
-      "reason": "Covers the server-backed capture fallback when the requested browser history exceeds the VT cache."
+      "reason": "Checks every row scrolled above a fixed prompt through a resize and the capture fallback beyond the VT cache."
     },
     {
       "id": "terminal.live-size-owner",

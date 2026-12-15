@@ -1,7 +1,7 @@
 // The live terminal view against a real server and tmux: frame transport, compression, size ownership, scrollback.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createConnection } from "node:net";
@@ -40,6 +40,62 @@ async function expectGridTransport(page: Page) {
 }
 
 test.describe("grid transport", () => {
+  test("Codex skips the Weekly subplan table and jumps to Stage 4 above a fixed prompt", async ({
+    page,
+    spawnServe,
+  }) => {
+    const serve = await serveAgent(
+      spawnServe,
+      "weekly",
+      String.raw`#!/bin/bash
+printf '\e[2J\e[HWeekly subplan\nDay  Main work\n=============\e[6;1HFixed prompt'
+while [ ! -f "$HOME/start" ]; do sleep .05; done
+printf '\e[1;5r\e[4;1H'
+for i in {1..294}; do
+  printf 'plan-%03d\n' "$i"
+  if ((i % 42 == 0)); then sleep .08; fi
+done
+printf 'Stage 4\e[r\e[6;1HFixed prompt'
+sleep 90
+`,
+    );
+    await openLiveSession(page, serve, "weekly", "?livedebug=1");
+    const content = page.locator('[data-term="agent"] [data-live-content]').first();
+    await expect(content).toContainText("Fixed prompt", { timeout: 15000 });
+    await expectGridTransport(page);
+    writeFileSync(join(serve.home, "start"), "");
+    await expect(content).toContainText("Stage 4");
+    const expected = Array.from({ length: 294 }, (_, i) => `plan-${String(i + 1).padStart(3, "0")}`);
+    const tmux = (...args: string[]) => {
+      const result = spawnSync("tmux", ["-S", serve.tmuxSocket, ...args], { env: serve.env, encoding: "utf8" });
+      expect(result.status, result.stderr).toBe(0);
+      return result.stdout;
+    };
+    expect(tmux("capture-pane", "-p", "-S", "-").match(/plan-\d+/g)).toEqual(expected);
+    const scroller = page.locator("[data-live-terminal] > div").first();
+    // Visit overlapping viewports. Virtualization unmounts the rows between them.
+    const read = () =>
+      scroller.evaluate(async (el) => {
+        const rows = new Map<number, string>();
+        const lineHeight = parseFloat(el.style.lineHeight);
+        for (let y = 0; y < el.scrollHeight; y += Math.max(1, Math.floor(el.clientHeight / 2))) {
+          el.scrollTop = y;
+          await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+          for (const row of el.querySelectorAll<HTMLElement>("[data-live-content] > div")) {
+            const text = row.textContent?.trim();
+            if (text && /^plan-/.test(text)) rows.set(Math.round(row.offsetTop / lineHeight), text);
+          }
+        }
+        return [...rows].sort(([a], [b]) => a - b).map(([, text]) => text);
+      });
+    await expect.poll(read, { timeout: 8000 }).toEqual(expected);
+    const width = () => tmux("display-message", "-p", "#{pane_width}").trim();
+    const before = width();
+    await page.setViewportSize({ width: 470, height: 860 });
+    await expect.poll(width).not.toBe(before);
+    await expect.poll(read, { timeout: 8000 }).toEqual(expected);
+  });
+
   test("synchronized-output brackets publish whole frames only", async ({ page, spawnServe }) => {
     test.setTimeout(90_000);
     // Like Claude Code's fullscreen renderer: each repaint clears, paints A, pauses, paints B inside one 2026 bracket.

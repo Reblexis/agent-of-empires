@@ -145,13 +145,15 @@ enum SyncState {
     Idle,
     Esc,
     Csi,
+    Margins,
     Params,
 }
 
-/// Per-byte detector for `CSI ? <params> h|l` with mode 2026 (synchronized
-/// output). Params longer than 32 bytes are abandoned, so it never grows.
+/// Detect synchronized output (2026) and scroll margins (DECSTBM) across reads.
+/// Params longer than 32 bytes are abandoned, so it never grows.
 struct SyncOutputScanner {
     state: SyncState,
+    top_region_end: Option<u16>,
     params: Vec<u8>,
 }
 
@@ -159,6 +161,7 @@ impl SyncOutputScanner {
     fn new() -> Self {
         Self {
             state: SyncState::Idle,
+            top_region_end: None,
             params: Vec::new(),
         }
     }
@@ -171,11 +174,28 @@ impl SyncOutputScanner {
             self.state = match (self.state, b) {
                 (Idle, 0x1b) => Esc,
                 (Idle, _) => Idle,
-                (Esc, b'[') => Csi,
-                (Csi, b'?') => {
+                (Esc, b'[') => {
                     self.params.clear();
-                    Params
+                    Csi
                 }
+                (Csi | Margins, b'0'..=b'9' | b';') if self.params.len() < 32 => {
+                    self.params.push(b);
+                    Margins
+                }
+                (Margins, b'r') => {
+                    // A reset in this same read must not erase the earlier margin.
+                    let params = std::str::from_utf8(&self.params).unwrap_or_default();
+                    if let Some((top, bottom)) = params.split_once(';') {
+                        if top.is_empty() || top.parse::<u16>().is_ok_and(|n| n <= 1) {
+                            if let Ok(end @ 2..) = bottom.parse::<u16>() {
+                                self.top_region_end =
+                                    Some(end.min(self.top_region_end.unwrap_or(end)));
+                            }
+                        }
+                    }
+                    Idle
+                }
+                (Csi, b'?') => Params,
                 (Params, b'0'..=b'9' | b';') if self.params.len() < 32 => {
                     self.params.push(b);
                     Params
@@ -186,8 +206,8 @@ impl SyncOutputScanner {
                     }
                     Idle
                 }
-                (Esc | Csi | Params, 0x1b) => Esc,
-                (Esc | Csi | Params, _) => Idle,
+                (Esc | Csi | Margins | Params, 0x1b) => Esc,
+                (Esc | Csi | Margins | Params, _) => Idle,
             };
         }
     }
@@ -236,6 +256,9 @@ pub(crate) struct ViewerSignals {
     changed_tx: tokio::sync::watch::Sender<()>,
     clipboard_latest: Mutex<Option<String>>,
     clipboard_seq: AtomicU64,
+    // vt100 discards rows scrolled off a partial region, even when it starts
+    // at row one. Resetting the margins cannot recover those missing rows.
+    tmux_history: AtomicBool,
     /// `CHUNK_CLOCK` millis when the current bracket opened; 0 when none.
     sync_hold_since_ms: AtomicU64,
     /// `CHUNK_CLOCK` millis when the grid stopped holding a whole frame; 0 while it
@@ -250,6 +273,7 @@ impl ViewerSignals {
             changed_tx: tokio::sync::watch::channel(()).0,
             clipboard_latest: Mutex::new(None),
             clipboard_seq: AtomicU64::new(0),
+            tmux_history: AtomicBool::new(false),
             sync_hold_since_ms: AtomicU64::new(0),
             incomplete_since_ms: AtomicU64::new(0),
         }
@@ -706,12 +730,11 @@ fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
-/// `(pane_width, pane_height, cursor_x, cursor_y)` in one fork, for
-/// [`VtChannel::reconcile_grid`]'s resize trigger and drift detector.
+/// Probe geometry, cursor and any top scroll region already active on attach.
 fn pane_size_cursor(
     target: &str,
     deadline: &crate::tmux::TmuxCommandDeadline,
-) -> Option<(u16, u16, u16, u16)> {
+) -> Option<(u16, u16, u16, u16, bool)> {
     let mut command = crate::tmux::tmux_command();
     command.args([
         "display-message",
@@ -719,7 +742,7 @@ fn pane_size_cursor(
         "-t",
         target,
         "-F",
-        "#{pane_width} #{pane_height} #{cursor_x} #{cursor_y}",
+        "#{pane_width} #{pane_height} #{cursor_x} #{cursor_y} #{scroll_region_upper} #{scroll_region_lower}",
     ]);
     let out = deadline.run(&mut command).ok()?;
     if !out.status.success() {
@@ -730,13 +753,18 @@ fn pane_size_cursor(
 
 /// `None` for a short or non-numeric line: a half-read cursor would look like
 /// drift and reseed every second.
-fn parse_size_cursor(raw: &str) -> Option<(u16, u16, u16, u16)> {
+fn parse_size_cursor(raw: &str) -> Option<(u16, u16, u16, u16, bool)> {
     let mut it = raw.split_whitespace();
     let w = it.next()?.parse().ok()?;
     let h = it.next()?.parse().ok()?;
     let cx = it.next()?.parse().ok()?;
     let cy = it.next()?.parse().ok()?;
-    Some((w, h, cx, cy))
+    let top_region = it.next() == Some("0")
+        && it
+            .next()
+            .and_then(|n| n.parse::<u16>().ok())
+            .is_some_and(|end| end.saturating_add(1) < h);
+    Some((w, h, cx, cy, top_region))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1754,6 +1782,13 @@ fn run_reader_with_wait(
                 // After the seed gate and inside the fence, so links match accepted bytes.
                 record_links(&ctx.links, osc8.feed(&buf[..n]));
                 if let Ok(mut p) = ctx.parser.lock() {
+                    if sync
+                        .top_region_end
+                        .take()
+                        .is_some_and(|end| end < p.screen().size().0)
+                    {
+                        ctx.signals.tmux_history.store(true, Ordering::Relaxed);
+                    }
                     p.process(&buf[..n]);
                     ctx.app_cursor
                         .store(p.screen().application_cursor(), Ordering::Relaxed);
@@ -2011,7 +2046,7 @@ impl VtChannel {
             return None;
         }
         let target = format!("{name}:^.0");
-        let (cols, rows, _, _) = pane_size_cursor(&target, deadline)?;
+        let (cols, rows, _, _, top_region) = pane_size_cursor(&target, deadline)?;
         // `pipe-pane` is exclusive per pane, so defer to another live VT owner.
         let session = crate::tmux::Session::from_name(name);
         let owner = new_pipe_owner_id();
@@ -2074,6 +2109,7 @@ impl VtChannel {
         let prev_gap_ms = Arc::new(AtomicU64::new(u64::MAX));
         let grid_gen = Arc::new(AtomicU64::new(0));
         let signals = Arc::new(ViewerSignals::new());
+        signals.tmux_history.store(top_region, Ordering::Relaxed);
         let reader = {
             let ctx = ReaderCtx {
                 #[cfg(test)]
@@ -2248,7 +2284,7 @@ impl VtChannel {
         *guard = Instant::now();
         drop(guard);
         let probe = self.resize_observation();
-        let Some((c, r, cx, cy)) = pane_size_cursor(&self.target, deadline) else {
+        let Some((c, r, cx, cy, top_region)) = pane_size_cursor(&self.target, deadline) else {
             return;
         };
         let (gc, gr) = (
@@ -2260,6 +2296,9 @@ impl VtChannel {
         let Ok(p) = self.parser.lock() else {
             return;
         };
+        if top_region && !self.signals.tmux_history.swap(true, Ordering::Relaxed) {
+            self.grid_gen.fetch_add(1, Ordering::Relaxed);
+        }
         let (gcy, gcx) = p.screen().cursor_position();
         let grid_gen = self.grid_gen.load(Ordering::Relaxed);
         drop(p);
@@ -2394,10 +2433,39 @@ impl VtChannel {
                 }
             }
         }
-        let (content, history) = grid_content(&mut p, max_lines, cols, rows);
-        let mut cursor = cursor_from_screen(p.screen(), rows, cols);
-        cursor.history_size = history as u32;
-        drop(p);
+        let (content, cursor) = if self.signals.tmux_history.load(Ordering::Relaxed) && !incomplete
+        {
+            // Keep the grid's notification, bracket and generation cache. On a
+            // cache miss get history and screen together, never a new screen
+            // stitched onto the parser's pre-scroll history.
+            drop(p);
+            let session = crate::tmux::Session::from_name(&self.name);
+            let history = max_lines.saturating_sub(usize::from(rows));
+            let capture = session.capture_pane_with_cursor_with_deadline(history, deadline);
+            match capture {
+                Ok((content, Some(cursor)))
+                    if cursor.position_reliable
+                        && !content.is_empty()
+                        && !self.signals.incomplete_within(clock()) =>
+                {
+                    (content, cursor)
+                }
+                // Retry a racing or failed capture without publishing a hole.
+                _ => {
+                    return VtSample {
+                        content: String::new(),
+                        cursor: None,
+                        incomplete: true,
+                    }
+                }
+            }
+        } else {
+            let (content, history) = grid_content(&mut p, max_lines, cols, rows);
+            let mut cursor = cursor_from_screen(p.screen(), rows, cols);
+            cursor.history_size = history as u32;
+            drop(p);
+            (content, cursor)
+        };
         // Never cache a half-drawn frame.
         if !incomplete {
             if let Ok(mut guard) = self.sample_cache.lock() {
@@ -5738,9 +5806,12 @@ mod tests {
     #[test]
     fn parse_size_cursor_rejects_short_or_non_numeric_probes() {
         let cases = [
-            ("80 24 5 3", Some((80u16, 24u16, 5u16, 3u16))),
-            ("80 24 5 3\n", Some((80, 24, 5, 3))),
-            ("80 24 5 3 99", Some((80, 24, 5, 3))),
+            ("80 24 5 3", Some((80u16, 24u16, 5u16, 3u16, false))),
+            ("80 24 5 3\n", Some((80, 24, 5, 3, false))),
+            ("80 24 5 3 99", Some((80, 24, 5, 3, false))),
+            ("80 24 5 3 0 23", Some((80, 24, 5, 3, false))),
+            ("80 24 5 3 1 17", Some((80, 24, 5, 3, false))),
+            ("80 24 5 3 0 17", Some((80, 24, 5, 3, true))),
             ("80 24 5", None),
             ("80 24", None),
             ("", None),
@@ -5781,6 +5852,28 @@ mod tests {
             scan(&mut sc, b"tail \x1b[?2026l head \x1b[?2026h"),
             vec![false, true]
         );
+    }
+
+    #[test]
+    fn top_scroll_region_survives_split_reads_and_a_same_chunk_reset() {
+        for (command, end) in [
+            ("1;20", Some(20)),
+            (";20", Some(20)),
+            ("0;20", Some(20)),
+            ("2;20", None),
+            ("1;", None),
+            ("", None),
+        ] {
+            let bytes = format!("\x1b[?2026h\x1b[{command}r\n\x1b[r\x1b[?2026l");
+            for i in 0..bytes.len() {
+                let mut scanner = SyncOutputScanner::new();
+                let mut events = Vec::new();
+                scanner.feed(&bytes.as_bytes()[..i], &mut events);
+                scanner.feed(&bytes.as_bytes()[i..], &mut events);
+                assert_eq!(scanner.top_region_end, end, "{command} at {i}");
+                assert_eq!(events, [true, false]);
+            }
+        }
     }
 
     #[test]

@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Terminal View</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Terminal View</h1>
+</header>
+<h1 id="terminal-view">Terminal View</h1>
+<p>For tmux-backed sessions the dashboard renders the agent's pane as a
+live terminal, plus an optional paired shell. For ACP sessions, see the
+<a href="../../structured-view.md">structured view</a>.</p>
+<p><img src="../../assets/web/terminal.png"
+alt="The agent terminal rendered in the browser" /></p>
+<h2 id="agent-terminal">Agent terminal</h2>
+<p>The server renders the pane and pushes its rows over a WebSocket; the
+dashboard draws them as real text, so scrolling, selection, and zoom are
+the browser's own. There is no xterm.js and no PTY attach.</p>
+<p>Where it can, the server renders from the <a
+href="../live-mode.md#the-vt-live-transport">VT live transport</a> and
+otherwise falls back to <code>capture-pane</code> snapshots on a 50 ms
+cadence with <code>tmux send-keys</code> for input. The fallback cannot
+withhold a half-drawn repaint. Add <code>?livedebug=1</code> to the URL
+to see which transport a session uses, plus frame rate and
+arrival-to-paint latency. When the view moves up by more than a row
+although you did not scroll up (no upward wheel, press, or touch on the
+terminal in the last half second), the dashboard logs a
+<code>live-terminal.jump</code> warning with the scroll geometry and
+follow state to the daemon's debug log, at most once per 10 seconds, so
+a reported jump can be traced.</p>
+<p>Scrolling up into history surfaces a <strong>Back to live</strong>
+button; scrolling back to the bottom returns to the live tail. At the
+live tail the view follows new output until you scroll up again; a
+scroll down that stops within about a line of the bottom counts as
+reaching it. Nothing else takes you off the live tail: not a session
+still loading, not the terminal changing height (a banner, a panel, a
+smaller window), and not an agent printing its whole history again after
+its pane was resized. The live tail is the bottom of the pane; only
+while a soft keyboard covers it is it the prompt's row. The pane's rows
+come from the tallest the terminal has been at its current width, so a
+shorter window, a banner, or the soft keyboard never shrinks the agent's
+pane; a width change starts over from the current height. The agent
+keeps running while you read. Clicking inside the terminal while you
+read history keeps your place; typing (or, on touch, opening the soft
+keyboard) returns you to the live prompt. Each session remembers where
+you were reading: open another session and come back, and the terminal
+opens on the same lines, not at the live tail (until the page reloads).
+A session you left at the live tail reopens at the live tail.</p>
+<h3 id="scrollback-is-local">Scrollback is local</h3>
+<p>Scrolling never waits on the server:</p>
+<ul>
+<li>When a session's terminal opens, the dashboard downloads the pane's
+scrollback in the background (the last 4000 lines at most) and keeps
+that copy current from the live stream, which itself carries only the
+screen and a little history above it.</li>
+<li>Scrolling through the copy is the browser's own scroll, with no
+request to the server. Only the initial download reserves blank lines
+for pending history. The scroll range ends at the oldest available line
+once the download finishes. A jump within downloaded history shows the
+destination rows on the first paint. Changing the sidebar width keeps
+the same line at the top when the text scale changes. While a
+replacement downloads after a resize or burst of output, a reader keeps
+the last complete view. Returning to live shows the newest screen
+immediately, even during the download.</li>
+<li>The copy is downloaded again whenever it can no longer be shown to
+match the pane: the history was cleared, the pane's width changed (tmux
+re-wraps its history), or more output arrived between two frames than a
+frame covers, at most once every 2 seconds. A download held back by that
+limit starts when the limit has passed, even when the pane prints
+nothing more: a session that has gone quiet never keeps blank lines
+where its history is. A copy that matches is never thrown away,
+including across a reconnect.</li>
+<li>When Codex scrolls output above a fixed prompt, the lines leaving
+the top of the pane enter history in order, even while the prompt stays
+still. A line is never lost or shown twice, however much an agent prints
+at once: a long reply always reads from its first line. New lines are
+placed by the frame's count of history lines when the lines agree with
+it. When they do not (the history is full and the count stops moving,
+tmux drops its oldest tenth at once, or the live stream and the download
+count history differently, since the stream keeps its own 2000 lines and
+the download reads tmux), they are placed only by an overlap of at least
+half the frame's history lines, since a few lines (a blank row, a
+repeated tool line) can match by chance. Anything shorter downloads the
+copy again.</li>
+<li>Returning from Chat keeps the same history line at the same offset
+while the terminal adjusts to a new viewport height. A shorter history
+during redraw gets one refresh interval to recover before replacing the
+saved view. While you are scrolled up, your reading position stays where
+it is when a new turn prints, however much arrives at once and even when
+the agent prints an earlier reply again below it; the view follows the
+newest line only when you were already at the bottom, and the "Back to
+live" pill takes you there.</li>
+<li>New output never empties the view above it: a message arriving while
+you read leaves every line before it in place. A downloaded copy stays
+whole as new lines join it, so it is not downloaded again only because
+the live stream counts more history than tmux kept.</li>
+</ul>
+<p>A full-screen app on the alternate screen keeps its history inside
+the app, not in tmux, so there is nothing to download, and each scroll
+step is forwarded to the app and waits a round trip. Claude Code (with
+<code>"tui": "fullscreen"</code>) and Codex (by default) are such apps.
+To keep their history in tmux, and so get local scrolling and local
+typing echo for them, turn on <code>claude_inline_tui</code> and
+<code>codex_inline_tui</code>: aoe then starts Claude with its inline
+renderer and Codex with <code>--no-alt-screen</code>, without touching
+your own agent settings. Either applies when the session's agent starts
+or restarts.</p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode toml"><code class="sourceCode toml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">[session]</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="dt">claude_inline_tui</span> <span class="op">=</span> <span class="cn">true</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="dt">codex_inline_tui</span> <span class="op">=</span> <span class="cn">true</span></span></code></pre></div>
+<h3 id="typing-echoes-locally">Typing echoes locally</h3>
+<p>What you type shows up at once, on every line of a prompt, without
+waiting for the server to echo it, the way mosh does it. The only thing
+that waits for the server is sending the prompt.</p>
+<ul>
+<li>A printable character appears at the cursor the moment you press it,
+and Backspace removes the character before the cursor at once. Dim text
+to the right of the cursor (an input placeholder, such as Claude's
+<code>Try "..."</code>) is cleared as you type; other text to the right
+moves along. When the server's next frame arrives, the prediction gives
+way to the real screen; when they agree, nothing visibly changes.</li>
+<li>Only plain single-cell characters and Backspace are predicted, on
+the normal screen (not a full-screen app) and at the live edge, on every
+connected device, whether or not it controls the terminal's size. Any
+other key (Enter, Tab, Esc, arrows, Ctrl or Alt chords, a paste carrying
+control characters, a wide character) drops every pending prediction and
+waits for the server.</li>
+<li>An agent's own input box always echoes, so in a session's agent
+terminal every row shows your typing from the first key.</li>
+<li>When a row of Claude's input box is full, the word that no longer
+fits moves to the next row as you type it, the way Claude will draw it:
+a row that is one long word breaks where it is full, and a space typed
+at a full row puts the cursor at the start of the next row. Typing goes
+on at once on the new row. Codex moves its cursor differently at a full
+row, so there the wrap itself waits for the server and typing is instant
+again on the new row. Backspace at the start of a continuation row, and
+typing in the middle of a row that would push its text past the box's
+edge, wait for the server.</li>
+<li>In any other terminal (a paired shell) a prediction is shown at once
+only on a row whose prompt has already echoed this browser's typing (the
+row's text up to the first space after its first word: your shell
+prompt), or while plain typing continues from such a row onto the next.
+On any other row the first character waits for the server's echo, and
+once it arrives the rest of that row is predicted again. A row that
+never echoes, such as a password prompt, never shows your input: Enter,
+like every key that is not plain typing, ends the carry-over, so the row
+after it has to echo first. There, typing that reaches the end of the
+row waits for the server.</li>
+<li>A wrong guess never makes typing fall behind. Every frame says how
+many of this browser's keys the server had received when it was drawn.
+When a frame contradicts a prediction (the cursor or the text left of it
+ends up somewhere else), the keys sent after that frame are predicted
+again on top of it at once, so the next key you press still shows
+immediately; only a key that is not plain typing among them makes the
+view wait for the server. A prediction the server has not confirmed
+within 1.5 s is dropped and its row has to earn trust again. The cost of
+a wrong guess is that for up to one round trip you see a character the
+app then draws differently or not at all.</li>
+<li>Prediction can only ever add a preview; it never stands between a
+key and the session. Every key is sent exactly as if prediction were
+off, and a key the pane did not receive drops every prediction. A row
+prediction cannot reason about is simply not predicted, never an error:
+an empty row in a shell, a window split into panes (whose cursor row
+carries the other pane's text). If predicting fails anyway, the
+predictions are dropped and the view shows the server's screen as it
+is.</li>
+</ul>
+<h3 id="keys-never-queue-on-the-server">Keys never queue on the
+server</h3>
+<p>The server hands each key to the session within a few milliseconds,
+however long it has been running and however fast you type, so keys
+never pile up behind each other. It starts the <code>tmux</code> command
+that delivers a key (and every other <code>tmux</code> command) without
+copying its own memory map: a daemon process that has never ignored
+Ctrl+C adds no step between fork and exec, which lets the child be
+spawned directly. Frames and keys leave the server's socket the moment
+they are written (<code>TCP_NODELAY</code>), never held back for an
+earlier one's acknowledgement.</p>
+<h3 id="switching-sessions">Switching sessions</h3>
+<p>Opening a session shows a loading animation until its live screen
+arrives; an older picture of the session is never shown in its place.
+Behind the animation the terminal is already laid out, so the reading
+position and the history are ready the moment the live screen lands:</p>
+<ul>
+<li>The browser remembers the last screen of the 32 sessions it showed
+most recently, per terminal (agent pane, each paired shell), for as long
+as the page stays open. Opening one of them lays that screen out under
+the loading animation while the session is started (if it was stopped)
+and its live stream connects, which takes a few round trips to the
+server; the live stream then replaces it. The scrollback copy (see
+above) of the 8 most recently shown sessions is remembered too, so their
+history scrolls at once; for the others scrolling up waits for the
+download.</li>
+<li>Resting the pointer on a session in the sidebar fetches its current
+agent screen in the background (at most once every 10 seconds per
+session), so a session not yet opened in this page is laid out the same
+way when clicked.</li>
+<li>Without a remembered or prefetched screen (the first open on a touch
+device, say), the animation shows alone, with "Starting session...",
+until the stream connects.</li>
+<li>A session never draws at another size than this browser's terminal.
+A remembered or prefetched screen stands in only when it was drawn at
+the size the terminal has now; one from a narrower window or another
+device is skipped, and so is any prefetched screen before this page has
+opened its first session. The live stream's first screen is the pane
+already resized to this browser: the wait is at most 0.6 seconds, and
+the screen shows as it is when another device controls the size. Text an
+agent printed while the pane was narrower keeps its line breaks.</li>
+</ul>
+<h2 id="width">Width</h2>
+<p>A session keeps the grid it has. An agent prints its whole
+conversation again whenever its pane's columns change, on top of the old
+lines tmux has just re-wrapped, and a change of rows alone makes it
+erase or repeat lines of its history; either leaves broken text behind.
+So the grid changes only when the text would otherwise not fill the
+terminal or be too small to read.</p>
+<p>On a desktop the agent terminal asks for the grid that fits its room
+at the chosen font size. The server keeps the pane's present columns and
+rows when the pane is as wide as the room or wider, by no more than the
+room divided by 0.7, and its columns were last set at the same font
+size. The browser draws the pane's columns across the whole width of the
+room, in smaller text when the pane is wider than the room. The session
+sidebar, the right dock, a shorter or narrower browser window, another
+screen and another desktop browser therefore never re-wrap a session and
+never change its rows; the text always reaches the right edge.</p>
+<p>The grid takes the room's size the first time a session is opened,
+when the room is wider than the pane (the session would leave the right
+of the terminal empty), when the room is under 70% of the pane's width
+(the text would be too small), when the font size setting changes, or
+when a touch device takes the session over. So a session re-wraps once
+when its room gets wider than it has been, and not again when the room
+gets narrower within that 70%. The right dock never changes the
+terminal's width by opening or closing: its room stays set aside beside
+a terminal session (see <a href="dashboard.md">Dashboard</a>). Paired
+terminals in the dock and touch devices size to the space they have.</p>
+<h2 id="copy-and-scroll">Copy and scroll</h2>
+<p>The terminal uses tmux for scrollback and selection, so no modifier
+keys are involved. Scroll with the wheel or a one-finger swipe. Select
+by click-dragging; dragging past the top edge scrolls into scrollback
+and extends the selection, and releasing copies to your system clipboard
+automatically. While the mouse button is held over the text the view
+does not follow new output, so the text stays under the pointer.</p>
+<p>URLs in the output open in a new tab. A URL styled in several colors,
+or wrapped across full-width rows, links every visible part to the whole
+address; an OSC 8 hyperlink opens the target the program gave it,
+whatever its visible text. A wrapped URL continues on the next row when
+that row starts at column 0 (a tmux wrap) or at the text indent of the
+URL's row (an agent such as Claude Code hard-wrapping its indented
+reply, list item or tool output), and only with characters a URL can
+contain.</p>
+<p>While a selection touches the terminal the pane stops repainting, so
+the agent cannot rewrite the text under it mid-gesture, and newly
+captured history loads in above the held rows. A full-screen mouse agent
+also gives up its grip on touch gestures while a selection is live, so
+the handles stay draggable. Such an agent copies through OSC 52 instead,
+which AoE forwards to the same browser clipboard path.</p>
+<p>A paste made while nothing editable has focus (after ending a
+selection or clicking a link) goes to the terminal you last clicked or
+typed in, or to the agent terminal before you have touched either, and
+focus returns to it.</p>
+<p>Copy relies on the browser Clipboard API, which needs a secure
+context: HTTPS or <code>http://localhost</code>. On a plain-HTTP LAN
+origin the selection stays visible but is not copied. Firefox is
+best-effort; Chromium and Safari copy reliably.</p>
+<h2 id="paired-terminal">Paired terminal</h2>
+<p>Each session can open a <strong>paired terminal</strong>: a host
+shell (or, for a sandboxed session, one inside the container) rooted at
+the session's working directory. On desktop it shares the split with the
+agent terminal; on mobile it is one of the right-panel views. It stays
+alive in the background when you switch away. Its terminal 1 is the same
+shell the TUI opens with <code>T</code>, in the matching Host or
+Container mode.</p>
+<p>The <strong>Container</strong> tab launches the container user's
+preferred shell, resolved inside the container from the passwd entry,
+then <code>$SHELL</code>, then bash or sh. Candidates must be regular
+executables that either have a recognized shell name or appear in
+<code>/etc/shells</code>; known-compatible shells run in login mode.</p>
+<h2 id="multiple-devices">Multiple devices</h2>
+<ul>
+<li>Every connected dashboard receives the same terminal output. Typing,
+paste, and mouse input work on every device without a takeover prompt,
+including before the size-owner response arrives.</li>
+<li>One connection controls the shared terminal dimensions: the one you
+used last, so the pane fits the panel you are looking at. Typing or
+pasting into a terminal, pressing in it, or showing it in the desktop
+browser window you are using (opening it there, or bringing that window
+to the front) hands the size to that browser, once; a phone or a
+background tab you are not using never keeps a desktop's pane small.
+Other connections keep their own scroll position and render that same
+screen; reconnecting, or opening a session where you are not using it,
+never takes the size lock from a connection that holds it.</li>
+<li>Input queued while connecting is sent once, in order, when that
+connection opens. Session changes discard unsent input for the previous
+session. The pending queue stays bounded.</li>
+<li>Read-only servers still reject all terminal input from every
+device.</li>
+</ul>
+<h2 id="reconnect">Reconnect</h2>
+<p>If the WebSocket drops (network blip, tunnel re-auth, daemon
+restart), the terminal redials on a fast ladder (200 ms through 10 s)
+and then every 10 s until it is back; it never gives up on a network
+failure. What you type meanwhile is queued and sent, in order, when the
+connection opens. A drop that heals within a second shows no banner.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Code</th>
+<th>Reason</th>
+<th>What the terminal does</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1001</td>
+<td><code>server shutdown</code></td>
+<td>Redials until the daemon is back.</td>
+</tr>
+<tr class="even">
+<td>1013</td>
+<td><code>tmux_not_ready</code>, <code>capture_failed</code></td>
+<td>The pane could not be read. Redials on the ladder; after seven
+refusals in a row it stops and offers Restart, which starts the session
+again.</td>
+</tr>
+<tr class="odd">
+<td>4001</td>
+<td><code>pty_dead</code></td>
+<td>The agent exited. Offers Restart.</td>
+</tr>
+<tr class="even">
+<td>4002</td>
+<td><code>session_renamed</code></td>
+<td>Redials at once, without a banner.</td>
+</tr>
+</tbody>
+</table>
+<p>Renaming a session while its terminal is open (the smart rename of a
+new session, <code>aoe session rename</code>, the dashboard) never costs
+input: the key or paste that found the old name gone is delivered to the
+session under its new name, and the terminal reconnects to that name by
+itself.</p>
+<p>A connection never stays open without a working terminal behind it.
+When the server can no longer read the pane it closes the connection, so
+the browser redials. The server also sends a heartbeat every 3 seconds;
+a browser that hears nothing for 10 seconds treats the connection as
+dead and redials at once, and it runs the same check the moment the tab
+becomes visible or the network returns. A connection attempt that has
+not opened within 8 seconds is abandoned and retried.</p>
+<p>A network interruption can leave the old connection open on the
+server while the browser reconnects. The server pings each live
+connection every five seconds and releases its terminal ownership after
+15 seconds without a pong. A visible viewer at the live edge then
+reclaims the vacant size lock automatically; typing on other devices
+does not wait for that recovery. A healthy idle browser answers pings
+without any typing.</p>
+<p>Under <code>aoe serve --read-only</code> the terminal renders the
+stream but drops keystrokes, and the session-row delete and triage
+actions are hidden.</p>
+<h2 id="on-mobile">On mobile</h2>
+<p>The phone renders the same live view, tuned for touch:</p>
+<ul>
+<li><strong>Scrolling</strong> is the browser's own, over the pane's
+real scrollback. For a full-screen agent, whose scrollback lives inside
+the app, a drag is forwarded as wheel input, one line at a time and
+paced to the app's redraws.</li>
+<li><strong>Selection</strong> is native: long-press to select and
+copy.</li>
+<li><strong>Typing</strong> goes back over the same WebSocket. A paste
+of any length arrives whole: it is split across several
+<code>send-keys</code> calls of at most 512 bytes each, because tmux 3.7
+rejects a command with more than 1000 arguments ("command too long") and
+each byte is one argument. Tapping the terminal opens the soft keyboard,
+except in a full-screen app with mouse support, where a tap is a click;
+the keyboard button toggles it either way. The keyboard button and
+optional joystick sit alongside the terminal keys, clear of the terminal
+text at every font size. When the controls wrap or return to one row,
+the live view stays at the bottom and a reader in history keeps their
+place. The key row adds Esc, Tab, a <code>Ctrl</code> toggle, paste, and
+compose by default, and ends with Enter while the soft keyboard is
+closed if the row has room; pick and order its keys under Settings &gt;
+Terminal. Toolbar key sequences consume the one-shot Ctrl modifier,
+including Enter, Ctrl+C, and held repeats. Drag the joystick for arrow
+keys. A tap anywhere on the pad, including its edge, leaves the terminal
+and nearby controls unchanged. Compose opens a text box for dictation,
+autocorrect, and long-press paste, and sends the text as one paste. Its
+<strong>Picture</strong> button attaches a screenshot or photo from the
+phone: each chosen image is uploaded exactly like an image pasted on a
+desktop (the session's <code>.aoe-pasted-images/</code>), an image over
+4 MB is first scaled down to fit, and its path is added to the message,
+so the agent reads it as an image. An image that cannot be uploaded adds
+nothing and says so. Opening the keyboard never resizes the agent's
+pane.</li>
+<li><strong>Pinch</strong> adjusts the font size, resizing the pane once
+the gesture ends.</li>
+</ul>
+<h3 id="chat">Chat</h3>
+<p>Desktop and phone default to <strong>Chat</strong> for Claude and
+Codex terminal sessions. <strong>Chat</strong> and
+<strong>Terminal</strong> show the same session, process and
+conversation. The browser remembers the choice. Switching keeps the chat
+draft, attachments, history and reading position. Chat does not connect
+or resize the terminal. On phones, the key row follows soft keyboard
+visibility. On desktop and phone, the live prompt line and cursor keep
+their exact screen position when returning from Chat with the same pane
+size and the keyboard closed. Changing focus or loading more history
+above the prompt preserves that position. The header names the selected
+session. The workspace provides For you when its navigation is visible.
+Opening For you also keeps the chat draft. The mobile Chat shortcut
+returns from Terminal to the selected conversation.</p>
+<p>Chat keeps unsent text per session in this tab across navigation and
+reload. Up and Down at the boundaries of a draft recall previous prompts
+and restore the draft. Typing <code>@</code> at the end of the draft
+offers workspace files. Dropping an image attaches it like a paste.</p>
+<p>Chat shows the latest 60 transcript messages, newest last. It follows
+new messages at the bottom. Scrolling to the top adds 60 older messages
+above the reader's position, up to 2,000. User messages wrap on the
+right. Assistant replies render Markdown and color closing boxes by
+state. Activity expands to show recorded tool names. Each tool with a
+recorded result opens independently to show the text matched by call ID.
+Results are plain text, capped at 2,000 characters each and 64,000 per
+reading. Tool arguments, binary content and unrelated results are
+excluded. Chat updates open activity as the session records results. It
+shows successful Claude edit hunks and completed Codex edits, additions
+and deletions. Failed or rejected changes never appear as applied. A
+child run shows its reported ID and the latest matching status from a
+launch or wait result. It never infers an applied edit from the
+requested change. Model, effort, token counts and usage limits show only
+values reported by the selected conversation, with the time of the
+reading. The model wraps. Usage expands below the controls and labels
+last-turn tokens as a share of the reported context window. Narrow
+composers keep the percentage inside Usage. <strong>Stop</strong>
+interrupts only the displayed Codex turn. It requires a writable
+terminal session, a declared native store, its verified thread and the
+same in-progress turn under the session lifecycle lock. When the
+dashboard says idle but Codex still reports an open turn, Stop verifies
+that turn with Codex and Send next stays unavailable. Both solid and
+hollow bullets on the Codex Working line indicate activity. A stale
+turn, unconfirmed outcome or unsupported client stays in Terminal. No
+stop sends keystrokes, stops the session or starts a process in its
+pane. Changing models uses Terminal. Chat follows changes to the
+recorded transcript while active. An unchanged transcript does not
+replace the displayed history.</p>
+<p><strong>Queue</strong> stages a follow-up in this tab for this
+session, even while a decision is open. An unsent prompt can be edited,
+moved or removed. <strong>Send next</strong> sends only the first item
+when idle, without changing the current draft. A failed submission stays
+in place. An uncertain submission keeps its delivery ID and cannot be
+edited or moved until reconciled. Native receipts are read-only. Nothing
+in the local queue sends automatically.</p>
+<p>Select message or activity text to quote it beside the attachment
+button or from its menu. On narrow screens the shortcut temporarily
+takes the model label’s space. Both quote actions capture the transcript
+selection before touch changes focus. Only the draft changes. Quoting
+never queues or sends a prompt. The composer grows to fit a quote up to
+its height limit, then scrolls to the caret. Escape clears the
+selection. Undo restores the previous draft until the next edit. Each
+selected line appends to the draft as a quote. Recorded activity shows
+each call separately with selectable child IDs and added and removed
+lines. The activity summary shows elapsed time when available, otherwise
+the call count. Only calls with recorded details expand. A child ID
+alone implies no status. The phone keyboard can dictate text. Codex
+offers <code>$</code> completion from installed skill roots for Codex on
+this host. Choosing a skill inserts text. It never sends. Claude slash
+commands remain in Terminal.</p>
+<p>A reply, including any attached picture paths, goes through the
+session's existing send route once. A failed send keeps the draft. A
+retry of the same submission reuses its delivery ID. After an uncertain
+send, a new matching history entry clears the unchanged draft without
+resending it, even when history arrived before the receipt. A later edit
+is preserved. Queued and recorded Codex replies are distinguished until
+the message appears in history. Each history entry confirms only one
+submission, even when two replies are identical. Read-only viewers
+cannot send. Interactive prompts, approvals and slash commands use
+Terminal. The Codex startup description of <code>/permissions</code>
+does not count as an approval, even when it wraps after a terminal
+resize. A Claude reply requires an empty input box so it cannot submit a
+terminal draft or choose a dialog option. An empty, unavailable or
+failed reading opens Terminal without changing the browser preference.
+Unsupported agents and sandboxed sessions use Terminal.</p>
+<p><code>GET /api/sessions/{id}/reading?count=&lt;n&gt;</code> returns
+availability, messages and <code>more</code>. Each message has a role,
+text, source offset, optional timestamp and the tool calls that follow
+it before the next message, with any matched result.</p>
+<p>A "Back to live" pill appears while you are scrolled up, and the pane
+stays mounted across view switches so the connection and scroll position
+survive.</p>
+</body>
+</html>
