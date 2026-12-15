@@ -11,6 +11,7 @@ type Params = {
   activeSessionId: string | null;
   sessions: readonly { id: string }[];
   sessionsLoaded: boolean;
+  onRestore?: () => void;
 };
 
 const params = (over: Partial<Params> = {}): Params => ({
@@ -49,16 +50,19 @@ afterEach(() => {
 });
 
 describe("useLastSessionRestore", () => {
-  // Only a standalone PWA cold launch resumes; a browser tab stays on the dashboard.
-  it.each([
-    [true, "/session/s1"],
-    [false, "/"],
-  ])("standalone=%s restores a stored session to %s", async (standalone, pathname) => {
-    stubStandalone(standalone);
-    localStorage.setItem(LAST_SESSION_KEY, "s1");
-    const { result } = setup("/");
-    await waitFor(() => expect(result.current.location.pathname).toBe(pathname));
-  });
+  // #2907: "when i refresh it goes to daily goals instaed to hte last session". A browser tab and the installed app both resume.
+  it.each([true, false])(
+    "refresh landing on home goes to the last session, not the home screen (standalone=%s)",
+    async (standalone) => {
+      stubStandalone(standalone);
+      localStorage.setItem(LAST_SESSION_KEY, "s1");
+      const onRestore = vi.fn();
+      const { result } = setup("/", params({ onRestore }));
+      await waitFor(() => expect(result.current.location.pathname).toBe("/session/s1"));
+      // App closes the phone's session list on this call, so the reopened session is what shows.
+      expect(onRestore).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("drops a stored id that no longer matches a loaded session", async () => {
     stubStandalone(true);
@@ -93,14 +97,14 @@ describe("useLastSessionRestore", () => {
     expect(result.current.location.pathname).toBe("/session/other");
   });
 
-  it("clears the stored session on an in-app return to the dashboard", async () => {
+  it("an in-app return home keeps the last session for the next refresh", async () => {
     const { result, rerender } = setup("/session/s1", params({ activeSessionId: "s1" }));
     await waitFor(() => expect(localStorage.getItem(LAST_SESSION_KEY)).toBe("s1"));
 
     act(() => result.current.navigate("/"));
     rerender(params());
 
-    await waitFor(() => expect(localStorage.getItem(LAST_SESSION_KEY)).toBeNull());
     expect(result.current.location.pathname).toBe("/");
+    expect(localStorage.getItem(LAST_SESSION_KEY)).toBe("s1");
   });
 });

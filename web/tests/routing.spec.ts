@@ -124,33 +124,9 @@ async function stubSessions(page: import("@playwright/test").Page, ids: string[]
   await page.routeWebSocket(/\/sessions\/.*\/(ws|acp-ws)$/, () => {});
 }
 
-// Verifies the PWA reopens to the session the user last had open (#2103).
-test.describe("PWA last-session restore", () => {
-  // Restore is gated on isStandalone() (a plain browser tab must never bounce
-  // off the dashboard), so this suite forces the standalone media query to
-  // deterministically behave like an installed PWA, matching the describe title.
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => {
-      const orig = window.matchMedia.bind(window);
-      window.matchMedia = ((query: string) => {
-        if (query === "(display-mode: standalone)") {
-          return {
-            matches: true,
-            media: query,
-            onchange: null,
-            addListener: () => {},
-            removeListener: () => {},
-            addEventListener: () => {},
-            removeEventListener: () => {},
-            dispatchEvent: () => false,
-          } as unknown as MediaQueryList;
-        }
-        return orig(query);
-      }) as typeof window.matchMedia;
-    });
-  });
-
-  test("cold launch to '/' restores the stored last session", async ({ page }) => {
+// #2907: a refresh that lands on the home address reopens the last session, in a plain browser tab too.
+test.describe("refresh returns to the last session", () => {
+  test("refresh landing on home goes to the last session, not the home screen", async ({ page }) => {
     await stubSessions(page, ["known-session"]);
     await page.addInitScript(
       ([key, id]) => {
@@ -166,5 +142,15 @@ test.describe("PWA last-session restore", () => {
     await page.goto("/");
     await expect(page).toHaveURL("/session/known-session");
     await expect(page.getByRole("button", { name: NEW_SESSION_PANE_NAME })).not.toBeVisible();
+  });
+
+  test("on a phone, refresh landing on home shows the last session, not the session list", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await stubSessions(page, ["known-session"]);
+    await page.addInitScript(([key, id]) => localStorage.setItem(key, id), [LAST_SESSION_KEY, "known-session"]);
+
+    await page.goto("/");
+    await expect(page).toHaveURL("/session/known-session");
+    await expect(page.locator('[data-tour="sidebar"]')).toHaveClass(/-translate-x-full/);
   });
 });

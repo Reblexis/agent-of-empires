@@ -464,9 +464,6 @@ function AppContent({
   useStatusSounds(sessions);
   const attentionBadgeColors = useMemo(() => getAttentionBadgeColors(resolvedTheme), [resolvedTheme]);
 
-  // Remember the active session and restore it on a PWA relaunch (#2103).
-  useLastSessionRestore({ activeSessionId, sessions, sessionsLoaded });
-
   // One-shot orphan-draft sweep once useSessions has settled its first
   // fetch (success or null). Catches acp:draft:<id> keys left behind
   // by deletions that happened in another tab or on another device since
@@ -894,6 +891,13 @@ function AppContent({
   // before a pending consent modal.
   const [telemetryConsentKnown, setTelemetryConsentKnown] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(() => sidebarOpenAtStart(window.innerWidth, window.location.pathname));
+  // A fresh load of home reopens the last session (#2907); a phone then shows it, not the list.
+  useLastSessionRestore({
+    activeSessionId,
+    sessions,
+    sessionsLoaded,
+    onRestore: () => setSidebarOpen(sidebarOpenAtStart(window.innerWidth, "/session/")),
+  });
   const keyboardProxyRef = useRef<HTMLTextAreaElement>(null);
   const [keyboardProxy, setKeyboardProxy] = useState<HTMLTextAreaElement | null>(null);
   const setKeyboardProxyRef = useCallback((element: HTMLTextAreaElement | null) => {

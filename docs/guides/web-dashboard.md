@@ -123,7 +123,7 @@ Refused outright: `--auth=none --host 0.0.0.0` without `--behind-proxy`, and `--
 
 The dashboard installs as a Progressive Web App: Chrome's three-dot menu > "Install Agent of Empires", Safari's File > Add to Dock, or Share > Add to Home Screen on iOS. Install it from a Tailscale Funnel or named-Cloudflare URL, since a home-screen app is bound to its install URL and a quick tunnel's rotates.
 
-Keep the server up with `--daemon`. Reopening the PWA returns to the session you last had open (remembered per device), or the dashboard if that session is gone. Stopping the server exits within about five seconds even with open tabs; live clients get a `1001` close frame and reconnect once a fresh server is up.
+Keep the server up with `--daemon`. Reopening the PWA, like any fresh load of the home address, returns to the session last open in that browser, or the dashboard if that session is gone ([layout](web/dashboard.md#layout)). Stopping the server exits within about five seconds even with open tabs; live clients get a `1001` close frame and reconnect once a fresh server is up.
 
 ## CityHall client mode
 

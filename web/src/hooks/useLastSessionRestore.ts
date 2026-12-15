@@ -1,37 +1,33 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { isStandalone } from "../lib/platform";
 import { safeGetItem, safeRemoveItem, safeSetItem } from "../lib/safeStorage";
 
 export const LAST_SESSION_KEY = "aoe-last-session-id";
 
-// Restore only in a standalone PWA: every fresh page load has `location.key === "default"`.
+// A fresh load of the home address (browser tab or installed app) reopens the session last open
+// in this browser; every fresh page load has `location.key === "default"`.
 export function useLastSessionRestore(params: {
   activeSessionId: string | null;
   sessions: readonly { id: string }[];
   sessionsLoaded: boolean;
+  onRestore?: () => void;
 }): void {
-  const { activeSessionId, sessions, sessionsLoaded } = params;
+  const { activeSessionId, sessions, sessionsLoaded, onRestore } = params;
   const navigate = useNavigate();
   const location = useLocation();
+  const restored = useRef(onRestore);
+  useEffect(() => {
+    restored.current = onRestore;
+  });
 
   useEffect(() => {
-    if (activeSessionId) {
-      safeSetItem(LAST_SESSION_KEY, activeSessionId);
-    } else if (location.pathname === "/" && location.key !== "default") {
-      safeRemoveItem(LAST_SESSION_KEY);
-    }
-  }, [activeSessionId, location.pathname, location.key]);
+    // eslint-disable-next-line react-you-might-not-need-an-effect/no-event-handler
+    if (activeSessionId) safeSetItem(LAST_SESSION_KEY, activeSessionId);
+  }, [activeSessionId]);
 
   useEffect(() => {
     /* eslint-disable react-you-might-not-need-an-effect/no-event-handler */
-    if (
-      location.key !== "default" ||
-      activeSessionId ||
-      location.pathname !== "/" ||
-      !sessionsLoaded ||
-      !isStandalone()
-    ) {
+    if (location.key !== "default" || activeSessionId || location.pathname !== "/" || !sessionsLoaded) {
       return;
     }
     /* eslint-enable react-you-might-not-need-an-effect/no-event-handler */
@@ -40,6 +36,7 @@ export function useLastSessionRestore(params: {
     // eslint-disable-next-line react-you-might-not-need-an-effect/no-pass-data-to-parent
     if (sessions.some((s) => s.id === saved)) {
       navigate(`/session/${encodeURIComponent(saved)}`, { replace: true });
+      restored.current?.();
     } else {
       safeRemoveItem(LAST_SESSION_KEY);
     }

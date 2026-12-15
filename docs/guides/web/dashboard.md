@@ -10,6 +10,7 @@ The dashboard is the home screen of the web app: a workspace sidebar on the left
 - **Main pane** shows the selected session: the agent terminal or structured view, with the diff and paired terminal reachable from the top bar.
 - **Top bar** carries the command palette, the right-panel picker, and the overflow menu.
 - **Home screen** (no session selected) shows a count of running, waiting, and error sessions. It shows no Inbox: in aoe mode the list's colors say what needs you.
+- **Reloading** keeps the open session. Loading the home address afresh, in a browser tab or the installed app, reopens the session last open in that browser, or stays home when that session is gone.
 
 The task path above the conversation follows the task tree through collapsed branches. Each ancestor with a main session links to it.
 
