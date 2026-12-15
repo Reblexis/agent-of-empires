@@ -74,9 +74,10 @@
       "components": [
         "web/src/components/UtilityPane.tsx",
         "web/src/components/TaskInfoPane.tsx",
+        "web/src/lib/sessionRoute.ts",
         "web/src/components/TaskRowParts.tsx"
       ],
-      "description": "Task info on phone and desktop, isolated HTML notes shared across sessions and restarts, concurrent agent updates, profile separation, task switching, Timeline hover, unfinished block work, independent block clock, native work lists with completed names, live status and reconnect recovery, agent reasons, planner history and full utility: precise formula inputs, task-specific stop and finish estimates, uncertainty and shared effects with unknowns, last and next refresh, manual Refresh asking the main session."
+      "description": "Task info on phone and desktop, conflicting and unassigned session references, deep-link Back and Utility after refresh, isolated HTML notes shared across sessions and restarts, concurrent agent updates, profile separation, task switching, Timeline hover, unfinished block work, independent block clock, native work lists with completed names, live status and reconnect recovery, agent reasons, planner history and full utility: precise formula inputs, task-specific stop and finish estimates, uncertainty and shared effects with unknowns, last and next refresh, manual Refresh asking the main session."
     },
     {
       "id": "activity.log",

@@ -293,14 +293,17 @@ function RoutedTaskInfo(props: Props) {
 }
 
 function SessionTaskInfo({ initialTrail, ...props }: Props & { initialTrail?: TaskVisit[] }) {
-  const selected = props.session && sessionTask(props.session, new Map(props.sessions.map((s) => [s.id, s])));
+  const assigned = props.session && sessionTask(props.session, new Map(props.sessions.map((s) => [s.id, s])));
+  const last = initialTrail?.at(-1);
+  const restored = last && last.assignedTask === assigned ? initialTrail : undefined;
+  const selected = assigned ?? restored?.at(-1)?.number;
   if (!selected) return <div className="p-4 text-left text-sm">No task assigned</div>;
   return (
     <TaskBrowser
-      key={selected}
+      key={JSON.stringify([props.session?.id, assigned])}
       {...props}
       selected={selected}
-      initialTrail={initialTrail?.at(-1)?.number === selected ? initialTrail : undefined}
+      initialTrail={restored}
     />
   );
 }
@@ -314,9 +317,9 @@ export function TaskBrowser({
   const [trail, setTrail] = useState<TaskVisit[]>(() => {
     if (initialTrail?.length) return initialTrail;
     const sessionId = props.session?.id ?? null;
-    const root = { number: selected, sessionId };
+    const root = { number: selected, sessionId, assignedTask: selected };
     const initial = !onBack && Number(location.hash.match(/^#task-(\d+)$/)?.[1]);
-    return initial && initial !== selected ? [root, { number: initial, sessionId }] : [root];
+    return initial && initial !== selected ? [root, { ...root, number: initial }] : [root];
   });
   const id = trail.at(-1)!.number;
   const back = trail.at(-2)?.number;
@@ -373,8 +376,11 @@ export function TaskBrowser({
   const visit = (number: number, owner?: string, anchor?: HTMLAnchorElement) => {
     const at = trail.findIndex((v) => v.number === number);
     const sessionId = at >= 0 && number !== id ? trail[at]!.sessionId : (owner ?? props.session?.id ?? null);
-    const next = at < 0 ? [...trail, { number, sessionId }] : trail.slice(0, at + 1);
-    if (number === id) next[at] = { ...trail[at]!, sessionId };
+    const byId = new Map(props.sessions.map((s) => [s.id, s]));
+    const target = sessionId ? byId.get(sessionId) : undefined;
+    const assignedTask = target ? sessionTask(target, byId) : null;
+    const next = at < 0 ? [...trail, { number, sessionId, assignedTask }] : trail.slice(0, at + 1);
+    if (number === id) next[at] = { ...trail[at]!, sessionId, assignedTask };
     if (at < 0 && anchor && pane.current) {
       const links = pane.current.querySelectorAll(`a[href="#task-${number}"]`);
       next[trail.length - 1] = {
@@ -390,7 +396,9 @@ export function TaskBrowser({
     if (
       sessionId &&
       (sessionId !== props.session?.id || sessionId !== trail.at(-1)?.sessionId) &&
-      props.sessions.some((s) => s.id === sessionId && !s.archived_at && !s.trashed_at)
+      target &&
+      !target.archived_at &&
+      !target.trashed_at
     ) {
       requestOpenSession(sessionId, undefined, onBack ? [] : next);
     }

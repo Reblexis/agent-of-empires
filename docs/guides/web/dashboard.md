@@ -55,8 +55,12 @@ When several independent sessions own a task, its details open without a switch.
 The session count opens the command palette with only those owners. Each name
 has a unique ID prefix. Selecting a session switches to it. Escape closes the
 palette without leaving the task. With no owner, the current session stays selected.
+A unique session reference can select an unassigned session. A reference to a
+session working on another task leaves the current session selected.
 Back restores the previous task, session, scroll position and focus on the link
-that opened the child. The first Back selects the parent’s session, even when
+that opened the child. This includes a task opened by a direct link inside
+another task’s session. The restored details and Utility stay on the viewed
+task across refreshes. Changing the session’s task invalidates its old history. The first Back selects the parent’s session, even when
 Timeline started in a different session. The next Back restores that original
 session. Read-only navigation grants no writes.
 Its top switches between **Tasks** and **Replay** (the choice is kept per

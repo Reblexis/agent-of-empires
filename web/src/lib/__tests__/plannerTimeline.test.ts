@@ -142,6 +142,8 @@ describe("task state", () => {
     expect(ids([], [child, loose, p, other])).toEqual([p.id, child.id]);
     expect(ids([], [loose])).toEqual([]);
     expect(ids(["57871537"], [loose])).toEqual([loose.id]);
+    expect(ids(["cccccccc"], [other])).toEqual([]);
+    expect(ids(["bbbbbbbb"], [{ ...p, task: 7 }, child])).toEqual([]);
     expect(ids(["57871537"], [loose, p])).toEqual([p.id]);
     expect(ids(["57871537", "cccccccc"], [loose, other])).toEqual([]);
     const gone = { ...p, archived_at: "2026-11-29" };

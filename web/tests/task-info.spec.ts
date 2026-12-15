@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { test, expect } from "./helpers/mockedTest";
 import { mockTerminalApis } from "./helpers/terminal-mocks";
 
@@ -8,6 +9,95 @@ for (const phone of [false, true])
       hasTouch: phone,
       isMobile: phone,
     });
+    for (const mode of ["conflicting reference", "unassigned reference", "deep link"] as const) {
+      test(`Task info keeps the requested task and Back with ${mode}`, async ({ page }) => {
+        const deep = mode === "deep link";
+        const parent = deep ? 2621 : 2403,
+          child = deep ? 2695 : 2374,
+          root = deep ? 2801 : parent;
+        const second = {
+          id: "abcdef1234567890",
+          title: "Second",
+          task: deep ? child : mode === "conflicting reference" ? 2355 : null,
+        };
+        await mockTerminalApis(page, { sessionFields: { task: root }, extraSessions: [second] });
+        let revision = 0;
+        await page.route("**/api/planner/timeline*", (r) => {
+          const tasks = [...new Set([root, parent, child, 2355])].map((number) => ({
+            id: String(number),
+            number,
+            title: `Task ${number} v${revision}`,
+            status: "open",
+            priority: null,
+            description:
+              number === parent ? "Background details. ".repeat(220) + "\nWork in this block: #" + child : "Details",
+            sessionRefs: number === child && !deep ? ["abcdef12"] : [],
+          }));
+          return r.fulfill({ json: { tasks, timeZone: "UTC", fetchedAt: new Date().toISOString(), truncated: false } });
+        });
+        let refreshed: number | undefined;
+        await page.route("**/api/task-utility/*/refresh", (r) => {
+          refreshed = Number(r.request().url().split("/").at(-2));
+          return r.fulfill({ status: 202, json: {} });
+        });
+        await page.route("**/api/task-utility/*", (r) => {
+          const task = Number(r.request().url().split("/").pop());
+          return r.fulfill({
+            json: {
+              source: task === child ? parent : task,
+              utility: { terms: [{ weight: 1, metric: "Test", date: "2027-03-01", inverse: false }], divisor: 1 },
+              terms: ["Test[2027-03-01]"],
+              estimate: null,
+              asked:
+                refreshed === task
+                  ? { at: new Date().toISOString(), session: null, terms: ["Test[2027-03-01]"] }
+                  : null,
+              can_refresh: true,
+            },
+          });
+        });
+        await page.addInitScript(() => localStorage.setItem("aoe-mobile-panel", "taskinfo"));
+        const activate = (el: Locator) => (phone ? el.tap() : el.click());
+        await page.goto("/session/pinch-test" + (deep ? "#task-2621" : ""));
+        await activate(
+          phone
+            ? page.getByRole("navigation", { name: "Workspace views" }).getByRole("button", { name: "Task info" })
+            : page.getByTestId("pane-tab-taskinfo"),
+        );
+        const info = page.getByTestId("task-info");
+        const check = async (n: number, session = "pinch-test") => {
+          const heading = info.locator("h1").first();
+          await expect(heading).toHaveText(`Task ${n} v${revision}`);
+          await expect(page).toHaveURL(new RegExp("/session/" + session + "([?#].*)?$"));
+          revision++;
+          await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+          await expect(heading).toHaveText(`Task ${n} v${revision}`);
+          await expect(info.getByTestId("utility-pane")).toContainText(
+            n === child ? "Inherited from #" + parent : "Set on #" + n,
+          );
+        };
+        await check(parent);
+        const link = info.locator('a[href="#task-' + child + '"]').last();
+        await link.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        const top = await info.evaluate((el) => el.scrollTop);
+        expect(top).toBeGreaterThan(0);
+        await activate(link);
+        await check(child, mode === "conflicting reference" ? "pinch-test" : second.id);
+        const utility = info.getByTestId("utility-pane");
+        await activate(utility.getByRole("button", { name: "Refresh" }));
+        await expect(utility).toContainText("Awaiting forecast");
+        expect(refreshed).toBe(child);
+        await expect(utility).toContainText("Inherited from #" + parent);
+        await activate(info.getByText("← #" + parent, { exact: true }));
+        await check(parent);
+        await expect(link).toBeFocused();
+        await expect(info).toHaveJSProperty("scrollTop", top);
+        if (deep) {
+          await activate(info.getByText("← #" + root, { exact: true }));
+          await check(root);
+        }
+      });
+    }
     test("saved Utility opens the full forecast and linked work opens in place", async ({ page }) => {
       await page.clock.setFixedTime(new Date("2025-05-14T13:48:00Z"));
       await mockTerminalApis(page, { sessionFields: { task: 12 } });

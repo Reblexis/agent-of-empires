@@ -243,9 +243,10 @@ and dated log in Timeline. The same link in Task info and Timeline selects a
 unique owner. A live session whose parent is on the same task belongs to that
 parent’s branch. Multiple independent branches require a choice. A task's sessions are the live sessions on it
 ([session tasks](session-tasks.md), a subsession's inherited task included) or,
-when there is none, the one live session the task's description names by id (8
-or 16 hex digits; several named count as none). Archived and trashed sessions
-are not live.
+when there is none, the single live session named by id in its description
+(8 or 16 hex digits) if that session has no task of its own or inherited from
+a parent. Multiple matches leave the task without an owner. Archived and
+trashed sessions are not live.
 
 The pane fetches on open and every minute while mounted, refreshes on return to
 the page, and updates now every 15 seconds. Only one fetch runs at a time. It

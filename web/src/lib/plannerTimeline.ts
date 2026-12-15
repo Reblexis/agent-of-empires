@@ -160,7 +160,7 @@ export function taskSessions(task: PlannerTask, sessions: readonly SessionRespon
   const own = live.filter((s) => sessionTask(s, byId) === task.number);
   if (own.length === 0) {
     const named = live.filter((s) => (task.sessionRefs ?? []).some((ref) => s.id.startsWith(ref)));
-    return named.length === 1 ? named : [];
+    return named.length === 1 && sessionTask(named[0]!, byId) === null ? named : [];
   }
   const ids = new Set(own.map((s) => s.id));
   const under = (s: SessionResponse) => !!s.parent_session_id && ids.has(s.parent_session_id);

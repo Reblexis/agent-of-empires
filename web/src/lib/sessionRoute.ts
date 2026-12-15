@@ -5,6 +5,8 @@
 export type TaskVisit = {
   number: number;
   sessionId: string | null;
+  /** The session assignment when this task was viewed, including an unassigned session. */
+  assignedTask?: number | null;
   restore?: { top: number; child: number; occurrence: number };
 };
 
