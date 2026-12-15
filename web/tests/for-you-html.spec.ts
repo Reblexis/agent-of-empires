@@ -66,6 +66,11 @@ for (const phone of [false, true])
           .click();
       const card = page.getByTestId("for-you-item").filter({ hasText: "Compare" });
       await expect(card).toContainText("Plain fallback");
+      const lanes = page.getByRole("group", { name: "For you lanes" });
+      await expect(lanes.getByRole("button", { name: /This session/ })).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByTestId("for-you-item").filter({ hasText: "Remote" })).toBeHidden();
+      await lanes.getByRole("button", { name: /Global/ }).click();
+      await expect(page.getByTestId("for-you-item").filter({ hasText: "Remote" })).toBeVisible();
       const box = card.getByRole("textbox");
       await box.fill("Saved reply");
       const frame = card.frameLocator("iframe").frameLocator("iframe");

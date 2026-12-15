@@ -442,22 +442,38 @@ function identity(item: GlobalForYouItem) {
 
 // Keep the same keyed children while adding cards so typing can interrupt a long initial render.
 // A lane change or fresh snapshot must show its full order without dropping an already mounted draft.
-function InitialCards({ children, snapshot }: { children: ReactElement[]; snapshot: GlobalForYouItem[] | null }) {
+function InitialCards({
+  children,
+  snapshot,
+  view,
+  lead,
+}: {
+  children: ReactElement[];
+  snapshot: GlobalForYouItem[] | null;
+  view: string;
+  lead: (key: string) => boolean;
+}) {
   const batch = 12;
-  const [initial, setInitial] = useState(() => (children.length > batch ? snapshot : null));
+  const [initial, setInitial] = useState(() => (children.length > batch ? { snapshot, view } : null));
   const [limit, setLimit] = useState(batch);
-  if (initial && initial !== snapshot) setInitial(null);
+  const loading = initial && initial.snapshot === snapshot && initial.view === view;
+  if (initial && !loading) setInitial(null);
+  const total = children.length;
   useEffect(() => {
     if (!initial) return;
     const frame = requestAnimationFrame(() => {
       startTransition(() => {
-        if (limit + batch >= initial.length) setInitial(null);
+        if (limit + batch >= total) setInitial(null);
         else setLimit(limit + batch);
       });
     });
     return () => cancelAnimationFrame(frame);
-  }, [initial, limit]);
-  return initial && initial === snapshot ? children.slice(0, limit) : children;
+  }, [initial, limit, total]);
+  if (!loading) return children;
+  // The open lane's cards mount first. Array order stays fixed, so no mounted card moves.
+  const keys = children.map((child) => String(child.key));
+  const first = new Set([...keys.filter(lead), ...keys.filter((key) => !lead(key))].slice(0, limit));
+  return children.filter((child) => first.has(String(child.key)));
 }
 
 type Receipt = ReplyReceipt & { owner: string; title: string; n: number; posted: string; time: string };
@@ -540,7 +556,9 @@ export function ForYouPane({
   queued?: number;
 }) {
   const [items, setItems] = useState<GlobalForYouItem[] | null>(null);
-  const [global, setGlobal] = useState(true);
+  // Until a lane is picked, This session opens first; Global only while no session is selected.
+  const [lane, setGlobal] = useState<boolean | null>(null);
+  const global = lane ?? sessionId === null;
   const [now, setNow] = useState(() => Date.now());
   const [failed, setFailed] = useState(false);
   const receiptKey = "aoe.forYouReceipts." + (profile ?? "");
@@ -705,7 +723,7 @@ export function ForYouPane({
               );
             })}
           {items && (
-            <InitialCards snapshot={global ? items : null}>
+            <InitialCards snapshot={items} view={view} lead={(key) => positions.has(key)}>
               {[...gone, ...items].map((item) => {
                 const key = identity(item);
                 const isGone = !open.has(key);

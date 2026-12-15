@@ -18,7 +18,7 @@ An explicit `-p` selects that profile instead. The same access rules apply as in
 This session. Both lanes use the original session ID and posting time for
 drafts, replies, attachments and closing. A change in one applies to both.
 
-In a long Global queue, the first cards are usable while the rest load. All
+In a long queue, the first cards of the open lane are usable while the rest load. All
 cards appear automatically in order, in small batches that preserve any answer already started.
 Opening or reordering the queue does not measure empty answer boxes. A draft
 grows to fit its text up to a third of the screen and shrinks when cleared.
@@ -252,7 +252,8 @@ a message from you naming the item: `Re "<line>": <answer>`.
 
 ## Where it shows
 
-On desktop and phone, Global opens first. Both lane buttons show their open
+On desktop and phone, This session opens first and shows the selected
+session's cards. Global opens first only while no session is selected. Both lane buttons show their open
 counts. Switching sessions keeps the lane. Each lane remembers its scroll
 position. Global is one list without group headings. Each card links to its
 source session and shows the stable item number, numeric priority and time. A compact meter accompanies the score where it fits.

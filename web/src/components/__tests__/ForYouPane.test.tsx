@@ -217,6 +217,7 @@ it("keeps matching timestamps and numbers separate across owners and lanes", asy
   getGlobalForYou.mockResolvedValue({ items: [offline, ...globalItems([items[0]!])] });
   const { rerender } = render(<ForYouPane sessionId="s1" />);
   const [first, second] = await screen.findAllByTestId("for-you-item");
+  fireEvent.click(screen.getByText("Global"));
   expect(within(first!).getByLabelText("Daily goals changed global priority from 3 to 10")).toBeTruthy();
   const box = within(first!).getByLabelText("Answer");
   fireEvent.change(box, { target: { value: "remote" } });
@@ -275,7 +276,7 @@ it("avoids lag opening For you by measuring only populated answers and resets a 
   }
 });
 
-it("opens a long Global queue without waiting for every card and keeps the first answer", async () => {
+it("opens a long queue without waiting for every card and keeps the first answer", async () => {
   const rows = Array.from({ length: 60 }, (_, i) => ({
     ...items[0]!,
     posted_at: new Date(1700000000000 + i * 1000).toISOString(),
@@ -331,4 +332,36 @@ it("shows whether my For you answer reached the owner after the card disappears"
   expect(answerForYou).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByLabelText("Dismiss receipt"));
   expect(screen.queryByText("Received")).toBeNull();
+});
+
+it("opens on This session for the selected session and keeps Global one tap away", async () => {
+  const other = globalItems([items[1]!], "s2")[0]!;
+  getGlobalForYou.mockResolvedValue({ items: [other, ...globalItems([items[0]!])] });
+  render(<ForYouPane sessionId="s1" />);
+  await screen.findAllByTestId("for-you-item");
+  expect(screen.getAllByRole("textbox")).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "This session 1" }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: "Global 2" }).getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(screen.getByText("Global"));
+  expect(screen.getAllByRole("textbox")).toHaveLength(2);
+});
+
+it("mounts the selected session's cards first in a long queue", async () => {
+  const others = Array.from({ length: 60 }, (_, i) => ({
+    ...items[1]!,
+    posted_at: new Date(1700000000000 + i * 1000).toISOString(),
+    line: String(i),
+  }));
+  getGlobalForYou.mockResolvedValueOnce({ items: [...globalItems(others, "s2"), ...globalItems([items[0]!])] });
+  const { container } = render(<ForYouPane sessionId="s1" />);
+  await waitFor(() => expect(container.querySelector("textarea")).toBeTruthy());
+  expect(screen.getByText("Build it as drawn")).toBeTruthy();
+  expect(container.querySelectorAll("textarea").length).toBeLessThan(61);
+  await waitFor(() => expect(container.querySelectorAll("textarea")).toHaveLength(61));
+});
+
+it("opens on Global while no session is selected", async () => {
+  render(<ForYouPane sessionId={null} />);
+  expect(await screen.findAllByTestId("for-you-item")).toHaveLength(2);
+  expect(screen.getByRole("button", { name: /^Global/ }).getAttribute("aria-pressed")).toBe("true");
 });
