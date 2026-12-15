@@ -112,7 +112,10 @@ pub async fn run(profile: &str, args: SendArgs) -> Result<()> {
                 message: args.message.clone(),
                 sender,
             };
-            send_queue::enqueue_in(&root, &session_id, &item)?;
+            if send_queue::enqueue_in(&root, &session_id, &item)?.is_none() {
+                println!("Already waiting for '{session_title}'");
+                return Ok(());
+            }
             println!("Sent message to '{session_title}' through its channel");
             return Ok(());
         }
@@ -134,8 +137,12 @@ pub async fn run(profile: &str, args: SendArgs) -> Result<()> {
             message: args.message.clone(),
             sender,
         };
-        send_queue::enqueue_in(&root, &session_id, &item)?;
+        let queued = send_queue::enqueue_in(&root, &session_id, &item)?;
         spawn_deliverer(profile, &session_id)?;
+        if queued.is_none() {
+            println!("Already waiting for '{session_title}'");
+            return Ok(());
+        }
         println!("Queued message for '{session_title}' until its input is empty");
         return Ok(());
     }

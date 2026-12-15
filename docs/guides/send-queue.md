@@ -33,6 +33,11 @@ The channel is enabled by Claude's launch arguments, set once in the config:
 claude = "--mcp-config '{\"mcpServers\":{\"aoe\":{\"command\":\"aoe\",\"args\":[\"__channel\"]}}}' --dangerously-load-development-channels server:aoe"
 ```
 
+A message is queued once: one identical to a message already waiting for the
+same session is not added again, and `aoe send` prints `Already waiting for
+'<title>'`. A sender that repeats an unanswered request (a utility refresh asked
+again every 30 minutes) leaves one copy, not one per ask.
+
 ## Without a channel
 
 A session started before its channel existed keeps the earlier rule:

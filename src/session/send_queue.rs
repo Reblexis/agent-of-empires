@@ -11,6 +11,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 const DIR_NAME: &str = "send-queue";
+const ENQUEUE_LOCK: &str = ".enqueue.lock";
 const DELIVERER_LOCK: &str = ".deliverer.lock";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -36,16 +37,26 @@ fn session_dir(root: &Path, id: &str) -> Result<PathBuf> {
     Ok(root.join(id))
 }
 
-pub fn enqueue_in(root: &Path, id: &str, item: &Queued) -> Result<PathBuf> {
+/// Queue `item` for session `id`. `None` when an identical message already
+/// waits there: a repeated request is kept once.
+pub fn enqueue_in(root: &Path, id: &str, item: &Queued) -> Result<Option<PathBuf>> {
     let dir = session_dir(root, id)?;
     std::fs::create_dir_all(&dir)?;
+    let _enqueue = super::storage::acquire_storage_flock(&dir, ENQUEUE_LOCK)?;
+    let waiting = pending_in(root, id)
+        .iter()
+        .filter_map(|p| read(p).ok())
+        .any(|q| q.message == item.message);
+    if waiting {
+        return Ok(None);
+    }
     let nanos = chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default();
     let name = format!("{nanos:020}-{}.json", uuid::Uuid::new_v4().simple());
     let tmp = dir.join(format!(".{name}.tmp"));
     std::fs::write(&tmp, serde_json::to_vec(item)?)?;
     let path = dir.join(name);
     std::fs::rename(&tmp, &path)?;
-    Ok(path)
+    Ok(Some(path))
 }
 
 fn is_message_file(path: &Path) -> bool {
@@ -278,6 +289,39 @@ pub fn channel_event(item: &Queued) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 15 Dec 2026: #2546's utility refresh, asked again every 30 minutes
+    /// while unanswered, piled up as one copy per ask and was typed into the
+    /// session every 5 s once its box emptied. A repeat is kept once.
+    #[test]
+    fn a_refresh_asked_again_while_unanswered_waits_once_not_once_per_ask() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
+        let ask = Queued {
+            message: "Utility refresh for task #2546.".into(),
+            sender: None,
+        };
+        assert!(enqueue_in(root, "sessiona", &ask).unwrap().is_some());
+        for _ in 0..3 {
+            assert!(
+                enqueue_in(root, "sessiona", &ask).unwrap().is_none(),
+                "repeat not queued"
+            );
+        }
+        let other = Queued {
+            message: "a different message".into(),
+            sender: None,
+        };
+        assert!(enqueue_in(root, "sessiona", &other).unwrap().is_some());
+        assert!(
+            enqueue_in(root, "sessionb", &ask).unwrap().is_some(),
+            "per session"
+        );
+        assert_eq!(pending_in(root, "sessiona").len(), 2);
+        // Once delivered, the same request may be queued again.
+        std::fs::remove_file(&pending_in(root, "sessiona")[0]).unwrap();
+        assert!(enqueue_in(root, "sessiona", &ask).unwrap().is_some());
+    }
 
     const RULE: &str = "\x1b[38;5;244m────────────────────────────────────────\n";
     const FOOTER: &str =
