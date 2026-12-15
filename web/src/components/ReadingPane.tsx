@@ -662,7 +662,7 @@ export function ReadingPane({
             disabled={!!busy || readOnly}
             placeholder={readOnly ? "Read only" : waiting ? "Draft a follow-up…" : "Ask anything"}
             onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
+              if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
               const el = e.currentTarget;
               const up = e.key === "ArrowUp";
               if (

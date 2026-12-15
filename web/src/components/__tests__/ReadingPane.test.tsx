@@ -369,6 +369,20 @@ describe("which view a session opens in", () => {
     expect(screen.getByText(/demo/)).toBeTruthy();
   });
 
+  it("Enter confirming keyboard dictation or composition never sends the draft", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    pane();
+    const field = await screen.findByLabelText("Message");
+    fireEvent.input(field, { target: { value: "partial" }, inputType: "insertCompositionText" });
+    fireEvent.input(field, { target: { value: "corrected text" }, inputType: "insertReplacementText" });
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(field, { key: "Enter", keyCode: 229 });
+    expect(posted("/send")).toHaveLength(0);
+    expect(sessionStorage.getItem("aoe.chat.s1")).toBe("corrected text");
+    fireEvent.keyDown(field, { key: "Enter" });
+    await vi.waitFor(() => expect(posted("/send")).toHaveLength(1));
+  });
+
   it("Codex only suggests skills installed in a compatible root and never sends the selection", async () => {
     render(<TerminalView session={session} />);
     await screen.findByTestId("reading-user");

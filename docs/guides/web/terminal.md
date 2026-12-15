@@ -178,7 +178,7 @@ Escape clears the selection. Undo restores the previous draft until the next edi
 Each selected line appends to the draft as a quote. Recorded activity shows
 each call separately with selectable child IDs and added and removed lines.
 The activity summary shows elapsed time when available, otherwise the call count.
-Only calls with recorded details expand. A child ID alone implies no status. The phone
+Only calls with recorded details expand. A child ID alone implies no status. Keyboard dictation and composition update the draft. Pressing Enter to confirm a composition never sends it. The phone
 keyboard can dictate text. Codex offers `$` completion from installed skill
 roots for Codex on this host. Choosing a skill inserts text. It never sends.
 Claude slash commands remain in Terminal.

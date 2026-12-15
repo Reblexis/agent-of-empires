@@ -141,6 +141,6 @@ Select a task in Timeline or Task info to follow its session and open [Task info
 
 The [workspace](docs/guides/web/dashboard.md#layout) traces the open session through collapsed branches. On phones, tap Chat in the bottom bar to return from Terminal to the current draft. You can dismiss planner errors without losing access to the bottom bar, the Chat and Terminal switch or wrapped terminal controls.
 
-[Chat](docs/guides/web/terminal.md#chat) opens Claude and Codex conversations on desktop and phone. Stage and reorder follow-ups, inspect individual tool results and switch to Terminal for approvals without losing the chat draft. Returning to an unchanged terminal keeps the prompt and cursor in place.
+[Chat](docs/guides/web/terminal.md#chat) opens Claude and Codex conversations on desktop and phone. Stage and reorder follow-ups, inspect individual tool results and switch to Terminal for approvals without losing the chat draft. Returning to an unchanged terminal keeps the prompt and cursor in place. Confirming a keyboard composition keeps the text in the draft.
 
 [Terminal scrollback](docs/guides/web/terminal.md#scrollback-is-local) preserves output that scrolls above a fixed prompt and history beyond the live grid’s 2000-line limit. It recovers your place after Chat when a resize rewraps text or temporarily shortens history. Scrolling or typing takes precedence.
