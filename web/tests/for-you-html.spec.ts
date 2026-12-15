@@ -58,6 +58,49 @@ for (const phone of [false, true])
       expect(sends).toBe(1);
       expect(checks).toEqual(Array(2).fill(`GET /api/sessions/pinch-test/for-you/receipt/${posted}/${digest}`));
     });
+    test("clicks reach the dashboard after a full screen preview closes", async ({ page }) => {
+      await mockTerminalApis(page, { sessionFields: { for_you: 1 } });
+      const item = {
+        session_id: "pinch-test",
+        session_title: "Origin",
+        n: 7,
+        global_score: 5,
+        posted_at: "2026-12-10T18:00:00Z",
+        state: "info",
+        score: 5,
+        line: "Compare",
+        body: "Plain fallback",
+        html_revision: "one",
+      };
+      await page.route("**/for-you", (r) => r.fulfill({ json: { items: [item] } }));
+      await page.route("**/for-you/html/*", (r) =>
+        r.fulfill({ contentType: "text/plain", body: "<button>doc</button>" }),
+      );
+      await page.goto("/");
+      if (phone) await openMobileSidebar(page);
+      await clickSidebarSession(page, "pinch-test");
+      if (phone)
+        await page
+          .getByRole("navigation", { name: "Workspace views" })
+          .getByRole("button", { name: /For you/ })
+          .click();
+      const card = page.getByTestId("for-you-item").filter({ hasText: "Compare" });
+      const maximize = card.getByRole("button", { name: "Maximize preview" });
+      await expect(card.frameLocator("iframe").frameLocator("iframe").getByRole("button")).toHaveText("doc");
+      await maximize.click();
+      await expect(card.getByRole("button", { name: "Restore preview" })).toBeVisible();
+      // A close request the page may not cancel (the phone's Back gesture
+      // without fresh activation) closes the dialog with no cancel event.
+      await card.locator("dialog").evaluate((d: HTMLDialogElement) => d.close());
+      await expect(maximize).toBeVisible();
+      await expect(card.locator("iframe")).toHaveCSS("height", "260px");
+      const global = page.getByRole("group", { name: "For you lanes" }).getByRole("button", { name: /Global/ });
+      await global.click({ timeout: 3000 });
+      await expect(global).toHaveAttribute("aria-pressed", "true");
+      await maximize.click();
+      await card.getByRole("button", { name: "Restore preview" }).click();
+      await expect(card.locator("iframe")).toHaveCSS("height", "260px");
+    });
     test("interactive HTML stays isolated and replacing it keeps the reply", async ({ page }) => {
       await mockTerminalApis(page, {
         sessionFields: { for_you: 1 },
