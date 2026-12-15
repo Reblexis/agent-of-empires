@@ -33,8 +33,8 @@ The channel is enabled by Claude's launch arguments, set once in the config:
 claude = "--mcp-config '{\"mcpServers\":{\"aoe\":{\"command\":\"aoe\",\"args\":[\"__channel\"]}}}' --dangerously-load-development-channels server:aoe"
 ```
 
-A message is queued once: one identical to a message already waiting for the
-same session is not added again, and `aoe send` prints `Already waiting for
+An `aoe send` request is queued once. If the same text is waiting for the
+same session, `aoe send` prints `Already waiting for
 '<title>'`. A sender that repeats an unanswered request (a utility refresh asked
 again every 30 minutes) leaves one copy, not one per ask.
 
@@ -71,4 +71,6 @@ daemon's prompt endpoint, and other terminal agents are typed into at once.
 The dashboard's own message boxes (Chat, Inbox replies) send what you wrote
 yourself and are not queued. An answer from a session's
 [For you queue](session-for-you.md#answering) is delivered by the rules above,
-as a message from you.
+as a message from you. Each card keeps its own queued answer even if the
+text matches another card or a waiting request. Only an identical answer
+to the same card already in the queue is a repeat.

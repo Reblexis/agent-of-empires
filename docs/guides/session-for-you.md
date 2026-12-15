@@ -229,7 +229,8 @@ a message from you naming the item: `Re "<line>": <answer>`.
   session's channel when it has one, typed at once when the terminal input is
   empty, and otherwise held in the session's send queue until that input is
   empty. Your terminal draft is never touched. Answers arrive in the order you
-  sent them. While any are held, the queue says so at its top: `N message(s)
+  sent them. Two cards keep separate answers even when the text matches.
+  While any are held, the queue says so at its top: `N message(s)
   wait until the terminal input is empty`.
 - **A Codex session takes the answer as one delivery.** An answer to a
   Codex session goes into its native input with a delivery ID fixed by the

@@ -394,8 +394,11 @@ mod tests {
             let item = send_queue::Queued {
                 message,
                 sender: None,
+                reply_to: None,
             };
-            send_queue::enqueue_in(&root, owner, &item).unwrap()
+            send_queue::enqueue_in(&root, owner, &item)
+                .unwrap()
+                .expect("fixture inserts a new request")
         };
         enqueue("owner", 70);
         enqueue("other", 7);

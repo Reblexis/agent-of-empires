@@ -18,6 +18,9 @@ const DELIVERER_LOCK: &str = ".deliverer.lock";
 pub struct Queued {
     pub message: String,
     pub sender: Option<String>,
+    /// The card's posting time distinguishes answers within one session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,7 +49,7 @@ pub fn enqueue_in(root: &Path, id: &str, item: &Queued) -> Result<Option<PathBuf
     let waiting = pending_in(root, id)
         .iter()
         .filter_map(|p| read(p).ok())
-        .any(|q| q.message == item.message);
+        .any(|q| q.reply_to == item.reply_to && q.message == item.message);
     if waiting {
         return Ok(None);
     }
@@ -300,6 +303,7 @@ mod tests {
         let ask = Queued {
             message: "Utility refresh for task #2546.".into(),
             sender: None,
+            reply_to: None,
         };
         assert!(enqueue_in(root, "sessiona", &ask).unwrap().is_some());
         for _ in 0..3 {
@@ -311,6 +315,7 @@ mod tests {
         let other = Queued {
             message: "a different message".into(),
             sender: None,
+            reply_to: None,
         };
         assert!(enqueue_in(root, "sessiona", &other).unwrap().is_some());
         assert!(
@@ -321,6 +326,32 @@ mod tests {
         // Once delivered, the same request may be queued again.
         std::fs::remove_file(&pending_in(root, "sessiona")[0]).unwrap();
         assert!(enqueue_in(root, "sessiona", &ask).unwrap().is_some());
+    }
+
+    #[test]
+    fn separate_for_you_cards_keep_identical_waiting_replies() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path();
+        let message = |second| Queued {
+            message: "yes".into(),
+            sender: None,
+            reply_to: chrono::DateTime::from_timestamp(second, 0),
+        };
+        let request: Queued = serde_json::from_str(r#"{"message":"yes","sender":null}"#).unwrap();
+        for (item, added) in [
+            (request.clone(), true),
+            (message(1), true),
+            (message(1), false),
+            (message(2), true),
+            (request, false),
+        ] {
+            assert_eq!(enqueue_in(root, "owner", &item).unwrap().is_some(), added);
+        }
+        let queued = pending_in(root, "owner")
+            .iter()
+            .map(|path| read(path).unwrap().reply_to)
+            .collect::<Vec<_>>();
+        assert_eq!(queued, [None, message(1).reply_to, message(2).reply_to]);
     }
 
     const RULE: &str = "\x1b[38;5;244m────────────────────────────────────────\n";
@@ -373,6 +404,7 @@ mod tests {
             let item = Queued {
                 message: text.into(),
                 sender: Some("s1".into()),
+                reply_to: None,
             };
             enqueue_in(root, "sessiona", &item).unwrap();
         }
@@ -382,6 +414,7 @@ mod tests {
             &Queued {
                 message: "other".into(),
                 sender: None,
+                reply_to: None,
             },
         )
         .unwrap();
@@ -404,7 +437,8 @@ mod tests {
             "../escape",
             &Queued {
                 message: "x".into(),
-                sender: None
+                sender: None,
+                reply_to: None,
             }
         )
         .is_err());
@@ -442,6 +476,7 @@ mod tests {
         let event = channel_event(&Queued {
             message: "Build it".into(),
             sender: Some("d22a7a6ac3ae4cdb".into()),
+            reply_to: None,
         });
         assert_eq!(event["method"], "notifications/claude/channel");
         assert_eq!(event["params"]["content"], "Build it");

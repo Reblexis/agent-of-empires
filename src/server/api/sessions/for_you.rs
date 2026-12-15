@@ -230,6 +230,7 @@ pub async fn post_for_you_answer(
                 let item = Queued {
                     message,
                     sender: None,
+                    reply_to: Some(req.posted_at),
                 };
                 send_queue::enqueue_in(&root, &id, &item)?;
             }

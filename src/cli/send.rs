@@ -111,6 +111,7 @@ pub async fn run(profile: &str, args: SendArgs) -> Result<()> {
             let item = Queued {
                 message: args.message.clone(),
                 sender,
+                reply_to: None,
             };
             if send_queue::enqueue_in(&root, &session_id, &item)?.is_none() {
                 println!("Already waiting for '{session_title}'");
@@ -136,6 +137,7 @@ pub async fn run(profile: &str, args: SendArgs) -> Result<()> {
         let item = Queued {
             message: args.message.clone(),
             sender,
+            reply_to: None,
         };
         let queued = send_queue::enqueue_in(&root, &session_id, &item)?;
         spawn_deliverer(profile, &session_id)?;
