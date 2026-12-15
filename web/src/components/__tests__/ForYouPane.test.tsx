@@ -400,6 +400,7 @@ it("refreshes stale Queued and Delivery unknown receipts without replaying repli
   );
   saveForYouDraft("s1", items[0]!, LONG);
   const pane = render(<ForYouPane sessionId="s1" profile="main" />);
+  fireEvent.click(screen.getByText("Global"));
   await advance(5000);
   expect(checkForYouReceipt).not.toHaveBeenCalled();
   hidden.mockReturnValue(false);
@@ -414,6 +415,7 @@ it("refreshes stale Queued and Delivery unknown receipts without replaying repli
   expect((screen.getAllByLabelText("Answer")[0] as HTMLTextAreaElement).value).toBe(LONG);
   pane.unmount();
   render(<ForYouPane sessionId="s1" profile="main" />);
+  fireEvent.click(screen.getByText("Global"));
   await advance(5000);
   expect(screen.getAllByText("Received")).toHaveLength(2);
   expect(checkForYouReceipt).toHaveBeenCalledTimes(2);
@@ -443,6 +445,7 @@ it("ignores late receipt checks after dismissal or switching profiles", async ()
     second = Promise.withResolvers<"received">();
   checkForYouReceipt.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
   const pane = render(<ForYouPane sessionId="s1" profile="main" />);
+  fireEvent.click(screen.getByText("Global"));
   await advance(5000);
   expect(checkForYouReceipt).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getAllByLabelText("Dismiss receipt")[0]!);
