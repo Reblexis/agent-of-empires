@@ -281,6 +281,9 @@ shows saved drafts belonging to sessions in the current profile.
   Seen. They are hidden in read-only
   mode.
 
+A third lane, **Agents**, shows what sessions tell each other: see
+[session-for-agent.md](session-for-agent.md#where-it-shows).
+
 The [Inbox](session-inbox.md) keeps its own rules.
 
 ## API
