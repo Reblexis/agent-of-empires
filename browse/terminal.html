@@ -280,14 +280,16 @@ scrollback in the background (the last 4000 lines at most) and keeps
 that copy current from the live stream, which itself carries only the
 screen and a little history above it.</li>
 <li>Scrolling through the copy is the browser's own scroll, with no
-request to the server. Only the initial download reserves blank lines
-for pending history. The scroll range ends at the oldest available line
-once the download finishes. A jump within downloaded history shows the
-destination rows on the first paint. Changing the sidebar width keeps
-the same line at the top when the text scale changes. While a
-replacement downloads after a resize or burst of output, a reader keeps
-the last complete view. Returning to live shows the newest screen
-immediately, even during the download.</li>
+request to the server. When tmux retains more than the live grid’s 2000
+lines, the grid’s limit never cuts the downloaded history short. Only
+the initial download reserves blank lines for pending history. The
+scroll range ends at the oldest available line once the download
+finishes. A jump within downloaded history shows the destination rows on
+the first paint. Changing the sidebar width keeps the same line at the
+top when the text scale changes. While a replacement downloads after a
+resize or burst of output, a reader keeps the last complete view.
+Returning to live shows the newest screen immediately, even during the
+download.</li>
 <li>The copy is downloaded again whenever it can no longer be shown to
 match the pane: the history was cleared, the pane's width changed (tmux
 re-wraps its history), or more output arrived between two frames than a

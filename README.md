@@ -143,4 +143,4 @@ The [workspace](docs/guides/web/dashboard.md#layout) traces the open session thr
 
 [Chat](docs/guides/web/terminal.md#chat) opens Claude and Codex conversations on desktop and phone. Stage and reorder follow-ups, inspect individual tool results and switch to Terminal for approvals without losing the chat draft. Returning to an unchanged terminal keeps the prompt and cursor in place.
 
-[Terminal scrollback](docs/guides/web/terminal.md#scrollback-is-local) preserves output that scrolls above a fixed prompt. It keeps your place across height changes in Chat and while refreshing history after a resize or burst of output.
+[Terminal scrollback](docs/guides/web/terminal.md#scrollback-is-local) preserves output that scrolls above a fixed prompt and history beyond the live grid’s 2000-line limit. It keeps your place across height changes in Chat and while refreshing history after a resize or burst of output.

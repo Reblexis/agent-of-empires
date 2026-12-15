@@ -730,7 +730,7 @@ fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
-/// Probe geometry, cursor and any top scroll region already active on attach.
+/// Probe geometry, cursor and whether the grid can represent the pane's history.
 fn pane_size_cursor(
     target: &str,
     deadline: &crate::tmux::TmuxCommandDeadline,
@@ -742,7 +742,7 @@ fn pane_size_cursor(
         "-t",
         target,
         "-F",
-        "#{pane_width} #{pane_height} #{cursor_x} #{cursor_y} #{scroll_region_upper} #{scroll_region_lower}",
+        "#{pane_width} #{pane_height} #{cursor_x} #{cursor_y} #{scroll_region_upper} #{scroll_region_lower} #{history_size}",
     ]);
     let out = deadline.run(&mut command).ok()?;
     if !out.status.success() {
@@ -759,12 +759,15 @@ fn parse_size_cursor(raw: &str) -> Option<(u16, u16, u16, u16, bool)> {
     let h = it.next()?.parse().ok()?;
     let cx = it.next()?.parse().ok()?;
     let cy = it.next()?.parse().ok()?;
-    let top_region = it.next() == Some("0")
-        && it
-            .next()
-            .and_then(|n| n.parse::<u16>().ok())
-            .is_some_and(|end| end.saturating_add(1) < h);
-    Some((w, h, cx, cy, top_region))
+    let upper = it.next();
+    let lower = it.next().and_then(|n| n.parse::<u16>().ok());
+    let top_region = upper == Some("0") && lower.is_some_and(|end| end.saturating_add(1) < h);
+    // A capped grid count would trim the browser's complete tmux download on the next frame.
+    let capped = it
+        .next()
+        .and_then(|n| n.parse::<usize>().ok())
+        .is_some_and(|n| n > SCROLLBACK_LINES);
+    Some((w, h, cx, cy, top_region || capped))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2046,7 +2049,7 @@ impl VtChannel {
             return None;
         }
         let target = format!("{name}:^.0");
-        let (cols, rows, _, _, top_region) = pane_size_cursor(&target, deadline)?;
+        let (cols, rows, _, _, tmux_history) = pane_size_cursor(&target, deadline)?;
         // `pipe-pane` is exclusive per pane, so defer to another live VT owner.
         let session = crate::tmux::Session::from_name(name);
         let owner = new_pipe_owner_id();
@@ -2109,7 +2112,7 @@ impl VtChannel {
         let prev_gap_ms = Arc::new(AtomicU64::new(u64::MAX));
         let grid_gen = Arc::new(AtomicU64::new(0));
         let signals = Arc::new(ViewerSignals::new());
-        signals.tmux_history.store(top_region, Ordering::Relaxed);
+        signals.tmux_history.store(tmux_history, Ordering::Relaxed);
         let reader = {
             let ctx = ReaderCtx {
                 #[cfg(test)]
@@ -2284,7 +2287,7 @@ impl VtChannel {
         *guard = Instant::now();
         drop(guard);
         let probe = self.resize_observation();
-        let Some((c, r, cx, cy, top_region)) = pane_size_cursor(&self.target, deadline) else {
+        let Some((c, r, cx, cy, tmux_history)) = pane_size_cursor(&self.target, deadline) else {
             return;
         };
         let (gc, gr) = (
@@ -2296,7 +2299,7 @@ impl VtChannel {
         let Ok(p) = self.parser.lock() else {
             return;
         };
-        if top_region && !self.signals.tmux_history.swap(true, Ordering::Relaxed) {
+        if tmux_history && !self.signals.tmux_history.swap(true, Ordering::Relaxed) {
             self.grid_gen.fetch_add(1, Ordering::Relaxed);
         }
         let (gcy, gcx) = p.screen().cursor_position();
@@ -5812,6 +5815,8 @@ mod tests {
             ("80 24 5 3 0 23", Some((80, 24, 5, 3, false))),
             ("80 24 5 3 1 17", Some((80, 24, 5, 3, false))),
             ("80 24 5 3 0 17", Some((80, 24, 5, 3, true))),
+            ("80 24 5 3 0 23 2000", Some((80, 24, 5, 3, false))),
+            ("80 24 5 3 0 23 2455", Some((80, 24, 5, 3, true))),
             ("80 24 5", None),
             ("80 24", None),
             ("", None),

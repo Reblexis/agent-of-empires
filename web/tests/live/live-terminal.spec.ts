@@ -449,7 +449,7 @@ test("scrollback remains available through the web capture limit", async ({ page
         }),
       { timeout: 10_000 },
     )
-    .toContain("scrollline 1");
+    .toMatch(/^scrollline 1\s*\|/);
 });
 
 test.describe("size ownership", () => {
