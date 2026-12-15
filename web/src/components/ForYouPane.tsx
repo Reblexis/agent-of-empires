@@ -128,7 +128,13 @@ function Interactive({ sessionId, revision, title }: { sessionId: string; revisi
           event.preventDefault();
           setSize(false);
         }}
-        className={`m-0 flex w-full max-w-none flex-col overflow-hidden bg-surface-900 p-0 text-text-secondary ${maximized ? "fixed inset-0 h-dvh max-h-none border-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]" : "static rounded-md border border-surface-700"}`}
+        // The browser may close the modal itself (Back without fresh activation
+        // skips cancel). Our own close() is always followed by show(), so a
+        // still-closed dialog here was closed by the browser: bring it back inline.
+        onClose={() => {
+          if (!dialog.current!.open) setSize(false);
+        }}
+        className={`m-0 flex w-full [&:not([open])]:hidden max-w-none flex-col overflow-hidden bg-surface-900 p-0 text-text-secondary ${maximized ? "fixed inset-0 h-dvh max-h-none border-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]" : "static rounded-md border border-surface-700"}`}
       >
         <header className="flex h-10 shrink-0 items-center gap-2 bg-white/[.02] text-xs font-medium">
           <button

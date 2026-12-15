@@ -172,8 +172,10 @@ preserve its state. In Global and This session, Maximize preview fills the
 available screen. The expanded toolbar zooms only the document, from 50%
 to 300% in 25-point steps. Scroll to reach magnified content. The percentage
 resets zoom to 100%. Restore or Escape returns to the same card and scroll
-position at inline size, even from inside the preview. Only the expanded
-viewer can request its own restoration. Resizing keeps the running document
+position at inline size, even from inside the preview. A close the browser
+makes itself, such as the phone's Back gesture, returns it inline too. Once
+the preview is inline, every click and tap reaches the dashboard again.
+Only the expanded viewer can request its own restoration. Resizing keeps the running document
 and reply draft intact and never sends a reply or marks the card Seen. Replies and card actions remain outside it, usable even
 when the document fails. Inline styles, scripts, SVG, canvas and embedded
 data work in a sandbox without dashboard access, persistent browser
