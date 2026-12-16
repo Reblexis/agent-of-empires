@@ -70,7 +70,7 @@ function Time({ at, show = true }: { at?: number | null; show?: boolean }) {
     <time
       dateTime={d.toISOString()}
       title={d.toLocaleString()}
-      className="ml-auto w-9 shrink-0 text-right font-mono text-[11px] tabular-nums text-text-dim"
+      className="ml-auto min-w-9 shrink-0 whitespace-nowrap text-right font-mono text-[11px] tabular-nums text-text-dim"
     >
       {show ? clock.format(d) : ""}
     </time>

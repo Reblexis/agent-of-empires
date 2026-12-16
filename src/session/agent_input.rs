@@ -87,6 +87,19 @@ fn prompt(
 
 type Found = (Source, Option<String>, Option<String>, String);
 
+/// The text of a list of content blocks, an image as `[image]`.
+fn content_text(items: &[Value]) -> String {
+    items
+        .iter()
+        .filter_map(|i| match i["type"].as_str() {
+            Some("text") => i["text"].as_str().map(str::to_owned),
+            Some("image") => Some("[image]".to_owned()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
 fn claude_inputs(entry: &Value, sends: &HashMap<String, Option<String>>) -> Vec<Found> {
     if entry["isSidechain"] == true {
         return Vec::new();
@@ -96,11 +109,19 @@ fn claude_inputs(entry: &Value, sends: &HashMap<String, Option<String>>) -> Vec<
             let att = &entry["attachment"];
             let kind = att["type"].as_str().unwrap_or_default();
             if kind == "queued_command" {
-                let Some(text) = att["prompt"].as_str() else {
-                    return Vec::new();
+                let text = match &att["prompt"] {
+                    Value::String(s) => s.clone(),
+                    Value::Array(items) => content_text(items),
+                    _ => return Vec::new(),
                 };
-                let (source, label, sender) = prompt(sends, text, Some("queued"));
-                return vec![(source, label, sender, text.to_owned())];
+                if text.trim().is_empty() {
+                    return Vec::new();
+                }
+                if att["commandMode"] == "task-notification" {
+                    return vec![(Source::Notification, None, None, text)];
+                }
+                let (source, label, sender) = prompt(sends, &text, Some("queued"));
+                return vec![(source, label, sender, text)];
             }
             let Some(rendered) = entry["rendered"].as_array() else {
                 return Vec::new();
@@ -134,15 +155,7 @@ fn claude_inputs(entry: &Value, sends: &HashMap<String, Option<String>>) -> Vec<
                     if items.iter().all(|i| i["type"] == "tool_result") {
                         return Vec::new();
                     }
-                    items
-                        .iter()
-                        .filter_map(|i| match i["type"].as_str() {
-                            Some("text") => i["text"].as_str().map(str::to_owned),
-                            Some("image") => Some("[image]".to_owned()),
-                            _ => None,
-                        })
-                        .collect::<Vec<_>>()
-                        .join("\n\n")
+                    content_text(items)
                 }
                 _ => return Vec::new(),
             };
@@ -352,6 +365,9 @@ mod tests {
             json!({"type":"user","origin":{"kind":"human"},"promptSource":"typed","message":{"content":"looks good"}}),
             json!({"type":"attachment","attachment":{"type":"queued_command","prompt":"from a shell"}}),
             json!({"type":"attachment","attachment":{"type":"queued_command","prompt":"also this"}}),
+            // A background task finishing while the agent is busy is queued too, but nobody typed it.
+            json!({"type":"attachment","attachment":{"type":"queued_command","commandMode":"task-notification","prompt":"<task-notification>tests done</task-notification>"}}),
+            json!({"type":"attachment","attachment":{"type":"queued_command","commandMode":"prompt","prompt":[{"type":"text","text":"see this"},{"type":"image"}]}}),
             json!({"type":"attachment","attachment":{"type":"hook_blocking_error","hookName":"PreToolUse:Bash"},"rendered":[{"content":"blocked: use flock"}]}),
             json!({"type":"attachment","attachment":{"type":"hook_success","hookName":"Stop"}}),
             json!({"type":"user","origin":{"kind":"task-notification"},"message":{"content":"<task-notification>build done</task-notification>"}}),
@@ -369,6 +385,8 @@ mod tests {
                 "Person|typed||looks good",
                 "Send|||from a shell",
                 "Person|queued||also this",
+                "Notification|||<task-notification>tests done</task-notification>",
+                "Person|queued||see this\n\n[image]",
                 "Hook|PreToolUse:Bash||blocked: use flock",
                 "Notification|||<task-notification>build done</task-notification>",
                 "Scheduled|||wake up and check CI",
