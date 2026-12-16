@@ -293,7 +293,7 @@ pane is gone, or the session's channel has started (which then delivers
 what is left); the next <code>aoe send</code> to that session starts it
 again.</li>
 <li><strong>Seeing it:</strong> while messages wait, the dashboard shows
-<code>N message(s) waiting for your input to be empty</code> above the
+<code>N message(s) waiting   for your input to be empty</code> above the
 session's terminal, on the desktop and the phone. A delivered message
 appears in the conversation as a prompt, as any sent message does, and
 is recorded in the <a href="send-log.md">send log</a> when it is
@@ -304,6 +304,12 @@ typed.</li>
 nothing but Claude's dimmed placeholder (<code>Try "..."</code>). When
 the box cannot be found in the pane (a dialog or menu is open), the
 message waits too.</p>
+<p>A message one session sends another is not delivered into the
+conversation at all: it becomes an item in the reader's <a
+href="session-for-agent.md#aoe-send-between-sessions">For agent
+queue</a>, which the reader reads when its work can take input. The
+rules on this page apply to every other message and to
+<code>--direct</code>.</p>
 <p>Agents other than Claude Code keep their own delivery: native Codex
 sessions use the <a href="codex-automated-delivery.md">native queue</a>,
 structured-view sessions the daemon's prompt endpoint, and other

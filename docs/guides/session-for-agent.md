@@ -29,6 +29,32 @@ aoe session for-agent add <session> 6 --state answer "Pick the cache key: path o
   [same-line rule](session-for-you.md#what-the-session-runs) of For you.
 - A session cannot post to itself.
 
+## `aoe send` between sessions
+
+[`aoe send`](send-queue.md) run inside one session and aimed at another posts
+into the reader's queue instead of its conversation, so a session is never
+interrupted in the middle of its work by another session.
+
+```sh
+aoe send <session> "<message>"                       # a Report scored 5
+aoe send <session> "<message>" --score 8 --state answer
+aoe send <session> "<message>" --direct              # into the conversation, as before
+```
+
+- The item's line is the message's first sentence, at most 140 characters;
+  a longer message is the item's body, whole.
+- The score defaults to 5 and the state to `info`.
+- `aoe send` prints `Queued #<n> for '<title>': it reads its For agent queue
+  when its work can take input`.
+- A message from outside any session (your own input, the dashboard, a script
+  without `$AOE_INSTANCE_ID`) is delivered directly, as before. So is one sent
+  with `--direct`, and every message while the switch is off:
+
+```toml
+[session]
+for_agent_send = true
+```
+
 ## Reading
 
 ```sh
@@ -118,6 +144,10 @@ Its button shows the count of open For agent items in the profile.
   sender's score when they differ, the organizer's reason, the time, the line
   and the body. New items carry a `new` mark.
 - A queue's heading says when the organizer last ran.
+- Under a queue's open items, **Handled** folds the items that left the queue
+  in the last 24 hours, newest first: how each left (done, answered, folded
+  into #n), its sender, line and time. A queue with only handled items still
+  shows.
 - The lane is read-only: cards have no answer box and no buttons. Agent items
   never count in Global, This session or the session list.
 
@@ -125,5 +155,7 @@ Its button shows the count of open For agent items in the profile.
 
 - `GET /api/for-agent`: `{"queues": [{"session_id", "session_title",
   "organized_at", "items": [{"n", "posted_at", "from_id", "from_title",
-  "state", "score", "rank", "reason", "line", "body", "new"}]}]}`, open items
-  of the current profile in the order above.
+  "state", "score", "rank", "reason", "line", "body", "new"}], "handled": [{"n", "posted_at", "from_id",
+  "from_title", "state", "line", "how", "closed_at", "into"}]}]}`: the open
+  items of the current profile in the order above, and per queue the items
+  that left it in the last 24 hours.

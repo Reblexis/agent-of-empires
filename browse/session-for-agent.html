@@ -264,12 +264,35 @@ href="session-for-you.md#what-the-session-runs">same-line rule</a> of
 For you.</li>
 <li>A session cannot post to itself.</li>
 </ul>
+<h2 id="aoe-send-between-sessions"><code>aoe send</code> between
+sessions</h2>
+<p><a href="send-queue.md"><code>aoe send</code></a> run inside one
+session and aimed at another posts into the reader's queue instead of
+its conversation, so a session is never interrupted in the middle of its
+work by another session.</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> send <span class="op">&lt;</span>session<span class="op">&gt;</span> <span class="st">&quot;&lt;message&gt;&quot;</span>                       <span class="co"># a Report scored 5</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> send <span class="op">&lt;</span>session<span class="op">&gt;</span> <span class="st">&quot;&lt;message&gt;&quot;</span> <span class="at">--score</span> 8 <span class="at">--state</span> answer</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> send <span class="op">&lt;</span>session<span class="op">&gt;</span> <span class="st">&quot;&lt;message&gt;&quot;</span> <span class="at">--direct</span>              <span class="co"># into the conversation, as before</span></span></code></pre></div>
+<ul>
+<li>The item's line is the message's first sentence, at most 140
+characters; a longer message is the item's body, whole.</li>
+<li>The score defaults to 5 and the state to <code>info</code>.</li>
+<li><code>aoe send</code> prints
+<code>Queued #&lt;n&gt; for '&lt;title&gt;': it reads its For agent queue   when its work can take input</code>.</li>
+<li>A message from outside any session (your own input, the dashboard, a
+script without <code>$AOE_INSTANCE_ID</code>) is delivered directly, as
+before. So is one sent with <code>--direct</code>, and every message
+while the switch is off:</li>
+</ul>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode toml"><code class="sourceCode toml"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">[session]</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="dt">for_agent_send</span> <span class="op">=</span> <span class="cn">true</span></span></code></pre></div>
 <h2 id="reading">Reading</h2>
-<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-agent                 <span class="co"># this session&#39;s open items, in order</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-agent show 4          <span class="co"># item #4 whole, with its body</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-agent done 4 7        <span class="co"># handled: out of the queue</span></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-agent reply 4 <span class="st">&quot;Hash. Paths collide across worktrees.&quot;</span></span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-agent restore 4       <span class="co"># back in the queue, as it was</span></span></code></pre></div>
+<div class="sourceCode" id="cb4"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-agent                 <span class="co"># this session&#39;s open items, in order</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-agent show 4          <span class="co"># item #4 whole, with its body</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-agent done 4 7        <span class="co"># handled: out of the queue</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-agent reply 4 <span class="st">&quot;Hash. Paths collide across worktrees.&quot;</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> session for-agent restore 4       <span class="co"># back in the queue, as it was</span></span></code></pre></div>
 <ul>
 <li>A session reads its queue when its work can take input: before it
 starts a step, at a milestone, before a handoff and before it ends its
@@ -339,10 +362,10 @@ first, then newest.</li>
 <li>A failed or invalid run changes nothing; the queue keeps its
 previous order.</li>
 </ul>
-<div class="sourceCode" id="cb3"><pre
-class="sourceCode toml"><code class="sourceCode toml"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">[session]</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="dt">for_agent_organizer</span> <span class="op">=</span> <span class="cn">true</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="dt">for_agent_organizer_command</span> <span class="op">=</span> <span class="st">&quot;claude -p --model claude-haiku-5-5 --strict-mcp-config&quot;</span></span></code></pre></div>
+<div class="sourceCode" id="cb5"><pre
+class="sourceCode toml"><code class="sourceCode toml"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">[session]</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="dt">for_agent_organizer</span> <span class="op">=</span> <span class="cn">true</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="dt">for_agent_organizer_command</span> <span class="op">=</span> <span class="st">&quot;claude -p --model claude-haiku-5-5 --strict-mcp-config&quot;</span></span></code></pre></div>
 <p>The command receives the prompt on stdin and prints JSON, and runs
 outside any session. <code>for_agent_organizer = false</code> leaves
 every queue in sender-score order.</p>
@@ -359,6 +382,10 @@ Report), the rank with the sender's score when they differ, the
 organizer's reason, the time, the line and the body. New items carry a
 <code>new</code> mark.</li>
 <li>A queue's heading says when the organizer last ran.</li>
+<li>Under a queue's open items, <strong>Handled</strong> folds the items
+that left the queue in the last 24 hours, newest first: how each left
+(done, answered, folded into #n), its sender, line and time. A queue
+with only handled items still shows.</li>
 <li>The lane is read-only: cards have no answer box and no buttons.
 Agent items never count in Global, This session or the session
 list.</li>
@@ -366,8 +393,9 @@ list.</li>
 <h2 id="api">API</h2>
 <ul>
 <li><code>GET /api/for-agent</code>:
-<code>{"queues": [{"session_id", "session_title",   "organized_at", "items": [{"n", "posted_at", "from_id", "from_title",   "state", "score", "rank", "reason", "line", "body", "new"}]}]}</code>,
-open items of the current profile in the order above.</li>
+<code>{"queues": [{"session_id", "session_title",   "organized_at", "items": [{"n", "posted_at", "from_id", "from_title",   "state", "score", "rank", "reason", "line", "body", "new"}], "handled": [{"n", "posted_at", "from_id",   "from_title", "state", "line", "how", "closed_at", "into"}]}]}</code>:
+the open items of the current profile in the order above, and per queue
+the items that left it in the last 24 hours.</li>
 </ul>
 </body>
 </html>
