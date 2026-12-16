@@ -30,7 +30,7 @@ fn sessions_post_to_each_other_and_read_at_their_turn_end() {
     // The organizer is a model run; this test covers the queue without one.
     std::fs::write(
         app.join("config.toml"),
-        "[session]\nfor_agent_organizer = false\n",
+        "[session]\nfor_agent_organizer = false\nfor_agent_send = true\n",
     )
     .unwrap();
 

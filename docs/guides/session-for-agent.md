@@ -31,7 +31,8 @@ aoe session for-agent add <session> 6 --state answer "Pick the cache key: path o
 
 ## `aoe send` between sessions
 
-[`aoe send`](send-queue.md) run inside one session and aimed at another posts
+With the switch on (it is off by default), [`aoe send`](send-queue.md) run
+inside one session and aimed at another posts
 into the reader's queue instead of its conversation, so a session is never
 interrupted in the middle of its work by another session.
 

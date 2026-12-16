@@ -65,8 +65,8 @@ line below it inside the box, holds nothing but Claude's dimmed placeholder
 (`Try "..."`). When the box cannot be found in the pane (a dialog or menu is
 open), the message waits too.
 
-A message one session sends another is not delivered into the conversation
-at all: it becomes an item in the reader's
+With `[session] for_agent_send = true` (off by default), a message one session
+sends another is not delivered into the conversation at all: it becomes an item in the reader's
 [For agent queue](session-for-agent.md#aoe-send-between-sessions), which the
 reader reads when its work can take input. The rules on this page apply to
 every other message and to `--direct`.

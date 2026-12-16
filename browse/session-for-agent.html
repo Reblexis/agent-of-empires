@@ -266,9 +266,10 @@ For you.</li>
 </ul>
 <h2 id="aoe-send-between-sessions"><code>aoe send</code> between
 sessions</h2>
-<p><a href="send-queue.md"><code>aoe send</code></a> run inside one
-session and aimed at another posts into the reader's queue instead of
-its conversation, so a session is never interrupted in the middle of its
+<p>With the switch on (it is off by default), <a
+href="send-queue.md"><code>aoe send</code></a> run inside one session
+and aimed at another posts into the reader's queue instead of its
+conversation, so a session is never interrupted in the middle of its
 work by another session.</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> send <span class="op">&lt;</span>session<span class="op">&gt;</span> <span class="st">&quot;&lt;message&gt;&quot;</span>                       <span class="co"># a Report scored 5</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">aoe</span> send <span class="op">&lt;</span>session<span class="op">&gt;</span> <span class="st">&quot;&lt;message&gt;&quot;</span> <span class="at">--score</span> 8 <span class="at">--state</span> answer</span>
