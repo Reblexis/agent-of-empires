@@ -501,7 +501,7 @@ pub fn queues_in(root: &Path, profile: &[Instance]) -> Result<Vec<serde_json::Va
             }),
         ));
     }
-    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    rows.sort_by_key(|row| row.0);
     Ok(rows.into_iter().map(|(_, row)| row).collect())
 }
 
