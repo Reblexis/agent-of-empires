@@ -412,6 +412,18 @@ A Claude Code session is typed into only while its input box is empty; while it 
 
 * `--no-revive` — Fail loud on dead/stopped sessions instead of auto-respawning. Default behavior is to revive the session so a `send` after a crash or stop just works; pass this for scripts that want the previous bail-out
 * `--delivery-id <DELIVERY_ID>` — Original stable source ID, required for native Codex queue delivery
+* `--score <SCORE>` — Sent from another session: how soon the reader should look, 0 to 10 [default: 5]
+* `--state <STATE>` — Sent from another session: `answer` when the reader must answer or act, `info` when nothing is needed [default: info]
+
+  Possible values:
+  - `answer`:
+    It needs the user's answer
+  - `info`:
+    Nothing is needed, but what it found is worth reading
+  - `done`:
+    The task is complete and the session can be closed
+
+* `--direct` — Deliver into the conversation even from another session, instead of posting to the reader's For agent queue
 
 
 
