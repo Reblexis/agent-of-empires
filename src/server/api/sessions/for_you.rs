@@ -26,6 +26,35 @@ pub async fn get_global_for_you(State(state): State<Arc<AppState>>) -> axum::res
     for_you_response(read)
 }
 
+/// Every For agent queue of the profile with open items. Spec:
+/// docs/guides/session-for-agent.md, "API".
+pub async fn get_for_agent(State(state): State<Arc<AppState>>) -> axum::response::Response {
+    use crate::session::for_agent;
+    let profile = crate::session::config::effective_profile(&state.profile);
+    let readers: Vec<_> = state
+        .instances
+        .read()
+        .await
+        .iter()
+        .filter(|i| i.source_profile == profile && (!state.cityhall_mode || i.is_structured()))
+        .cloned()
+        .collect();
+    let read =
+        tokio::task::spawn_blocking(move || for_agent::queues_in(&for_agent::root()?, &readers))
+            .await;
+    match read {
+        Ok(Ok(queues)) => (
+            [(axum::http::header::CACHE_CONTROL, "no-store")],
+            Json(serde_json::json!({"queues":queues})),
+        )
+            .into_response(),
+        other => {
+            tracing::warn!(target: "http.api.sessions", "For agent not read: {other:?}");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
 pub async fn get_for_you(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,

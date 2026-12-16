@@ -110,7 +110,7 @@ pub struct RankArgs {
 
 /// The session id and the profile that holds it. `$AOE_INSTANCE_ID` may name
 /// a session in another profile, so the write goes where it lives.
-fn resolve_home(
+pub(super) fn resolve_home(
     profile: &str,
     session: Option<&str>,
     env_id: Option<&str>,
@@ -372,6 +372,19 @@ pub async fn run(profile: &str, args: PriorityArgs) -> Result<()> {
         );
         if let Ok(items) = listing {
             println!("{}", crate::session::for_you::listing(&items));
+        }
+        // The turn end is also a read of what other sessions told this one.
+        let told = resolve_home(profile, args.session.as_deref(), env_id.as_deref()).and_then(
+            |(_, id)| {
+                super::session_for_agent::read(
+                    &crate::session::for_agent::root()?,
+                    &id,
+                    chrono::Utc::now(),
+                )
+            },
+        );
+        if let Ok(told) = told {
+            println!("{told}");
         }
     }
     Ok(())

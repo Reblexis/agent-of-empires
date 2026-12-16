@@ -308,8 +308,8 @@ items still unread, it gets that line then.</li>
 queue; a second is sent only after a read.</li>
 <li>An item scored 9 or 10 sends the wake line at once, whatever the
 reader is doing.</li>
-<li>A reader that is stopped, archived or trashed is never woken; its
-items wait.</li>
+<li>A reader that is stopped, archived or trashed is never woken, and a
+wake line never restarts a dead pane; the items wait.</li>
 </ul>
 <h2 id="the-organizer">The organizer</h2>
 <p>The organizer is a small model run that re-scores a queue's open
@@ -340,12 +340,12 @@ first, then newest.</li>
 previous order.</li>
 </ul>
 <div class="sourceCode" id="cb3"><pre
-class="sourceCode toml"><code class="sourceCode toml"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">[for_agent]</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="dt">organizer</span> <span class="op">=</span> <span class="cn">true</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="dt">organizer_command</span> <span class="op">=</span> <span class="st">&quot;claude -p --model claude-haiku-5-5&quot;</span></span></code></pre></div>
-<p>The command receives the prompt on stdin and prints JSON.
-<code>organizer = false</code> leaves every queue in sender-score
-order.</p>
+class="sourceCode toml"><code class="sourceCode toml"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">[session]</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="dt">for_agent_organizer</span> <span class="op">=</span> <span class="cn">true</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="dt">for_agent_organizer_command</span> <span class="op">=</span> <span class="st">&quot;claude -p --model claude-haiku-5-5 --strict-mcp-config&quot;</span></span></code></pre></div>
+<p>The command receives the prompt on stdin and prints JSON, and runs
+outside any session. <code>for_agent_organizer = false</code> leaves
+every queue in sender-score order.</p>
 <h2 id="where-it-shows">Where it shows</h2>
 <p>The For you tab has a third lane, <strong>Agents</strong>, after
 Global and This session. Its button shows the count of open For agent

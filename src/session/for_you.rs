@@ -116,7 +116,7 @@ pub fn repeats(items: &[Item], new: &Item) -> bool {
 /// The same line, or the same line re-worded: equal words whatever the case
 /// and punctuation, or four words in five shared with every number equal. A
 /// changed number is new information.
-fn same_line(a: &str, b: &str) -> bool {
+pub(crate) fn same_line(a: &str, b: &str) -> bool {
     let words = |line: &str| -> std::collections::BTreeSet<String> {
         line.to_lowercase()
             .split(|c: char| !c.is_alphanumeric())

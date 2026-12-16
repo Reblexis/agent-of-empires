@@ -69,8 +69,8 @@ aoe session for-agent restore 4       # back in the queue, as it was
   a second is sent only after a read.
 - An item scored 9 or 10 sends the wake line at once, whatever the reader is
   doing.
-- A reader that is stopped, archived or trashed is never woken; its items
-  wait.
+- A reader that is stopped, archived or trashed is never woken, and a wake
+  line never restarts a dead pane; the items wait.
 
 ## The organizer
 
@@ -97,13 +97,14 @@ what its reader is doing now.
 - A failed or invalid run changes nothing; the queue keeps its previous order.
 
 ```toml
-[for_agent]
-organizer = true
-organizer_command = "claude -p --model claude-haiku-5-5"
+[session]
+for_agent_organizer = true
+for_agent_organizer_command = "claude -p --model claude-haiku-5-5 --strict-mcp-config"
 ```
 
-The command receives the prompt on stdin and prints JSON. `organizer = false`
-leaves every queue in sender-score order.
+The command receives the prompt on stdin and prints JSON, and runs outside
+any session. `for_agent_organizer = false` leaves every queue in sender-score
+order.
 
 ## Where it shows
 

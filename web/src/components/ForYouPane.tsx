@@ -18,6 +18,8 @@ import { requestOpenSession } from "../lib/sessionRoute";
 import { safeGetItem, safeSetItem } from "../lib/safeStorage";
 import { ago } from "../lib/forYouChart";
 import { ForYouBody } from "./ForYouBody";
+import { ForAgentLane } from "./ForAgentLane";
+import { useForAgent } from "../lib/useForAgent";
 
 const POLL_MS = 3000;
 
@@ -665,6 +667,8 @@ export function ForYouPane({
   // Until a lane is picked, This session opens first; Global only while no session is selected.
   const [lane, setGlobal] = useState<boolean | null>(null);
   const global = lane ?? sessionId === null;
+  const [agents, setAgents] = useState(false);
+  const told = useForAgent();
   const [now, setNow] = useState(() => Date.now());
   const [failed, setFailed] = useState(false);
   const receiptKey = "aoe.forYouReceipts." + (profile ?? "");
@@ -678,7 +682,7 @@ export function ForYouPane({
   const version = useRef(0);
   const scroll = useRef<HTMLDivElement>(null);
   const offsets = useRef(new Map<string, number>());
-  const view = global ? "global" : "local:" + sessionId;
+  const view = agents ? "agents" : global ? "global" : "local:" + sessionId;
   useLayoutEffect(() => {
     if (scroll.current) scroll.current.scrollTop = offsets.current.get(view) ?? 0;
   }, [view]);
@@ -743,27 +747,36 @@ export function ForYouPane({
       <div
         role="group"
         aria-label="For you lanes"
-        className="mx-3 my-2 grid h-11 shrink-0 grid-cols-2 rounded-md bg-surface-950 p-[3px] md:h-9"
+        className="mx-3 my-2 grid h-11 shrink-0 grid-cols-3 rounded-md bg-surface-950 p-[3px] md:h-9"
       >
-        {(["Global", "This session"] as const).map((label, index) => {
-          const selected = global === (index === 0);
+        {(["Global", "This session", "Agents"] as const).map((label, index) => {
+          const selected = index === 2 ? agents : !agents && global === (index === 0);
           return (
             <button
               key={label}
               type="button"
               aria-pressed={selected}
-              onClick={() => setGlobal(index === 0)}
+              onClick={() => {
+                setAgents(index === 2);
+                if (index < 2) setGlobal(index === 0);
+              }}
               className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-md text-xs font-medium ${selected ? "bg-surface-800 shadow-sm text-text-primary" : "text-text-secondary hover:bg-surface-850"}`}
             >
               <span>{label}</span>{" "}
               <span className="font-mono tabular-nums text-text-secondary">
-                {items ? (index === 0 ? items.length : local.length) : ""}
+                {index === 2
+                  ? (told.queues?.reduce((sum, q) => sum + q.items.length, 0) ?? "")
+                  : items
+                    ? index === 0
+                      ? items.length
+                      : local.length
+                    : ""}
               </span>
             </button>
           );
         })}
       </div>
-      {!readOnly && (
+      {!readOnly && !agents && (
         <div className="max-h-[30%] shrink-0 overflow-y-auto px-3">
           <ReceiptList
             key={receiptKey}
@@ -777,22 +790,23 @@ export function ForYouPane({
         onScroll={(e) => offsets.current.set(view, e.currentTarget.scrollTop)}
         className="min-h-0 flex-1 overflow-y-auto px-3 pb-3"
       >
-        {!!queued && (
+        {agents && <ForAgentLane queues={told.queues} now={told.now} sessionId={sessionId} />}
+        {!agents && !!queued && (
           <p data-testid="for-you-held" className="pb-2 text-xs text-status-waiting">
             {queued === 1 ? "1 message waits" : `${queued} messages wait`} until the terminal input is empty
           </p>
         )}
-        {failed && (
+        {!agents && failed && (
           <p role="alert" className="text-xs text-status-error">
             Could not refresh For you
           </p>
         )}
-        {items && !visible.length && (
+        {!agents && items && !visible.length && (
           <p className="pt-3 text-xs text-text-secondary">
             {global ? "No open items" : "No open items in this session"}
           </p>
         )}
-        <ol className="flex flex-col gap-2.5 [reading-flow:flex-visual]">
+        <ol hidden={agents} className={agents ? "" : "flex flex-col gap-2.5 [reading-flow:flex-visual]"}>
           {!global &&
             ORDER.map((state) => {
               const group = local.filter((i) => i.state === state);

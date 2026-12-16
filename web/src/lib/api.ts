@@ -2388,6 +2388,32 @@ export function getGlobalForYou(signal?: AbortSignal): Promise<{ items: GlobalFo
   return fetchJson("/api/for-you", { signal, cache: "no-store" });
 }
 
+export interface ForAgentItem {
+  n: number;
+  posted_at: string;
+  from_id: string | null;
+  from_title: string;
+  state: "answer" | "info";
+  score: number;
+  rank: number | null;
+  reason: string | null;
+  line: string;
+  body: string | null;
+  new: boolean;
+}
+
+export interface ForAgentQueue {
+  session_id: string;
+  session_title: string;
+  organized_at: string | null;
+  items: ForAgentItem[];
+}
+
+/** What sessions tell each other: every queue with open items. See docs/guides/session-for-agent.md. */
+export function getForAgent(signal?: AbortSignal): Promise<{ queues: ForAgentQueue[] } | null> {
+  return fetchJson("/api/for-agent", { signal, cache: "no-store" });
+}
+
 export type ReplyReceipt = { stage: "queued" | "sent" | "received" | "unknown"; digest?: string };
 
 export async function checkForYouReceipt(id: string, postedAt: string, digest: string): Promise<ReplyReceipt["stage"]> {
