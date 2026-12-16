@@ -8,7 +8,6 @@ import { PairedShellPane } from "./PairedTerminal";
 import { BackgroundAgentsPanel } from "./acp/BackgroundAgentsPanel";
 import { TimelinePane } from "./TimelinePane";
 import { TaskInfoPane } from "./TaskInfoPane";
-import { AgentInputPane } from "./AgentInputPane";
 import { ForYouPane } from "./ForYouPane";
 
 import { FilesPane } from "./FilesPane";
@@ -113,12 +112,10 @@ export function MobileMainPane({
           ? "Paired terminal"
           : view === "agents"
             ? "Sub agents"
-            : view === "input"
-              ? "Input"
-              : (activePluginPane?.title ?? "Plugin");
+            : (activePluginPane?.title ?? "Plugin");
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      {!["agent", "taskinfo", "timeline", "foryou", "input"].includes(view) && (
+      {!["agent", "taskinfo", "timeline", "foryou"].includes(view) && (
         <div className="flex items-center gap-2 h-9 px-2 border-b border-surface-700/60 bg-surface-900 shrink-0">
           <button
             onClick={onBackToAgent}
@@ -258,14 +255,6 @@ export function MobileMainPane({
             style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
           >
             <TimelinePane sessions={sessions} openSessionId={activeSessionId} readOnly={readOnly} />
-          </div>
-        )}
-        {view === "input" && (
-          <div
-            className="absolute inset-0 z-10 flex flex-col min-h-0 overflow-hidden bg-surface-900"
-            style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
-          >
-            <AgentInputPane key={activeSessionId ?? "none"} sessionId={activeSessionId} sessions={sessions} />
           </div>
         )}
         {view === "taskinfo" && (

@@ -150,11 +150,7 @@ export function removeTab(layout: DockLayout, tabId: TabId): DockLayout {
     group.active = group.tabs[at.index] ?? group.tabs[group.tabs.length - 1] ?? null;
   }
   if (
-    (tabId.startsWith("plugin:") ||
-      tabId === "taskinfo" ||
-      tabId === "timeline" ||
-      tabId === "foryou" ||
-      tabId === "input") &&
+    (tabId.startsWith("plugin:") || tabId === "taskinfo" || tabId === "timeline" || tabId === "foryou") &&
     !next.closedPlugins.includes(tabId)
   ) {
     next.closedPlugins.push(tabId);
@@ -166,11 +162,6 @@ export function removeTab(layout: DockLayout, tabId: TabId): DockLayout {
 function ensureTimelineTab(layout: DockLayout): DockLayout {
   if (layout.closedPlugins.includes("timeline") || findTab(layout, "timeline")) return layout;
   return addTab(layout, "right", "timeline", false);
-}
-
-function ensureInputTab(layout: DockLayout): DockLayout {
-  if (layout.closedPlugins.includes("input") || findTab(layout, "input")) return layout;
-  return addTab(layout, "right", "input", false);
 }
 
 function ensureForYouTab(layout: DockLayout): DockLayout {
@@ -197,7 +188,7 @@ export function setGroupCollapsed(layout: DockLayout, group: number, collapsed: 
   return next;
 }
 
-const ensureAlwaysOnTabs = (layout: DockLayout) => ensureForYouTab(ensureInputTab(ensureTimelineTab(layout)));
+const ensureAlwaysOnTabs = (layout: DockLayout) => ensureForYouTab(ensureTimelineTab(layout));
 
 /** Add TaskInfo to older layouts unless explicitly closed. */
 export function ensureTaskInfoTab(layout: DockLayout): DockLayout {
@@ -299,7 +290,7 @@ export function syncPluginTabs(layout: DockLayout, available: { id: TabId; defau
 
 // Sub agents and Files are opt-in, so they never auto-open as empty tabs.
 const AUTO_OPEN_PANES = BUILTIN_PANES.filter(
-  (p) => p.id !== "agents" && p.id !== "files" && p.id !== "timeline" && p.id !== "foryou" && p.id !== "input",
+  (p) => p.id !== "agents" && p.id !== "files" && p.id !== "timeline" && p.id !== "foryou",
 );
 
 // Panes that existed in the v1 layout schema. Migration must only carry these:
@@ -360,13 +351,17 @@ function migrateTemplate(): DockLayout {
   return defaultTemplate();
 }
 
+/** Panes that no longer exist; saved layouts drop them (docs/guides/web/dashboard.md). */
+const RETIRED_TABS = new Set(["input"]);
+const known = (t: unknown): t is string => typeof t === "string" && !RETIRED_TABS.has(t);
+
 function normalizeGroups(v: unknown): PaneGroup[] {
   if (!Array.isArray(v)) return [];
   const groups: PaneGroup[] = [];
   for (const g of v) {
     if (!g || typeof g !== "object") continue;
     const o = g as Record<string, unknown>;
-    const tabs = Array.isArray(o.tabs) ? o.tabs.filter((t): t is string => typeof t === "string") : [];
+    const tabs = Array.isArray(o.tabs) ? o.tabs.filter(known) : [];
     if (tabs.length === 0) continue;
     const active = typeof o.active === "string" && tabs.includes(o.active) ? o.active : tabs[0]!;
     const group: PaneGroup = { tabs, active };
@@ -401,9 +396,7 @@ function normalizeDock(v: unknown): DockLayout {
     bottom: dropDuplicates(normalizeGroups(o.bottom), seen),
     nextTerminalIndex:
       typeof o.nextTerminalIndex === "number" && o.nextTerminalIndex >= 1 ? Math.floor(o.nextTerminalIndex) : 1,
-    closedPlugins: Array.isArray(o.closedPlugins)
-      ? o.closedPlugins.filter((t): t is string => typeof t === "string")
-      : [],
+    closedPlugins: Array.isArray(o.closedPlugins) ? o.closedPlugins.filter(known) : [],
     collapsed: {
       right: collapsed.right === true,
       bottom: collapsed.bottom === true,

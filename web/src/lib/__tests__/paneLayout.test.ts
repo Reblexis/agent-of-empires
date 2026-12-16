@@ -154,23 +154,31 @@ describe("usePaneLayout migration + persistence", () => {
       JSON.stringify({ diff: { open: true, dock: "right" }, terminal: { open: true, dock: "bottom" } }),
     );
     const { layout: l } = hook().current;
-    expect([dockTabs(l, "right"), dockTabs(l, "bottom")]).toEqual([["foryou", "taskinfo", "timeline", "input"], []]);
+    expect([dockTabs(l, "right"), dockTabs(l, "bottom")]).toEqual([["foryou", "taskinfo", "timeline"], []]);
   });
 
   it("migrates the legacy collapsed flag to empty docks except the ensured taskinfo tab", () => {
     localStorage.setItem("aoe-right-collapsed", "1");
     const { layout: l } = hook().current;
-    expect([dockTabs(l, "right"), l.bottom]).toEqual([["foryou", "taskinfo", "timeline", "input"], []]);
+    expect([dockTabs(l, "right"), l.bottom]).toEqual([["foryou", "taskinfo", "timeline"], []]);
   });
 
   it("starts the workspace with one shared dock, first (docs/guides/session-for-you.md)", () => {
     const { layout: l } = hook().current;
-    expect(l.right).toEqual([{ tabs: ["foryou", "taskinfo", "timeline", "input"], active: "foryou" }]);
+    expect(l.right).toEqual([{ tabs: ["foryou", "taskinfo", "timeline"], active: "foryou" }]);
   });
 
   it("adds taskinfo to a stored layout that predates the pane", () => {
     persistV2([{ tabs: ["diff"], active: "diff" }]);
-    expect(dockTabs(hook().current.layout, "right")).toEqual(["foryou", "diff", "taskinfo", "timeline", "input"]);
+    expect(dockTabs(hook().current.layout, "right")).toEqual(["foryou", "diff", "taskinfo", "timeline"]);
+  });
+
+  // Viktor, 2026-12-15: "lets remove input".
+  it("drops the retired Input tab from a stored layout", () => {
+    persistV2([{ tabs: ["foryou", "taskinfo", "timeline", "input"], active: "input" }]);
+    const layout = hook().current.layout;
+    expect(dockTabs(layout, "right")).toEqual(["foryou", "taskinfo", "timeline"]);
+    expect(layout.closedPlugins).not.toContain("input");
   });
 
   it("does not resurrect an explicitly closed taskinfo tab, and reopen clears the ledger", () => {
@@ -222,7 +230,7 @@ describe("usePaneLayout migration + persistence", () => {
     persistV2([{ tabs: ["diff", "diff", "terminal:0"], active: "diff" }], [{ tabs: ["diff"], active: "diff" }]);
     const { layout: l } = hook().current;
     expect([dockTabs(l, "right"), dockTabs(l, "bottom")]).toEqual([
-      ["foryou", "diff", "terminal:0", "taskinfo", "timeline", "input"],
+      ["foryou", "diff", "terminal:0", "taskinfo", "timeline"],
       [],
     ]);
   });
@@ -233,7 +241,7 @@ describe("usePaneLayout migration + persistence", () => {
       { tabs: ["terminal:0"], active: "terminal:0" },
     ]);
     expect(groups(hook().current.layout)).toEqual([
-      [["foryou", "diff", "taskinfo", "timeline", "input"], "foryou"],
+      [["foryou", "diff", "taskinfo", "timeline"], "foryou"],
       [["terminal:0"], "terminal:0"],
     ]);
   });
@@ -242,9 +250,9 @@ describe("usePaneLayout migration + persistence", () => {
     localStorage.setItem("aoe-right-collapsed", "1");
     const result = hook();
     act(() => result.current.toggleKind("terminal", "right"));
-    expect(dockTabs(result.current.layout, "right")).toEqual(["foryou", "taskinfo", "timeline", "input", "terminal:0"]);
+    expect(dockTabs(result.current.layout, "right")).toEqual(["foryou", "taskinfo", "timeline", "terminal:0"]);
     act(() => result.current.toggleKind("terminal", "right"));
-    expect(dockTabs(result.current.layout, "right")).toEqual(["foryou", "taskinfo", "timeline", "input"]);
+    expect(dockTabs(result.current.layout, "right")).toEqual(["foryou", "taskinfo", "timeline"]);
   });
 });
 
@@ -262,11 +270,11 @@ describe("usePaneLayout outside a repository (#4574)", () => {
 
   it.each([
     // [outside, autoOpenTerminalPane, seeded tabs]; taskinfo is ensured on every session (LOCAL PATCH).
-    [false, true, ["foryou", "diff", "terminal:0", "taskinfo", "timeline", "input"]],
+    [false, true, ["foryou", "diff", "terminal:0", "taskinfo", "timeline"]],
     // Not yet known: Diff waits for the Session row.
-    [null, true, ["foryou", "terminal:0", "taskinfo", "timeline", "input"]],
-    [true, true, ["foryou", "terminal:0", "taskinfo", "timeline", "input"]],
-    [true, false, ["foryou", "taskinfo", "timeline", "input"]],
+    [null, true, ["foryou", "terminal:0", "taskinfo", "timeline"]],
+    [true, true, ["foryou", "terminal:0", "taskinfo", "timeline"]],
+    [true, false, ["foryou", "taskinfo", "timeline"]],
   ])("outside=%s terminal=%s seeds %o, whatever autoOpenDiffPane says", (outside, terminal, expected) => {
     seededTemplate();
     localStorage.setItem(

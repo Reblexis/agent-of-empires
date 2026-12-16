@@ -1,4 +1,4 @@
-import { ClipboardList, Inbox, ListFilter, LogIn, MessageSquare, PanelLeft } from "lucide-react";
+import { ClipboardList, Inbox, ListFilter, MessageSquare, PanelLeft } from "lucide-react";
 import type { RightPanelView } from "../lib/rightPanelView";
 
 const views = [
@@ -7,7 +7,6 @@ const views = [
   ["foryou", "For you", Inbox],
   ["taskinfo", "Task info", ClipboardList],
   ["timeline", "Timeline", ListFilter],
-  ["input", "Input", LogIn],
 ] as const;
 
 export function WorkspaceViews({

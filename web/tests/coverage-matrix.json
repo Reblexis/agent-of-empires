@@ -11,14 +11,6 @@
       "notes": "Automatic receipt checks after submission and reload on desktop and phone. Sandbox isolation, maximize, zoom, pan and restore in both lanes by touch and keyboard, saved replies, replacement and text fallback."
     },
     {
-      "id": "right-panel.agent-input",
-      "kind": "vitest",
-      "risk": "medium",
-      "specs": ["src/components/__tests__/AgentInputPane.test.tsx"],
-      "components": ["web/src/components/AgentInputPane.tsx"],
-      "notes": "Every input said to the agent in order with its source; aoe send names and opens its sender; reminders fold to one line and open to exact text; Messages filter persists; no-transcript state. docs/guides/agent-input.md."
-    },
-    {
       "id": "right-panel.remember-current-tab",
       "kind": "mocked-playwright",
       "risk": "medium",
