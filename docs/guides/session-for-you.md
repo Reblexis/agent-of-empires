@@ -128,10 +128,13 @@ aoe session for-you score 11 8                              # item #11 now score
 ```
 
 - Without a line the call sets the state and score and marks the turn. When
-  that turn's reply ends in a **NEEDS YOU** box and the turn added no card,
-  aoe adds the Needs you card itself: its line is the box's first line, its
-  body the whole reply, its score the call's. A box that an open card already
-  says adds nothing, and so does a reply without a NEEDS YOU box. A later call
+  that turn's reply ends in a **NEEDS YOU** box and the turn added no Needs
+  you card, before or after this call, aoe adds the Needs you card itself: its
+  line is the box's first line, its body the whole reply, its score the call's.
+  When the turn did add one, the box is that card's reply and adds nothing.
+  A box that an open Needs you card already says, also in other words (three
+  words in four shared, every number equal), adds nothing, and so does a reply
+  without a NEEDS YOU box. A later call
   in the same turn replaces the mark. The card shows once the turn is over
   and the queue is read. A still open question keeps the session on `answer`
   by a call without a line and a reply without a NEEDS YOU box.
