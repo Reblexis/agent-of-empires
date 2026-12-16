@@ -93,13 +93,16 @@ for (const phone of [false, true])
       // without fresh activation) closes the dialog with no cancel event.
       await card.locator("dialog").evaluate((d: HTMLDialogElement) => d.close());
       await expect(maximize).toBeVisible();
-      await expect(card.locator("iframe")).toHaveCSS("height", "260px");
+      const inlineHeight = await card.locator("iframe").evaluate((el) => el.getBoundingClientRect().height);
+      expect(inlineHeight).toBeLessThan(200);
       const global = page.getByRole("group", { name: "For you lanes" }).getByRole("button", { name: /Global/ });
       await global.click({ timeout: 3000 });
       await expect(global).toHaveAttribute("aria-pressed", "true");
       await maximize.click();
       await card.getByRole("button", { name: "Restore preview" }).click();
-      await expect(card.locator("iframe")).toHaveCSS("height", "260px");
+      await expect
+        .poll(() => card.locator("iframe").evaluate((el) => el.getBoundingClientRect().height))
+        .toBe(inlineHeight);
     });
     test("interactive HTML stays isolated and replacing it keeps the reply", async ({ page }) => {
       await mockTerminalApis(page, {
@@ -167,6 +170,7 @@ for (const phone of [false, true])
       await expect(page.getByTestId("for-you-item").filter({ hasText: "Remote" })).toBeHidden();
       await lanes.getByRole("button", { name: /Global/ }).click();
       await expect(page.getByTestId("for-you-item").filter({ hasText: "Remote" })).toBeVisible();
+      await page.getByRole("button", { name: "All open" }).click();
       const box = card.getByRole("textbox");
       await box.fill("Saved reply");
       const frame = card.frameLocator("iframe").frameLocator("iframe");
@@ -233,7 +237,6 @@ for (const phone of [false, true])
       else await page.keyboard.press("Escape");
       await expect(maximize).toBeFocused();
       expect(await preview.boundingBox()).toEqual(inline);
-      await expect(preview).toHaveCSS("height", "260px");
       await expect(button).toHaveText("clicked");
       await expect(box).toHaveValue("Saved reply");
       await page.getByText("This session", { exact: true }).click();
@@ -262,10 +265,13 @@ for (const phone of [false, true])
       await expect(page).toHaveURL(/session\/remote/);
       await expect(button).toHaveText("clicked");
       await expect(box).toHaveValue("Saved reply");
-      await card.getByRole("button", { name: /Interactive Hide/ }).click();
+      // Folded to a row, the card keeps its document and draft.
+      await page.getByText("Global", { exact: true }).click();
+      await page.getByRole("button", { name: "All open" }).click();
       await expect(card.locator("iframe")).toBeHidden();
-      await card.getByRole("button", { name: /Interactive Show/ }).click();
+      await card.getByRole("button").first().click();
       await expect(button).toHaveText("clicked");
+      await expect(box).toHaveValue("Saved reply");
       const saved = await page.evaluate(() => {
         const key = Object.keys(localStorage).find((key) => key.startsWith("aoe.forYouDraft."));
         return key ? JSON.parse(localStorage.getItem(key)!) : null;

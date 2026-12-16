@@ -221,6 +221,7 @@ it("keeps matching timestamps and numbers separate across owners and lanes", asy
   const { rerender } = render(<ForYouPane sessionId="s1" />);
   const [first, second] = await screen.findAllByTestId("for-you-item");
   fireEvent.click(screen.getByText("Global"));
+  fireEvent.click(screen.getByRole("button", { name: "All open" }));
   expect(within(first!).getByLabelText("Daily goals changed global priority from 3 to 10")).toBeTruthy();
   const box = within(first!).getByLabelText("Answer");
   fireEvent.change(box, { target: { value: "remote" } });
@@ -346,6 +347,14 @@ it("opens on This session for the selected session and keeps Global one tap away
   expect(screen.getByRole("button", { name: "This session 1" }).getAttribute("aria-pressed")).toBe("true");
   expect(screen.getByRole("button", { name: "Global 2" }).getAttribute("aria-pressed")).toBe("false");
   fireEvent.click(screen.getByText("Global"));
+  // Global is rows with one card open; opening a row closes the other, All open opens both.
+  expect(screen.getAllByRole("textbox")).toHaveLength(1);
+  expect(screen.getByText("Sidebar tree built").closest("[data-compact]")).toBeNull();
+  const row = screen.getByText(/Timeline tree redraw/).closest("li")!;
+  expect(row.dataset.compact).toBe("true");
+  fireEvent.click(within(row).getByRole("button"));
+  expect(screen.getByText("Sidebar tree built").closest("[data-compact]")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "All open" }));
   expect(screen.getAllByRole("textbox")).toHaveLength(2);
 });
 

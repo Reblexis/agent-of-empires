@@ -27,9 +27,10 @@
     if (location.hash !== "#notes") {
       // Escape in the opaque document does not bubble to the dashboard.
       addEventListener("message", (e) => {
-        if (e.source === frame.contentWindow && e.data === "restore-preview") {
-          parent.postMessage("restore-preview", "*");
-        }
+        if (e.source !== frame.contentWindow) return;
+        if (e.data === "restore-preview") parent.postMessage("restore-preview", "*");
+        // The card shows the document at its own height.
+        else if (Number.isFinite(e.data)) parent.postMessage({ previewHeight: Math.ceil(e.data) }, "*");
       });
       frame.srcdoc =
         event.data +
@@ -37,6 +38,10 @@
         addEventListener("keydown", (e) => {
           if (e.key === "Escape" && e.isTrusted) parent.postMessage("restore-preview", "*");
         }, true);
+        addEventListener("DOMContentLoaded", () => {
+          const html = document.documentElement;
+          new ResizeObserver(() => parent.postMessage(html.getBoundingClientRect().height, "*")).observe(document.body);
+        });
       <\/script>`;
       return;
     }

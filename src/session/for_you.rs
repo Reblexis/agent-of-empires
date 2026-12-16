@@ -95,8 +95,9 @@ pub fn mark_turn(items: &mut Vec<Item>, state: SessionState, score: u8, now: Dat
 
 /// Fill in the replies that ended their turns (`reply` of a posting time, as
 /// [`super::reading::reply_after`] gives it). A mark whose reply ends in a
-/// NEEDS YOU box becomes that card, unless an open card already says it; any
-/// other finished mark is removed.
+/// NEEDS YOU box becomes that card, unless the turn made its own Needs you
+/// card (the box is then that card's reply) or an open one already says it,
+/// also in other words; any other finished mark is removed.
 pub fn settle(items: &mut Vec<Item>, reply: impl Fn(DateTime<Utc>) -> Option<String>) {
     for item in items
         .iter_mut()
@@ -114,11 +115,19 @@ pub fn settle(items: &mut Vec<Item>, reply: impl Fn(DateTime<Utc>) -> Option<Str
             continue;
         };
         let mut mark = items.remove(pos);
-        if let Some(line) = mark.body.as_deref().and_then(needs_you_box) {
+        let Some(line) = mark.body.as_deref().and_then(needs_you_box) else {
+            continue;
+        };
+        let tail = mark.body.as_deref().unwrap_or_default();
+        let asked = items.iter().any(|i| {
+            i.is_open()
+                && i.state == SessionState::Answer
+                && (similar(&i.line, &line, 3, 4)
+                    || i.posted_at < at && reply(i.posted_at).is_some_and(|r| r.ends_with(tail)))
+        });
+        if !asked {
             mark.line = line;
-            if !repeats(items, &mark) {
-                items.insert(pos, mark);
-            }
+            items.insert(pos, mark);
         }
     }
 }
@@ -200,6 +209,12 @@ pub fn repeats(items: &[Item], new: &Item) -> bool {
 /// and punctuation, or four words in five shared with every number equal. A
 /// changed number is new information.
 fn same_line(a: &str, b: &str) -> bool {
+    similar(a, b, 4, 5)
+}
+
+/// Equal words, or at least `num` words in `den` shared (of five or more)
+/// with every number equal.
+fn similar(a: &str, b: &str, num: usize, den: usize) -> bool {
     let words = |line: &str| -> std::collections::BTreeSet<String> {
         line.to_lowercase()
             .split(|c: char| !c.is_alphanumeric())
@@ -219,7 +234,7 @@ fn same_line(a: &str, b: &str) -> bool {
     };
     let shared = a.intersection(&b).count();
     let all = a.union(&b).count();
-    all >= 5 && shared * 5 >= all * 4 && numbers(&a) == numbers(&b)
+    all >= 5 && shared * den >= all * num && numbers(&a) == numbers(&b)
 }
 
 /// What a session changes on one of its open cards; `None` keeps that part.
@@ -569,8 +584,17 @@ pub(crate) fn global_in(root: &Path, profile: &[Instance]) -> Result<Vec<serde_j
         .collect())
 }
 
-/// Open items per session, for the session list's badge.
-pub fn counts_in(root: &Path) -> std::collections::HashMap<String, usize> {
+/// What a session's open cards say, for its row: how many, the highest
+/// score, and whether one needs him.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Summary {
+    pub open: usize,
+    pub top: u8,
+    pub needs: bool,
+}
+
+/// Open cards per session, for the session list's badge and row.
+pub fn summaries_in(root: &Path) -> std::collections::HashMap<String, Summary> {
     let Ok(entries) = std::fs::read_dir(root) else {
         return Default::default();
     };
@@ -581,18 +605,44 @@ pub fn counts_in(root: &Path) -> std::collections::HashMap<String, usize> {
             let id = name
                 .strip_suffix(".json")
                 .filter(|_| !name.starts_with('.'))?;
-            let n = load_in(root, id)
-                .ok()?
-                .iter()
-                .filter(|i| i.is_open())
-                .count();
-            (n > 0).then(|| (id.to_string(), n))
+            let items = load_in(root, id).ok()?;
+            let open: Vec<&Item> = items.iter().filter(|i| i.is_open()).collect();
+            let summary = Summary {
+                open: open.len(),
+                top: open.iter().map(|i| i.score).max().unwrap_or(0),
+                needs: open.iter().any(|i| i.state == SessionState::Answer),
+            };
+            (summary.open > 0).then(|| (id.to_string(), summary))
         })
         .collect()
 }
 
-pub fn counts() -> std::collections::HashMap<String, usize> {
-    root().map(|r| counts_in(&r)).unwrap_or_default()
+pub fn summaries() -> std::collections::HashMap<String, Summary> {
+    root().map(|r| summaries_in(&r)).unwrap_or_default()
+}
+
+/// A row's priority and state once its open cards are counted: they decide
+/// them, except that a session marked done stays done without a Needs you
+/// card. Spec: docs/guides/session-priority.md, "From the For you queue".
+pub fn derive(
+    priority: u8,
+    signal: Option<super::priority::Signal>,
+    sunk: bool,
+    cards: Option<Summary>,
+) -> (u8, Option<super::priority::Signal>) {
+    use super::priority::Signal;
+    match cards {
+        Some(c) if !sunk && c.open > 0 => {
+            if c.needs {
+                (c.top, Some(Signal::Answer))
+            } else if signal == Some(Signal::Done) {
+                (priority, signal)
+            } else {
+                (c.top, Some(Signal::Info))
+            }
+        }
+        _ => (priority, signal),
+    }
 }
 
 #[cfg(test)]
@@ -615,6 +665,48 @@ mod tests {
             global_override: None,
             closed: None,
             n: 0,
+        }
+    }
+
+    #[test]
+    fn two_same_prompts_in_for_you() {
+        // Daily goals, 16 Dec: card #74 by a line, then a lineless call whose
+        // reply box re-worded it made #75.
+        let ask = "Slim prediction tile: A (counts and gains) or B (counts only)?";
+        let tail = "Built the tile.\n\n> **\u{25b6} NEEDS YOU**\n> Slim prediction tile: A (counts with their gains) or B (counts only)?";
+        let cases = [
+            // (card's line, card's turn reply, the cards after)
+            (ask, format!("Two designs.\n\n{tail}"), vec![ask]),
+            // A card the same turn made absorbs a box in any words.
+            (
+                "Pick the tile design",
+                format!("Two designs.\n\n{tail}"),
+                vec!["Pick the tile design"],
+            ),
+            // An earlier turn's card still matches by meaning.
+            (ask, "Earlier turn.".to_string(), vec![ask]),
+            // An earlier turn's other ask leaves the box its own card.
+            (
+                "Approve the ad budget",
+                "Earlier turn.".to_string(),
+                vec![
+                    "Slim prediction tile: A (counts with their gains) or B (counts only)?",
+                    "Approve the ad budget",
+                ],
+            ),
+        ];
+        for (line, card_reply, after) in cases {
+            let mut items = Vec::new();
+            add(&mut items, item(1, SessionState::Answer, 6, line));
+            mark_turn(&mut items, SessionState::Answer, 6, t(2));
+            settle(&mut items, |at| {
+                Some(if at == t(1) {
+                    card_reply.clone()
+                } else {
+                    tail.to_string()
+                })
+            });
+            assert_eq!(open_lines(&items), after, "{line}");
         }
     }
 
@@ -667,6 +759,30 @@ mod tests {
         settle(&mut items, |_| Some(needs.to_string()));
         assert_eq!(open_lines(&items), vec!["Merge it?"]);
         assert_eq!(items.len(), 1);
+    }
+
+    #[test]
+    fn a_sessions_row_follows_its_open_cards() {
+        use crate::session::priority::Signal::{Answer, Done, Info, Unset};
+        let cards = |open, top, needs| Some(Summary { open, top, needs });
+        let cases = [
+            // (priority, signal, sunk, cards, expected)
+            (0, Some(Unset), false, cards(2, 7, true), (7, Some(Answer))),
+            (8, Some(Answer), false, cards(1, 3, false), (3, Some(Info))),
+            (0, Some(Done), false, cards(1, 2, false), (0, Some(Done))),
+            (0, Some(Done), false, cards(1, 6, true), (6, Some(Answer))),
+            // Running with a card that needs him: it still needs him.
+            (0, None, false, cards(1, 5, true), (5, Some(Answer))),
+            (0, None, true, cards(1, 9, true), (0, None)),
+            (4, Some(Info), false, None, (4, Some(Info))),
+        ];
+        for (priority, signal, sunk, cards, expected) in cases {
+            assert_eq!(
+                derive(priority, signal, sunk, cards),
+                expected,
+                "{cards:?} {signal:?}"
+            );
+        }
     }
 
     #[test]
@@ -1061,6 +1177,6 @@ mod tests {
             load_in(root, "../x").is_err(),
             "a session id never names another path"
         );
-        assert_eq!(counts_in(root).get("abc123"), Some(&1));
+        assert_eq!(summaries_in(root).get("abc123").map(|s| s.open), Some(1));
     }
 }

@@ -179,9 +179,17 @@ pub(crate) async fn list_sessions_envelope(
         for session in &mut sessions {
             session.queued_messages = queued.remove(&session.id).unwrap_or(0);
         }
-        let mut for_you = crate::session::for_you::counts();
-        for session in &mut sessions {
-            session.for_you = for_you.remove(&session.id).unwrap_or(0);
+        // A session's open cards decide its row (docs/guides/session-priority.md).
+        let mut for_you = crate::session::for_you::summaries();
+        for (session, inst) in sessions.iter_mut().zip(scoped_instances.iter().copied()) {
+            let cards = for_you.remove(&session.id);
+            session.for_you = cards.map_or(0, |c| c.open);
+            let sunk = inst.is_archived()
+                || inst.is_snoozed()
+                || inst.is_trashed()
+                || inst.pane_dead_observed;
+            (session.priority, session.signal) =
+                crate::session::for_you::derive(session.priority, session.signal, sunk, cards);
         }
     }
 

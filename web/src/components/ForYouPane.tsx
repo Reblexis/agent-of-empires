@@ -1,5 +1,14 @@
-import { memo, type ReactElement, startTransition, useId, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { CodeXml, ChevronDown, Maximize2, Minimize2, Minus, Plus, SlidersHorizontal } from "lucide-react";
+import {
+  memo,
+  type ReactElement,
+  type RefObject,
+  startTransition,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { CodeXml, Maximize2, Minimize2, Minus, Plus, SlidersHorizontal } from "lucide-react";
 import {
   getForYouHtml,
   answerForYou,
@@ -20,6 +29,7 @@ import { ago } from "../lib/forYouChart";
 import { ForYouBody } from "./ForYouBody";
 
 const POLL_MS = 3000;
+const ALL_OPEN_KEY = "aoe.forYouAllOpen";
 
 const KIND: Record<ForYouItem["state"], { label: string; text: string; bg: string; border: string }> = {
   answer: { label: "Needs you", text: "text-status-error", bg: "bg-status-error", border: "border-l-status-error" },
@@ -76,49 +86,85 @@ const Body = memo(function Body({ text, foldable }: { text: string; foldable: bo
   );
 });
 
-function Interactive({ sessionId, revision, title }: { sessionId: string; revision: string; title: string }) {
-  const id = useId();
-  const [html, setHtml] = useState<string | null>(null);
-  const [open, setOpen] = useState(true);
+/** The document folds past this share of the queue's height. */
+const DOC_SHARE = 0.7;
+
+function Interactive({
+  html,
+  title,
+  hidden,
+  maximized,
+  onMaximized,
+  opener,
+}: {
+  html: string;
+  title: string;
+  /** Kept mounted but out of view, so a collapsed row keeps its document's state. */
+  hidden?: boolean;
+  maximized: boolean;
+  onMaximized: (full: boolean) => void;
+  /** The card header's maximize button, which takes focus back on restore. */
+  opener: RefObject<HTMLButtonElement | null>;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
-  const resize = useRef<HTMLButtonElement>(null);
+  const restoreButton = useRef<HTMLButtonElement>(null);
   const [zoom, setZoom] = useState(100);
-  const [maximized, setMaximized] = useState(false);
+  const [height, setHeight] = useState<number | null>(null);
+  const [cap, setCap] = useState(480);
+  const [all, setAll] = useState(false);
 
   // Moving the iframe into a portal would reload it. Promote the same dialog
   // to the browser's top layer and reserve its inline space while it's there.
-  function setSize(full: boolean) {
-    const panel = dialog.current!;
+  useLayoutEffect(() => {
+    const panel = dialog.current;
+    if (!panel || panel.matches(":modal") === maximized) return;
     panel.close();
-    if (full) panel.showModal();
+    if (maximized) panel.showModal();
     else panel.show();
     setZoom(100);
-    setMaximized(full);
-    resize.current?.focus({ preventScroll: true });
-  }
+    if (maximized) restoreButton.current?.focus({ preventScroll: true });
+    else opener.current?.focus({ preventScroll: true });
+  }, [maximized, opener]);
+  // Leave the top layer before the reserved inline space goes, so the queue keeps its scroll position.
+  const restoreRef = useRef(() => {});
+  useLayoutEffect(() => {
+    restoreRef.current = () => {
+      const panel = dialog.current;
+      if (panel?.matches(":modal")) {
+        panel.close();
+        panel.show();
+        setZoom(100);
+        opener.current?.focus({ preventScroll: true });
+      }
+      onMaximized(false);
+    };
+  });
 
   useEffect(() => {
-    if (!maximized) return;
-    function restore(event: MessageEvent) {
-      if (frame.current && event.source === frame.current.contentWindow && event.data === "restore-preview") {
-        setSize(false);
+    function listen(event: MessageEvent) {
+      if (!frame.current || event.source !== frame.current.contentWindow) return;
+      if (event.data === "restore-preview") restoreRef.current();
+      // Full screen reflows the document; its inline height stays as reserved until restore.
+      else if (dialog.current?.matches(":modal")) return;
+      else if (event.data && typeof event.data === "object" && Number.isFinite(event.data.previewHeight)) {
+        setHeight(Math.max(40, Math.min(event.data.previewHeight as number, 20000)));
       }
     }
-    window.addEventListener("message", restore);
-    return () => window.removeEventListener("message", restore);
-  }, [maximized]);
+    window.addEventListener("message", listen);
+    return () => window.removeEventListener("message", listen);
+  }, [onMaximized]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void getForYouHtml(sessionId, revision, controller.signal).then((text) => {
-      if (!controller.signal.aborted) setHtml(text);
-    });
-    return () => controller.abort();
-  }, [sessionId, revision]);
-  if (!html) return null;
+  useLayoutEffect(() => {
+    const pane = dialog.current?.closest("[data-for-you-scroll]");
+    if (pane) setCap(Math.max(160, Math.round(pane.clientHeight * DOC_SHARE)));
+  }, [hidden]);
+
+  const own = height ?? 260;
+  const folds = own > cap;
+  const inline = folds && !all ? cap : own;
   return (
-    <div className={maximized ? "my-px h-[302px]" : "my-px"}>
+    <div className={hidden ? "hidden" : ""} style={maximized ? { height: inline + 2 } : undefined}>
       <dialog
         open
         ref={dialog}
@@ -126,40 +172,25 @@ function Interactive({ sessionId, revision, title }: { sessionId: string; revisi
         aria-label={title}
         onCancel={(event) => {
           event.preventDefault();
-          setSize(false);
+          restoreRef.current();
         }}
         // The browser may close the modal itself (Back without fresh activation
         // skips cancel). Our own close() is always followed by show(), so a
         // still-closed dialog here was closed by the browser: bring it back inline.
         onClose={() => {
-          if (!dialog.current!.open) setSize(false);
+          if (!dialog.current!.open) {
+            dialog.current!.show();
+            setZoom(100);
+            opener.current?.focus({ preventScroll: true });
+            onMaximized(false);
+          }
         }}
-        className={`m-0 flex w-full [&:not([open])]:hidden max-w-none flex-col overflow-hidden bg-surface-900 p-0 text-text-secondary ${maximized ? "fixed inset-0 h-dvh max-h-none border-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]" : "static rounded-md border border-surface-700"}`}
+        className={`m-0 flex w-full [&:not([open])]:hidden max-w-none flex-col overflow-hidden p-0 text-text-secondary ${maximized ? "fixed inset-0 h-dvh max-h-none border-0 bg-surface-900 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]" : "static relative rounded-md bg-transparent"}`}
       >
-        <header className="flex h-10 shrink-0 items-center gap-2 bg-white/[.02] text-xs font-medium">
-          <button
-            type="button"
-            aria-controls={id}
-            aria-expanded={open}
-            disabled={maximized}
-            onClick={() => setOpen(!open)}
-            className="flex h-full min-w-0 flex-1 items-center gap-2 px-2.5 enabled:cursor-pointer enabled:hover:bg-surface-800 md:px-3"
-          >
-            <CodeXml size={15} aria-hidden />
-            <span className={maximized ? "max-[370px]:hidden" : ""}>Interactive</span>
-            {!maximized && (
-              <>
-                <span className="ml-auto font-normal">{open ? "Hide" : "Show"}</span>
-                <ChevronDown
-                  size={14}
-                  aria-hidden
-                  className={`motion-safe:transition-transform ${open ? "" : "-rotate-90"}`}
-                />
-              </>
-            )}
-          </button>
-          {maximized && (
-            <div className="flex h-full shrink-0 items-stretch [&>button]:cursor-pointer [&>button]:px-3 [&>button:enabled:hover]:bg-surface-800 [&>button:disabled]:opacity-40">
+        {maximized && (
+          <header className="flex h-10 shrink-0 items-center gap-2 bg-white/[.02] text-xs font-medium">
+            <span className="min-w-0 flex-1 truncate px-3 max-[370px]:hidden">{title}</span>
+            <div className="ml-auto flex h-full shrink-0 items-stretch [&>button]:cursor-pointer [&>button]:px-3 [&>button:enabled:hover]:bg-surface-800 [&>button:disabled]:opacity-40">
               <button type="button" aria-label="Zoom out" disabled={zoom <= 50} onClick={() => setZoom(zoom - 25)}>
                 <Minus size={16} aria-hidden />
               </button>
@@ -176,36 +207,20 @@ function Interactive({ sessionId, revision, title }: { sessionId: string; revisi
                 <Plus size={16} aria-hidden />
               </button>
             </div>
-          )}
-          {open && (
             <button
               type="button"
-              ref={resize}
-              aria-label={maximized ? "Restore preview" : "Maximize preview"}
-              title={maximized ? "Restore preview" : "Maximize preview"}
-              onClick={() => setSize(!maximized)}
+              ref={restoreButton}
+              aria-label="Restore preview"
+              title="Restore preview"
+              onClick={() => restoreRef.current()}
               className="flex h-full cursor-pointer items-center gap-2 border-l border-surface-700 px-3 hover:bg-surface-800 hover:text-text-primary"
             >
-              {maximized ? (
-                <>
-                  <Minimize2 size={16} aria-hidden />
-                  Restore
-                </>
-              ) : (
-                <Maximize2 size={16} aria-hidden />
-              )}
+              <Minimize2 size={16} aria-hidden />
+              Restore
             </button>
-          )}
-        </header>
-        <div
-          id={id}
-          inert={!open}
-          className={
-            maximized
-              ? "grid min-h-0 flex-1 grid-rows-[1fr]"
-              : `grid motion-safe:transition-[grid-template-rows] motion-safe:duration-[240ms] motion-safe:ease-out ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`
-          }
-        >
+          </header>
+        )}
+        <div className={maximized ? "grid min-h-0 flex-1 grid-rows-[1fr]" : "relative"}>
           <div
             className={
               zoom > 100 ? "min-h-0 min-w-0 overflow-auto overscroll-contain" : "min-h-0 min-w-0 overflow-hidden"
@@ -213,27 +228,44 @@ function Interactive({ sessionId, revision, title }: { sessionId: string; revisi
           >
             <iframe
               style={
-                zoom === 100
-                  ? undefined
-                  : {
-                      transform: `scale(${zoom / 100})`,
-                      transformOrigin: "top left",
-                      // Give a reduced document enough layout space to fill the viewer.
-                      width: zoom < 100 ? `${10000 / zoom}%` : undefined,
-                      height: zoom < 100 ? `${10000 / zoom}%` : undefined,
-                    }
+                maximized
+                  ? zoom === 100
+                    ? undefined
+                    : {
+                        transform: `scale(${zoom / 100})`,
+                        transformOrigin: "top left",
+                        // Give a reduced document enough layout space to fill the viewer.
+                        width: zoom < 100 ? `${10000 / zoom}%` : undefined,
+                        height: zoom < 100 ? `${10000 / zoom}%` : undefined,
+                      }
+                  : { height: inline }
               }
               ref={frame}
               title={title}
               src="/assets/for-you.html"
               sandbox="allow-scripts"
               referrerPolicy="no-referrer"
-              className={`block ${maximized ? "h-full" : "h-[260px]"} w-full border-0 border-t border-surface-700 ${open ? "" : "invisible"}`}
+              className={`block w-full border-0 ${maximized ? "h-full" : ""}`}
               onLoad={(event) => event.currentTarget.contentWindow?.postMessage(html, "*")}
             />
           </div>
+          {!maximized && folds && !all && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-surface-850 to-transparent"
+            />
+          )}
         </div>
       </dialog>
+      {!maximized && folds && (
+        <button
+          type="button"
+          onClick={() => setAll(!all)}
+          className="mt-1 cursor-pointer rounded px-1.5 py-0.5 font-mono text-[11px] text-text-secondary hover:bg-surface-800 hover:text-text-primary"
+        >
+          {all ? "Show less" : "Show all"}
+        </button>
+      )}
     </div>
   );
 }
@@ -249,6 +281,8 @@ function Item({
   onDraft,
   onAnswer,
   onClose,
+  compact,
+  onOpen,
 }: {
   item: GlobalForYouItem;
   readOnly?: boolean;
@@ -261,8 +295,27 @@ function Item({
   onDraft: (text: string) => void;
   onAnswer: (text: string) => Promise<string | null>;
   onClose: (how: "seen" | "done") => Promise<string | null>;
+  /** A Global row: two lines until he opens it. */
+  compact?: boolean;
+  onOpen?: () => void;
 }) {
   const sessionId = item.session_id;
+  const opener = useRef<HTMLButtonElement>(null);
+  const [maximized, setMaximized] = useState(false);
+  const [html, setHtml] = useState<{ revision: string; text: string } | null>(null);
+  // A document mounts once its card is first open, then keeps its state while the card folds to a row.
+  const [shown, setShown] = useState(!compact);
+  if (!compact && !shown) setShown(true);
+  const revision = !gone && shown ? item.html_revision : null;
+  useEffect(() => {
+    if (!revision) return;
+    const controller = new AbortController();
+    void getForYouHtml(sessionId, revision, controller.signal).then((text) => {
+      if (!controller.signal.aborted) setHtml(text ? { revision, text } : null);
+    });
+    return () => controller.abort();
+  }, [sessionId, revision]);
+  const docHtml = html && revision === html.revision ? html.text : null;
   const score = global ? item.global_score : item.score;
   const [draft, setDraftState] = useState(savedDraft);
   const setDraft = (text: string) => {
@@ -306,6 +359,48 @@ function Item({
       pasted.clear();
     }
   };
+  const doc = docHtml ? (
+    <Interactive
+      key={revision}
+      html={docHtml}
+      title={item.line}
+      hidden={compact}
+      maximized={maximized}
+      onMaximized={setMaximized}
+      opener={opener}
+    />
+  ) : null;
+  if (compact)
+    return (
+      <li
+        data-testid="for-you-item"
+        data-compact="true"
+        style={{ order, display: order === undefined ? "none" : undefined }}
+        data-state={item.state}
+        className={`rounded-md border-l-[3px] bg-surface-850/60 ${kind.border}`}
+      >
+        <button
+          type="button"
+          aria-expanded={false}
+          onClick={onOpen}
+          className="flex w-full cursor-pointer flex-col gap-0.5 rounded-md px-3 py-1.5 text-left hover:bg-surface-800"
+        >
+          <span className="flex w-full items-center gap-1.5 whitespace-nowrap font-mono text-[11px] text-text-dim">
+            <span className="sr-only">{kind.label}</span>
+            <span className={`text-xs ${kind.text}`}>{score}</span>
+            <span className="truncate text-text-secondary">{item.session_title}</span>
+            {item.n > 0 && <span>#{item.n}</span>}
+            {item.html_revision && <CodeXml size={12} role="img" aria-label="Has a document" />}
+            {draft && <span className="text-status-waiting">Draft</span>}
+            <time dateTime={item.posted_at} title={timeOf(item.posted_at)} className="ml-auto">
+              {ago(item.posted_at, now)}
+            </time>
+          </span>
+          <span className="w-full truncate text-[13px] text-text-primary">{item.line}</span>
+        </button>
+        {doc}
+      </li>
+    );
   return (
     <li
       data-testid="for-you-item"
@@ -314,7 +409,7 @@ function Item({
       data-gone={gone ? "true" : undefined}
       className={`flex flex-col gap-2 rounded-lg border border-l-[3px] bg-surface-850/60 px-3.5 py-3 ${kind.border} ${needs ? "border-y-status-error/40 border-r-status-error/40" : "border-y-surface-700/60 border-r-surface-700/60"}`}
     >
-      <div className="flex min-h-6 items-center gap-1.5 whitespace-nowrap">
+      <div className="sticky top-0 z-[1] -mx-3.5 -mt-3 flex min-h-6 items-center gap-1.5 whitespace-nowrap rounded-t-lg bg-surface-850 px-3.5 pt-3 pb-1">
         <span className="sr-only">{kind.label}</span>
         <a
           href={`/session/${encodeURIComponent(sessionId)}`}
@@ -356,6 +451,18 @@ function Item({
         <time dateTime={item.posted_at} title={timeOf(item.posted_at)} className="font-mono text-[11px] text-text-dim">
           {ago(item.posted_at, now)}
         </time>
+        {docHtml && (
+          <button
+            type="button"
+            ref={opener}
+            aria-label="Maximize preview"
+            title="Maximize preview"
+            onClick={() => setMaximized(true)}
+            className="cursor-pointer rounded p-1 text-text-secondary hover:bg-surface-800 hover:text-text-primary"
+          >
+            <Maximize2 size={14} aria-hidden />
+          </button>
+        )}
         {!readOnly && !needs && (
           <button
             type="button"
@@ -368,10 +475,8 @@ function Item({
         )}
       </div>
       <div className="break-words text-[14px] font-semibold leading-snug text-text-primary">{item.line}</div>
-      {item.body && <Body text={item.body} foldable={!needs} />}
-      {!gone && item.html_revision && (
-        <Interactive key={item.html_revision} sessionId={sessionId} revision={item.html_revision} title={item.line} />
-      )}
+      {item.body && <Body text={item.body} foldable={!needs || !!item.html_revision} />}
+      {doc}
       {answers && !readOnly && (
         <div className="mt-1 flex flex-col gap-1.5">
           {(item.options ?? []).map((option) => (
@@ -733,6 +838,14 @@ export function ForYouPane({
   ];
   // Moving iframe nodes resets their documents. Change the visual order inside one list.
   const positions = new Map(visible.map((i, index) => [identity(i), index * 2 + 1]));
+  // Global is rows with one open card; answering or closing it opens the one after it.
+  const [allOpen, setAllOpen] = useState(() => safeGetItem(ALL_OPEN_KEY) === "1");
+  const [opened, setOpened] = useState<{ key: string; at: number } | null>(null);
+  const visibleKeys = visible.map(identity);
+  const expanded =
+    opened && visibleKeys.includes(opened.key)
+      ? opened.key
+      : visibleKeys[Math.min(opened?.at ?? 0, visibleKeys.length - 1)];
   const drop = (item: GlobalForYouItem) => {
     version.current++;
     clearForYouDraft(item.session_id, item.posted_at);
@@ -763,6 +876,21 @@ export function ForYouPane({
           );
         })}
       </div>
+      {global && (
+        <div className="-mt-1 flex shrink-0 justify-end px-3 pb-1">
+          <button
+            type="button"
+            aria-pressed={allOpen}
+            onClick={() => {
+              safeSetItem(ALL_OPEN_KEY, allOpen ? "0" : "1");
+              setAllOpen(!allOpen);
+            }}
+            className={`cursor-pointer rounded px-2 py-0.5 text-xs ${allOpen ? "bg-surface-800 text-text-primary" : "text-text-secondary hover:bg-surface-850"}`}
+          >
+            All open
+          </button>
+        </div>
+      )}
       {!readOnly && (
         <div className="max-h-[30%] shrink-0 overflow-y-auto px-3">
           <ReceiptList
@@ -774,6 +902,7 @@ export function ForYouPane({
       )}
       <div
         ref={scroll}
+        data-for-you-scroll
         onScroll={(e) => offsets.current.set(view, e.currentTarget.scrollTop)}
         className="min-h-0 flex-1 overflow-y-auto px-3 pb-3"
       >
@@ -827,6 +956,8 @@ export function ForYouPane({
                     gone={isGone}
                     order={positions.get(key)}
                     global={global}
+                    compact={global && !allOpen && key !== expanded}
+                    onOpen={() => setOpened({ key, at: visibleKeys.indexOf(key) })}
                     readOnly={readOnly}
                     savedDraft={drafts.get(key) ?? ""}
                     now={now}

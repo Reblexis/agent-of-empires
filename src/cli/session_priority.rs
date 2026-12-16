@@ -1234,6 +1234,30 @@ mod tests {
 
 #[derive(clap::Subcommand)]
 pub enum ForYouCommands {
+    /// Add a card: one block of information or one thing he must answer or do
+    Add {
+        /// The score, 0 to 10
+        #[arg(value_parser = clap::value_parser!(u8).range(0..=10))]
+        score: u8,
+        /// The line: the card's heading, standing alone
+        #[arg(required = true)]
+        line: Vec<String>,
+        /// answer (Needs you) or info (For you)
+        #[arg(long, value_enum)]
+        state: crate::session::priority::SessionState,
+        /// The card's body (markdown)
+        #[arg(long, conflicts_with = "body_file")]
+        body: Option<String>,
+        /// Read the card's body from this file (`-` for stdin)
+        #[arg(long)]
+        body_file: Option<std::path::PathBuf>,
+        /// Attach a self-contained UTF-8 HTML file up to 2 MiB
+        #[arg(long)]
+        html_file: Option<std::path::PathBuf>,
+        /// An answer choice (repeat for each)
+        #[arg(long = "option")]
+        options: Vec<String>,
+    },
     /// List this profile's open cards in Global order as JSON (Daily goals only)
     Global,
     /// Set a Global score without changing the local score (Daily goals only)
@@ -1301,6 +1325,68 @@ pub struct ForYouArgs {
     session: Option<String>,
     #[command(subcommand)]
     command: Option<ForYouCommands>,
+}
+
+fn read_body(body: Option<String>, file: Option<std::path::PathBuf>) -> Result<Option<String>> {
+    use anyhow::Context;
+    Ok(match file {
+        Some(path) if path.as_os_str() == "-" => {
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut text)?;
+            Some(text)
+        }
+        Some(path) => Some(
+            std::fs::read_to_string(&path)
+                .with_context(|| format!("cannot read {}", path.display()))?,
+        ),
+        None => body,
+    })
+}
+
+fn read_html(path: &std::path::Path) -> Result<String> {
+    use anyhow::Context;
+    use std::io::Read;
+    let mut html = String::new();
+    std::fs::File::open(path)?
+        .take(crate::session::for_you::HTML_LIMIT as u64 + 1)
+        .read_to_string(&mut html)
+        .with_context(|| format!("cannot read {} as UTF-8", path.display()))?;
+    Ok(html)
+}
+
+#[derive(clap::Args)]
+pub struct DoneArgs {
+    /// Session ID or title. Defaults to `$AOE_INSTANCE_ID`.
+    #[arg(long)]
+    session: Option<String>,
+}
+
+/// `aoe session done`: the task is complete and the session can be closed.
+/// Spec: docs/guides/session-for-you.md, "What the session runs".
+pub fn run_done(profile: &str, args: DoneArgs) -> Result<()> {
+    let env_id = std::env::var(crate::tmux::env::AOE_INSTANCE_ID_KEY).ok();
+    let (title, _) = set_priority(
+        profile,
+        "0",
+        Some(priority::SessionState::Done),
+        priority::AskInput {
+            kind: None,
+            text: None,
+            objective: None,
+            link: None,
+            value: None,
+            minutes: None,
+            due: None,
+            options: &[],
+            page: false,
+        },
+        None,
+        None,
+        args.session.as_deref(),
+        env_id.as_deref(),
+    )?;
+    println!("✓ '{title}' is done");
+    Ok(())
 }
 
 /// `aoe session for-you`: list, update, drop or re-score the session's open For you
@@ -1371,18 +1457,7 @@ pub fn run_for_you(profile: &str, args: ForYouArgs) -> Result<()> {
                 .split_whitespace()
                 .collect::<Vec<_>>()
                 .join(" ");
-            let body = match body_file {
-                Some(path) if path.as_os_str() == "-" => {
-                    let mut text = String::new();
-                    std::io::Read::read_to_string(&mut std::io::stdin(), &mut text)?;
-                    Some(text)
-                }
-                Some(path) => Some(
-                    std::fs::read_to_string(&path)
-                        .with_context(|| format!("cannot read {}", path.display()))?,
-                ),
-                None => body,
-            };
+            let body = read_body(body, body_file)?;
             let change = for_you::Change {
                 line: (!line.is_empty()).then_some(line),
                 body: body.map(|b| b.trim().to_string()),
@@ -1403,17 +1478,7 @@ pub fn run_for_you(profile: &str, args: ForYouArgs) -> Result<()> {
             {
                 anyhow::bail!("name what to change: a line, --body, --body-file, --html-file, --state, --score or --option");
             }
-            let html = html_file
-                .map(|path| -> Result<_> {
-                    use std::io::Read;
-                    let mut html = String::new();
-                    std::fs::File::open(&path)?
-                        .take(for_you::HTML_LIMIT as u64 + 1)
-                        .read_to_string(&mut html)
-                        .with_context(|| format!("cannot read {} as UTF-8", path.display()))?;
-                    Ok(html)
-                })
-                .transpose()?;
+            let html = html_file.as_deref().map(read_html).transpose()?;
             let before = for_you::update_in(&root, &id, |items| {
                 if let Some(html) = html {
                     for_you::edit_html(&root, &id, items, number, &html)?;
@@ -1421,6 +1486,58 @@ pub fn run_for_you(profile: &str, args: ForYouArgs) -> Result<()> {
                 for_you::edit(items, number, change)
             })??;
             println!("Updated: {before}");
+        }
+        Some(ForYouCommands::Add {
+            score,
+            line,
+            state,
+            body,
+            body_file,
+            html_file,
+            options,
+        }) => {
+            use crate::session::priority::SessionState;
+            anyhow::ensure!(
+                state != SessionState::Done,
+                "a card is answer or info; mark the session done with `aoe session done`"
+            );
+            let line = line
+                .join(" ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            anyhow::ensure!(!line.is_empty(), "a card needs its line");
+            let body = read_body(body, body_file)?.map(|b| b.trim().to_string());
+            let html = html_file.as_deref().map(read_html).transpose()?;
+            let item = for_you::Item {
+                posted_at: now,
+                n: 0,
+                state,
+                score,
+                global_override: None,
+                line,
+                options,
+                // Never the turn's reply: an added card says what it is given.
+                body: Some(body.unwrap_or_default()),
+                html_revision: None,
+                closed: None,
+            };
+            let added = for_you::update_in(&root, &id, |items| -> Result<Option<u32>> {
+                if !for_you::add(items, item) {
+                    return Ok(None);
+                }
+                let n = items.last().map(|i| i.n).unwrap_or(0);
+                if let Some(html) = html {
+                    for_you::edit_html(&root, &id, items, n, &html)?;
+                }
+                Ok(Some(n))
+            })??;
+            match added {
+                Some(n) => println!("Added #{n}"),
+                None => println!(
+                    "An open card already says this, or it is info scored 0: nothing was added"
+                ),
+            }
         }
         Some(ForYouCommands::Score { number, score }) => {
             let line =
