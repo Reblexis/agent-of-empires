@@ -58,9 +58,91 @@ pub struct Item {
 }
 
 impl Item {
+    /// A turn's mark (an empty line) is not a card until [`settle`] gives it one.
     pub fn is_open(&self) -> bool {
-        self.closed.is_none()
+        self.closed.is_none() && !self.is_mark()
     }
+
+    fn is_mark(&self) -> bool {
+        self.closed.is_none() && self.line.is_empty()
+    }
+}
+
+/// A call with a state and no line marks its turn: the turn's NEEDS YOU box,
+/// if any, becomes the card once the reply is known ([`settle`]). A later
+/// mark in the same turn replaces it. Spec: docs/guides/session-for-you.md,
+/// "What the session runs".
+pub fn mark_turn(items: &mut Vec<Item>, state: SessionState, score: u8, now: DateTime<Utc>) {
+    items.retain(|i| !i.is_mark());
+    if state == SessionState::Done {
+        return;
+    }
+    number(items);
+    let n = next_number(items);
+    items.push(Item {
+        posted_at: now,
+        n,
+        state: SessionState::Answer,
+        score,
+        global_override: None,
+        line: String::new(),
+        options: Vec::new(),
+        body: None,
+        html_revision: None,
+        closed: None,
+    });
+}
+
+/// Fill in the replies that ended their turns (`reply` of a posting time, as
+/// [`super::reading::reply_after`] gives it). A mark whose reply ends in a
+/// NEEDS YOU box becomes that card, unless an open card already says it; any
+/// other finished mark is removed.
+pub fn settle(items: &mut Vec<Item>, reply: impl Fn(DateTime<Utc>) -> Option<String>) {
+    for item in items
+        .iter_mut()
+        .filter(|i| i.closed.is_none() && i.body.is_none())
+    {
+        item.body = reply(item.posted_at);
+    }
+    let finished: Vec<DateTime<Utc>> = items
+        .iter()
+        .filter(|i| i.is_mark() && i.body.is_some())
+        .map(|i| i.posted_at)
+        .collect();
+    for at in finished {
+        let Some(pos) = items.iter().position(|i| i.posted_at == at && i.is_mark()) else {
+            continue;
+        };
+        let mut mark = items.remove(pos);
+        if let Some(line) = mark.body.as_deref().and_then(needs_you_box) {
+            mark.line = line;
+            if !repeats(items, &mark) {
+                items.insert(pos, mark);
+            }
+        }
+    }
+}
+
+/// The first line of the reply's last NEEDS YOU box (the global prompt's
+/// closing box), at most 300 characters.
+pub fn needs_you_box(reply: &str) -> Option<String> {
+    fn quoted(l: &str) -> Option<&str> {
+        l.trim_start().strip_prefix('>').map(str::trim)
+    }
+    let lines: Vec<&str> = reply.lines().collect();
+    let start = lines.iter().rposition(|l| {
+        quoted(l).is_some_and(|q| {
+            q.trim_start_matches(|c: char| !c.is_alphanumeric())
+                .to_uppercase()
+                .starts_with("NEEDS YOU")
+        })
+    })?;
+    let first = lines[start + 1..]
+        .iter()
+        .map_while(|l| quoted(l))
+        .find(|q| !q.is_empty())?;
+    let line: String = first.split_whitespace().collect::<Vec<_>>().join(" ");
+    Some(line.chars().take(300).collect())
 }
 
 /// An `info` scored 0 says nothing is worth the user's time, so it adds nothing.
@@ -69,10 +151,11 @@ pub fn worth_adding(state: SessionState, score: u8) -> bool {
 }
 
 /// Add a new item; the same state and line still open adds nothing and takes
-/// the new score. A later item never closes an earlier one: an item stays until
+/// the new score. A mark of this turn goes: the turn made its own card. A later item never closes an earlier one: an item stays until
 /// it is seen, answered or dropped. Only the newest `MAX_ITEMS` are kept.
 /// Returns whether anything was added. Spec: docs/guides/session-for-you.md.
 pub fn add(items: &mut Vec<Item>, new: Item) -> bool {
+    items.retain(|i| !i.is_mark());
     if !worth_adding(new.state, new.score) {
         return false;
     }
@@ -285,7 +368,7 @@ pub fn listing(items: &[Item]) -> String {
         return "For you: no open items".into();
     }
     let mut out = format!(
-        "For you: {} open item(s). Each stays until he answers or clears it, or you take it out as addressed. Nothing new: add no line. \
+        "For you: {} open item(s). Each stays until he answers or clears it, or you take it out as addressed. Nothing new: add no line; a NEEDS YOU box ending your reply still becomes a card unless an open card says it. \
          Numbers never change. Addressed or no longer matters: `aoe session for-you addressed <n>...`; facts changed: \
          `aoe session for-you update <n> [\"<line>\"] [--body-file <md>] [--html-file <html>] [--state ..] [--score ..]`; `aoe session for-you score <n> <0-10>`:",
         open.len()
@@ -424,8 +507,7 @@ pub(crate) fn rank_in(
 pub(crate) fn open_cards(root: &Path, owner: &Instance) -> Result<Vec<Item>> {
     use super::{reading, Status};
     let mut cards = load_in(root, &owner.id)?;
-    cards.retain(Item::is_open);
-    if cards.iter().any(|i| i.body.is_none()) {
+    if cards.iter().any(|i| i.closed.is_none() && i.body.is_none()) {
         if let Some(path) = reading::transcript_of(owner) {
             let text = reading::tail_text(&path);
             let turn_over = !matches!(
@@ -433,13 +515,15 @@ pub(crate) fn open_cards(root: &Path, owner: &Instance) -> Result<Vec<Item>> {
                 Status::Running | Status::Starting | Status::Creating
             );
             cards = update_in(root, &owner.id, |items| {
-                for item in items.iter_mut().filter(|i| i.is_open() && i.body.is_none()) {
-                    item.body = reading::reply_after(&owner.tool, &text, item.posted_at, turn_over);
-                }
+                settle(items, |at| {
+                    reading::reply_after(&owner.tool, &text, at, turn_over)
+                });
                 items.iter().filter(|i| i.is_open()).cloned().collect()
             })?;
+            return Ok(cards);
         }
     }
+    cards.retain(Item::is_open);
     Ok(cards)
 }
 
@@ -532,6 +616,57 @@ mod tests {
             closed: None,
             n: 0,
         }
+    }
+
+    #[test]
+    fn an_ask_left_only_in_the_reply_box_still_reaches_for_you() {
+        let needs = "Built it.\n\n> **\u{25b6} NEEDS YOU**\n> Publish 674 via Daily goals?\n> It has the board.";
+        let cases = [
+            // (open card before, the reply, the cards after)
+            (None, Some(needs), vec!["Publish 674 via Daily goals?"]),
+            (None, Some("> **\u{25cf} FOR YOU**\n> 675 builds."), vec![]),
+            (None, Some("Done, no box."), vec![]),
+            (
+                Some("Publish 674 via Daily goals"),
+                Some(needs),
+                vec!["Publish 674 via Daily goals"],
+            ),
+            (
+                Some("Approve the ad budget"),
+                Some(needs),
+                vec!["Publish 674 via Daily goals?", "Approve the ad budget"],
+            ),
+            // The turn is still running: nothing shows yet.
+            (None, None, vec![]),
+        ];
+        for (before, reply, after) in cases {
+            let mut items: Vec<Item> = before
+                .map(|l| item(0, SessionState::Answer, 5, l))
+                .into_iter()
+                .collect();
+            mark_turn(&mut items, SessionState::Info, 2, t(5));
+            mark_turn(&mut items, SessionState::Answer, 6, t(10));
+            settle(&mut items, |at| {
+                (at == t(10)).then(|| reply.map(str::to_string)).flatten()
+            });
+            assert_eq!(open_lines(&items), after, "{reply:?}");
+            assert_eq!(
+                items
+                    .iter()
+                    .filter(|i| i.closed.is_none() && i.body.is_none() && i.line.is_empty())
+                    .count(),
+                usize::from(reply.is_none()),
+                "{reply:?}: one mark per turn"
+            );
+        }
+        // A card the turn made itself replaces its mark, and a done turn marks nothing.
+        let mut items = Vec::new();
+        mark_turn(&mut items, SessionState::Answer, 6, t(1));
+        add(&mut items, item(2, SessionState::Answer, 6, "Merge it?"));
+        mark_turn(&mut items, SessionState::Done, 0, t(3));
+        settle(&mut items, |_| Some(needs.to_string()));
+        assert_eq!(open_lines(&items), vec!["Merge it?"]);
+        assert_eq!(items.len(), 1);
     }
 
     #[test]
