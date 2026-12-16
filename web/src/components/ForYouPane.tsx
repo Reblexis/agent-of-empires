@@ -145,6 +145,8 @@ function Interactive({
     function listen(event: MessageEvent) {
       if (!frame.current || event.source !== frame.current.contentWindow) return;
       if (event.data === "restore-preview") restoreRef.current();
+      // Full screen reflows the document; its inline height stays as reserved until restore.
+      else if (dialog.current?.matches(":modal")) return;
       else if (event.data && typeof event.data === "object" && Number.isFinite(event.data.previewHeight)) {
         setHeight(Math.max(40, Math.min(event.data.previewHeight as number, 20000)));
       }
