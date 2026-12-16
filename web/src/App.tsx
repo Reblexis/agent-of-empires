@@ -158,7 +158,6 @@ import { visibleToFullIndex, type DropTarget } from "./components/paneDnd";
 import { BackgroundAgentsPanel } from "./components/acp/BackgroundAgentsPanel";
 import { TimelinePane } from "./components/TimelinePane";
 import { TaskInfoPane } from "./components/TaskInfoPane";
-import { AgentInputPane } from "./components/AgentInputPane";
 import { ForYouPane } from "./components/ForYouPane";
 import { nextAskId } from "./lib/inbox";
 import { AskPage } from "./components/AskPage";
@@ -719,7 +718,7 @@ function AppContent({
   const [serverAbout, setServerAbout] = useState<ServerAbout | null>(null);
   const tabAvailable = useCallback(
     (id: string) =>
-      ((id !== "timeline" && id !== "foryou" && id !== "taskinfo" && id !== "input") || !serverAbout?.cityhall_mode) &&
+      ((id !== "timeline" && id !== "foryou" && id !== "taskinfo") || !serverAbout?.cityhall_mode) &&
       (!id.startsWith("plugin:") || pluginPaneById.has(id)),
     [pluginPaneById, serverAbout?.cityhall_mode],
   );
@@ -840,7 +839,7 @@ function AppContent({
   const [rightPanelView, setRightPanelView] = useState<RightPanelView>(() => {
     const saved = currentPane(safeGetItem("aoe-mobile-panel") ?? "");
     return saved &&
-      (["agent", "diff", "files", "paired", "agents", "timeline", "taskinfo", "foryou", "input"].includes(saved) ||
+      (["agent", "diff", "files", "paired", "agents", "timeline", "taskinfo", "foryou"].includes(saved) ||
         isPluginPaneId(saved))
       ? (saved as RightPanelView)
       : "agent";
@@ -922,7 +921,7 @@ function AppContent({
     return task == null ? null : taskLabel(task, taskTitles);
   }, [activeSession, sessions, taskTitles]);
   const allPaneIds: string[] = [
-    ...(caps.cityhall ? [] : ["foryou", "taskinfo", "timeline", "input"]),
+    ...(caps.cityhall ? [] : ["foryou", "taskinfo", "timeline"]),
     // CityHall client mode hides the code-inspection panes (diff, files) and
     // the terminal (plus plugin panes below) so only the composer + structured
     // view remain. See #7.
@@ -1036,8 +1035,7 @@ function AppContent({
     rightPanelView === "agents" ||
     rightPanelView === "timeline" ||
     rightPanelView === "taskinfo" ||
-    rightPanelView === "foryou" ||
-    rightPanelView === "input";
+    rightPanelView === "foryou";
   if (
     sessionsLoaded &&
     (isGatedBuiltinView || (isPluginPaneId(rightPanelView) && pluginPages !== null)) &&
@@ -2054,8 +2052,6 @@ function AppContent({
             queued={sessions.find((x) => x.id === activeSessionId)?.queued_messages}
           />
         );
-      if (id === "input")
-        return <AgentInputPane key={activeSessionId ?? "none"} sessionId={activeSessionId} sessions={sessions} />;
       if (id === "taskinfo")
         return (
           <TaskInfoPane
