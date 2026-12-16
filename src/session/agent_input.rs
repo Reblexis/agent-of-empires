@@ -311,7 +311,11 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn sources(tool: &str, lines: &[Value], sends: &HashMap<String, Option<String>>) -> Vec<String> {
+    fn sources(
+        tool: &str,
+        lines: &[Value],
+        sends: &HashMap<String, Option<String>>,
+    ) -> Vec<String> {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("t.jsonl");
         let body: String = lines.iter().map(|l| format!("{l}\n")).collect();
@@ -386,7 +390,10 @@ mod tests {
             msg("developer", &["You are Codex"]),
             msg(
                 "user",
-                &["# AGENTS.md instructions for /x", "<environment_context>cwd</environment_context>"],
+                &[
+                    "# AGENTS.md instructions for /x",
+                    "<environment_context>cwd</environment_context>",
+                ],
             ),
             msg("user", &["fix the bug"]),
             msg("assistant", &["done"]),

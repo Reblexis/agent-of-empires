@@ -1,7 +1,7 @@
 //! Session management module
 
-pub(crate) mod anchored_fs;
 pub mod agent_input;
+pub(crate) mod anchored_fs;
 pub mod artifacts;
 pub mod attach_project;
 pub(crate) mod automated_delivery;
