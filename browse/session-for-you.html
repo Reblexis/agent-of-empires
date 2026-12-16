@@ -359,21 +359,17 @@ kind and score. A card whose asks were answered or got cards of their
 own is refreshed this way, not re-posted.</li>
 </ul>
 <p>Viktor, 2026-12-09: "ok but then cant you then refresh the cards
-correspondingly", and "all the cards should be editable fully".</p>
-<ul>
-<li><code>addressed</code> takes the items out of the queue, closed as
+correspondingly", and "all the cards should be editable fully". -
+<code>addressed</code> takes the items out of the queue, closed as
 addressed and kept in the history; <code>restore</code> opens an item
-closed as addressed again, with its number, time and body.</li>
-<li>What the call prints after the items names <code>update</code>,
-<code>addressed</code> and <code>score</code>.</li>
-<li>A number that names no open item changes nothing and the command
-fails; <code>addressed</code> with several numbers changes all or
-none.</li>
-<li>The call prints the open items in the order they show, each with its
-number as <code>#n</code>. The commands default to the session in
-<code>$AOE_INSTANCE_ID</code>;
-<code>--session &lt;id or title&gt;</code> names another.</li>
-</ul>
+closed as addressed again, with its number, time and body. - What the
+call prints after the items names <code>update</code>,
+<code>addressed</code> and <code>score</code>. - A number that names no
+open item changes nothing and the command fails; <code>addressed</code>
+with several numbers changes all or none. - The call prints the open
+items in the order they show, each with its number as <code>#n</code>.
+The commands default to the session in <code>$AOE_INSTANCE_ID</code>;
+<code>--session &lt;id or   title&gt;</code> names another.</p>
 <h2 id="an-item">An item</h2>
 <ul>
 <li><strong>Kind</strong>: <code>answer</code> shows as <strong>Needs
@@ -408,14 +404,16 @@ preserve its state. In Global and This session, Maximize preview fills
 the available screen. The expanded toolbar zooms only the document, from
 50% to 300% in 25-point steps. Scroll to reach magnified content. The
 percentage resets zoom to 100%. Restore or Escape returns to the same
-card and scroll position at inline size, even from inside the preview.
-Only the expanded viewer can request its own restoration. Resizing keeps
-the running document and reply draft intact and never sends a reply or
-marks the card Seen. Replies and card actions remain outside it, usable
-even when the document fails. Inline styles, scripts, SVG, canvas and
-embedded data work in a sandbox without dashboard access, persistent
-browser storage, network resources, form submission, popups or outer
-navigation.</p>
+card and scroll position at inline size, even from inside the preview. A
+close the browser makes itself, such as the phone's Back gesture,
+returns it inline too. Once the preview is inline, every click and tap
+reaches the dashboard again. Only the expanded viewer can request its
+own restoration. Resizing keeps the running document and reply draft
+intact and never sends a reply or marks the card Seen. Replies and card
+actions remain outside it, usable even when the document fails. Inline
+styles, scripts, SVG, canvas and embedded data work in a sandbox without
+dashboard access, persistent browser storage, network resources, form
+submission, popups or outer navigation.</p>
 <h2 id="pictures-in-an-item">Pictures in an item</h2>
 <p>The body is markdown, and the queue draws what a session wants to
 show:</p>
@@ -470,7 +468,7 @@ is empty, and otherwise held in the session's send queue until that
 input is empty. Your terminal draft is never touched. Answers arrive in
 the order you sent them. Two cards keep separate answers even when the
 text matches. While any are held, the queue says so at its top:
-<code>N message(s) wait until the terminal input is empty</code>.</li>
+<code>N message(s)   wait until the terminal input is empty</code>.</li>
 <li><strong>A Codex session takes the answer as one delivery.</strong>
 An answer to a Codex session goes into its native input with a delivery
 ID fixed by the item, so sending the same item's answer again, after a
@@ -526,6 +524,9 @@ whole. A Needs you item has the answer box and Done; a For you item has
 the answer box and Seen; a Done item has Seen. They are hidden in
 read-only mode.</li>
 </ul>
+<p>A third lane, <strong>Agents</strong>, shows what sessions tell each
+other: see <a
+href="session-for-agent.md#where-it-shows">session-for-agent.md</a>.</p>
 <p>The <a href="session-inbox.md">Inbox</a> keeps its own rules.</p>
 <h2 id="api">API</h2>
 <ul>
@@ -537,7 +538,7 @@ routes.</p></li>
 <li><p><code>GET /api/sessions</code> carries <code>for_you</code> on
 each session: its number of open items.</p></li>
 <li><p><code>GET /api/sessions/{id}/for-you</code>:
-<code>{"items": [{"posted_at", "n", "state", "score", "line", "options", "body"}]}</code>,
+<code>{"items": [{"posted_at", "n", "state",   "score", "line", "options", "body"}]}</code>,
 the open items in order; <code>body</code> is <code>null</code> until
 the turn's reply is found.</p></li>
 <li><p>An attached item includes <code>html_revision</code>.
@@ -554,9 +555,9 @@ checks the original Codex delivery ID and content against the journal
 and native queue or history. It returns queued, received or
 unknown.</p></li>
 <li><p><code>POST /api/sessions/{id}/for-you/close</code> with
-<code>{"posted_at", "how": "seen" | "done" | "answered"}</code>: closes
-that item; <code>400</code> for anything else, <code>404</code> for an
-unknown item.</p></li>
+<code>{"posted_at", "how": "seen" |   "done" | "answered"}</code>:
+closes that item; <code>400</code> for anything else, <code>404</code>
+for an unknown item.</p></li>
 </ul>
 <p>Both POST routes are refused in read-only mode.</p>
 </body>

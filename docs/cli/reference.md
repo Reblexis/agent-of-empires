@@ -62,6 +62,12 @@ This document contains the help content for the `aoe` command-line program.
 * [`aoe session for-you restore`↴](#aoe-session-for-you-restore)
 * [`aoe session for-you update`↴](#aoe-session-for-you-update)
 * [`aoe session for-you score`↴](#aoe-session-for-you-score)
+* [`aoe session for-agent`↴](#aoe-session-for-agent)
+* [`aoe session for-agent add`↴](#aoe-session-for-agent-add)
+* [`aoe session for-agent show`↴](#aoe-session-for-agent-show)
+* [`aoe session for-agent done`↴](#aoe-session-for-agent-done)
+* [`aoe session for-agent reply`↴](#aoe-session-for-agent-reply)
+* [`aoe session for-agent restore`↴](#aoe-session-for-agent-restore)
 * [`aoe session refine`↴](#aoe-session-refine)
 * [`aoe session asks`↴](#aoe-session-asks)
 * [`aoe session inbox-key`↴](#aoe-session-inbox-key)
@@ -539,6 +545,7 @@ Manage session lifecycle (start, stop, attach, etc.)
 * `priority` — Score how soon this session needs you, 0 to 10, or `clear`. An agent runs it at the end of its turn; the Attention sort and the TUI and web rows use it. See docs/guides/session-priority.md
 * `rank` — Override the value, minutes or due of the session's current Inbox ask, so the queue reflects the whole picture rather than the session's own estimate. See docs/guides/session-inbox.md
 * `for-you` — List the session's open For you items, numbered, or drop or re-score them. See docs/guides/session-for-you.md
+* `for-agent` — Post to another session's For agent queue, or read this session's: what other sessions report to it or need from it. See docs/guides/session-for-agent.md
 * `refine` — For the input/output agent: replace fields of a session's current Inbox ask, or merge it into another's. See docs/guides/session-inbox.md
 * `asks` — Print every current Inbox ask as JSON, with its request context
 * `inbox-key` — The Inbox key: the bearer the input/output agent uses on the Inbox API, and nothing else. See docs/guides/session-inbox.md
@@ -1158,6 +1165,107 @@ Give an open item a new score, 0 to 10
 
 * `<NUMBER>` — Item number, as `aoe session for-you` lists it (`#n`)
 * `<SCORE>` — The new score
+
+
+
+## `aoe session for-agent`
+
+Post to another session's For agent queue, or read this session's: what other sessions report to it or need from it. See docs/guides/session-for-agent.md
+
+**Usage:** `aoe session for-agent [OPTIONS] [COMMAND]`
+
+###### **Subcommands:**
+
+* `add` — Post an item into another session's queue
+* `show` — Print one item whole, with its body
+* `done` — Handled: take items out of the queue
+* `reply` — Answer the sender and take the item out
+* `restore` — Put back an item taken out by `done` or by the organizer
+
+###### **Options:**
+
+* `--session <SESSION>` — Session ID or title whose queue to read. Defaults to `$AOE_INSTANCE_ID`
+
+
+
+## `aoe session for-agent add`
+
+Post an item into another session's queue
+
+**Usage:** `aoe session for-agent add [OPTIONS] <TARGET> <SCORE> <LINE>...`
+
+###### **Arguments:**
+
+* `<TARGET>` — The reader: session ID or title
+* `<SCORE>` — How soon the reader should look, 0 to 10
+* `<LINE>` — The item's line; it stands alone
+
+###### **Options:**
+
+* `--state <STATE>` — `answer`: the reader must answer or act; `info`: nothing is needed
+
+  Default value: `info`
+
+  Possible values:
+  - `answer`:
+    It needs the user's answer
+  - `info`:
+    Nothing is needed, but what it found is worth reading
+  - `done`:
+    The task is complete and the session can be closed
+
+* `--body <BODY>` — Markdown detail
+* `--body-file <BODY_FILE>` — Markdown detail from a file, `-` for stdin
+* `--from <FROM>` — A sender that is no session
+
+
+
+## `aoe session for-agent show`
+
+Print one item whole, with its body
+
+**Usage:** `aoe session for-agent show <NUMBER>`
+
+###### **Arguments:**
+
+* `<NUMBER>`
+
+
+
+## `aoe session for-agent done`
+
+Handled: take items out of the queue
+
+**Usage:** `aoe session for-agent done <NUMBERS>...`
+
+###### **Arguments:**
+
+* `<NUMBERS>`
+
+
+
+## `aoe session for-agent reply`
+
+Answer the sender and take the item out
+
+**Usage:** `aoe session for-agent reply <NUMBER> <TEXT>...`
+
+###### **Arguments:**
+
+* `<NUMBER>`
+* `<TEXT>`
+
+
+
+## `aoe session for-agent restore`
+
+Put back an item taken out by `done` or by the organizer
+
+**Usage:** `aoe session for-agent restore <NUMBER>`
+
+###### **Arguments:**
+
+* `<NUMBER>`
 
 
 

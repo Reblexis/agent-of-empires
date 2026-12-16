@@ -1168,6 +1168,28 @@ pub struct SessionConfig {
     #[setting(label = "Agent Status Hooks", widget = "toggle", category = "Agents")]
     pub agent_status_hooks: bool,
 
+    /// `aoe send` from one session to another posts into the reader's For agent
+    /// queue instead of its conversation. Off delivers every message directly.
+    #[serde(default)]
+    #[setting(label = "For Agent Send", widget = "toggle", category = "Agents")]
+    pub for_agent_send: bool,
+
+    /// Let a small model re-score each session's For agent queue for what the
+    /// session is doing. Off leaves every queue in sender-score order.
+    #[serde(default = "default_true")]
+    #[setting(label = "For Agent Organizer", widget = "toggle", category = "Agents")]
+    pub for_agent_organizer: bool,
+
+    /// Command the For agent organizer runs: it takes the prompt on stdin and
+    /// prints JSON.
+    #[serde(default = "default_for_agent_organizer_command")]
+    #[setting(
+        label = "For Agent Organizer Command",
+        widget = "text",
+        category = "Agents"
+    )]
+    pub for_agent_organizer_command: String,
+
     /// For agents whose hooks are scoped to a user-selected named agent (e.g.
     /// Kiro's `--agent NAME`), install AoE's status hooks into that agent's own
     /// config file so status detection keeps working, on both host and sandbox
@@ -2098,6 +2120,9 @@ impl Default for SessionConfig {
             claude_inline_tui: false,
             codex_inline_tui: false,
             agent_status_hooks: true,
+            for_agent_send: false,
+            for_agent_organizer: true,
+            for_agent_organizer_command: default_for_agent_organizer_command(),
             merge_hooks_into_selected_agent: true,
             conversation_summary: false,
             smart_rename: true,
@@ -2599,6 +2624,10 @@ pub struct UpdatesConfig {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_for_agent_organizer_command() -> String {
+    "claude -p --model claude-haiku-5-5 --strict-mcp-config".into()
 }
 
 /// Cross-agent sharing of AoE-managed skills. Off by default, and deliberately

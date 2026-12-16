@@ -5065,6 +5065,8 @@
       ],
       "components": [
         "web/src/components/ForYouPane.tsx",
+        "web/src/components/ForAgentLane.tsx",
+        "web/src/lib/useForAgent.ts",
         "web/src/lib/fetchInterceptor.ts",
         "web/src/components/ForYouBody.tsx",
         "web/src/lib/forYouChart.ts",
@@ -5076,7 +5078,7 @@
         "web/src/lib/usePastedImages.ts",
         "web/src/components/AskPage.tsx"
       ],
-      "notes": "Long queues show initial cards first and retain drafts. Empty answer boxes skip layout measurement and cleared drafts shrink. Every field that sends to a session (For you boxes on Needs you and For you items, the ask page, the Read view) takes pasted images as thumbnails and sends their paths. Server and network errors show one inline explanation without a duplicate toast. Queued receipts persist across both views and reloads. Bounded checks pause while hidden and ignore late results after dismissal or profile changes. Checking delivery requires original thread evidence and never resends. Global and This session preserve one card across lanes, even with matching timestamps across owners: items in order, answer and Done close them, read-only hides both; an answer being typed is kept across reloads and when its item leaves the queue; one tap from Read and Terminal on the phone; items grouped by kind, each with its numeric score, and a body's chart, diff and checklist blocks drawn."
+      "notes": "Long queues show initial cards first and retain drafts. Empty answer boxes skip layout measurement and cleared drafts shrink. Every field that sends to a session (For you boxes on Needs you and For you items, the ask page, the Read view) takes pasted images as thumbnails and sends their paths. Server and network errors show one inline explanation without a duplicate toast. Queued receipts persist across both views and reloads. Bounded checks pause while hidden and ignore late results after dismissal or profile changes. Checking delivery requires original thread evidence and never resends. The Agents lane lists each For agent queue read-only, the selected session's first, with rank, sender score, reason and new marks. Global and This session preserve one card across lanes, even with matching timestamps across owners: items in order, answer and Done close them, read-only hides both; an answer being typed is kept across reloads and when its item leaves the queue; one tap from Read and Terminal on the phone; items grouped by kind, each with its numeric score, and a body's chart, diff and checklist blocks drawn."
     }
   ]
 }

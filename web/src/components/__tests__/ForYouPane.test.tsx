@@ -25,6 +25,87 @@ const globalItems = (rows: ForYouItem[], session_id = "s1") =>
     global_score: item.score,
   }));
 const getGlobalForYou = vi.fn(() => Promise.resolve({ items: globalItems(items) }));
+const queues: import("../../lib/api").ForAgentQueue[] = [
+  {
+    session_id: "s2",
+    session_title: "Other block",
+    organized_at: null,
+    items: [
+      {
+        n: 1,
+        posted_at: "2026-12-06T23:30:00Z",
+        from_id: null,
+        from_title: "cron",
+        state: "info",
+        score: 2,
+        rank: null,
+        reason: null,
+        line: "Nightly build green",
+        body: null,
+        new: false,
+      },
+    ],
+    handled: [],
+  },
+  {
+    session_id: "s1",
+    session_title: "Block",
+    organized_at: "2026-12-06T23:50:00Z",
+    items: [
+      {
+        n: 5,
+        posted_at: "2026-12-06T23:45:00Z",
+        from_id: "w1",
+        from_title: "#2904 Livestream",
+        state: "answer",
+        score: 7,
+        rank: null,
+        reason: null,
+        line: "Pick the form",
+        body: "Live or recorded.",
+        new: false,
+      },
+      {
+        n: 6,
+        posted_at: "2026-12-06T23:51:00Z",
+        from_id: "w2",
+        from_title: "#2886 Queue",
+        state: "info",
+        score: 3,
+        rank: 6,
+        reason: "worker of the current task",
+        line: "Started: 5%",
+        body: null,
+        new: true,
+      },
+    ],
+    handled: [
+      {
+        n: 4,
+        posted_at: "2026-12-06T23:40:00Z",
+        from_id: "w2",
+        from_title: "#2886 Queue",
+        state: "info",
+        line: "Brief read",
+        how: "folded",
+        closed_at: "2026-12-06T23:50:00Z",
+        into: 6,
+      },
+      {
+        n: 3,
+        posted_at: "2026-12-06T23:30:00Z",
+        from_id: "w1",
+        from_title: "#2904 Livestream",
+        state: "answer",
+        line: "Which channel?",
+        how: "answered",
+        closed_at: "2026-12-06T23:35:00Z",
+        into: null,
+      },
+    ],
+  },
+];
+const getForAgent = vi.fn(() => Promise.resolve({ queues }));
 const closeForYou = vi.fn((_id: string, _at: string, _how: string) => Promise.resolve(null as string | null));
 const checkForYouReceipt = vi.fn<typeof import("../../lib/api").checkForYouReceipt>(async () => "received");
 const answerForYou = vi.fn<typeof import("../../lib/api").answerForYou>(async () => ({ stage: "sent" }));
@@ -32,6 +113,7 @@ const pasteImage = vi.fn((_id: string) => Promise.resolve("/p/shot one.png" as s
 vi.mock("../../lib/api", () => ({
   checkForYouReceipt: (...args: Parameters<typeof checkForYouReceipt>) => checkForYouReceipt(...args),
   getGlobalForYou: () => getGlobalForYou(),
+  getForAgent: () => getForAgent(),
   closeForYou: (id: string, at: string, how: string) => closeForYou(id, at, how),
   answerForYou: (id: string, at: string, text: string) => answerForYou(id, at, text),
   pasteImage: (id: string) => pasteImage(id),
@@ -484,4 +566,43 @@ it("keeps the refresh deadline through rerenders and never downgrades proof from
   pending.resolve("unknown");
   await advance(0);
   expect(screen.getByText("Received")).toBeTruthy();
+});
+
+it("shows what sessions tell each other in a read-only Agents lane, the selected session's queue first", async () => {
+  render(<ForYouPane sessionId="s1" />);
+  const lane = await screen.findByRole("button", { name: /^Agents\s*3$/ });
+  fireEvent.click(lane);
+  expect(lane.getAttribute("aria-pressed")).toBe("true");
+  const shown = screen.getAllByTestId("for-agent-queue");
+  expect(shown.map((q) => within(q).getAllByRole("link")[0]!.textContent)).toEqual(["Block", "Other block"]);
+  const [ask, report] = within(shown[0]!).getAllByTestId("for-agent-item");
+  expect(ask!.dataset.state).toBe("answer");
+  expect(within(ask!).getByText("Ask")).toBeTruthy();
+  expect(within(ask!).getByText("Live or recorded.")).toBeTruthy();
+  // the organizer's rank shows with the sender's score it replaced, and its reason
+  expect(within(report!).getByLabelText("Priority 6 of 10")).toBeTruthy();
+  expect(within(report!).getByLabelText("Sender's score 3")).toBeTruthy();
+  expect(within(report!).getByTestId("for-agent-reason").textContent).toContain("worker of the current task");
+  expect(within(report!).getByText("new")).toBeTruthy();
+  expect(within(shown[0]!).getByText(/^organized /)).toBeTruthy();
+  // what left the queue stays visible, folded: how, who, what
+  const handled = within(shown[0]!).getByTestId("for-agent-handled");
+  expect(within(handled).getByText("Handled 2")).toBeTruthy();
+  expect(
+    within(handled)
+      .getAllByRole("listitem")
+      .map((row) => row.textContent),
+  ).toEqual([
+    expect.stringMatching(/^folded into #6#2886 Queue#4.*Brief read$/),
+    expect.stringMatching(/^answered#2904 Livestream#3.*Which channel\?$/),
+  ]);
+  expect(within(shown[1]!).queryByTestId("for-agent-handled")).toBeNull();
+  // a sender that is no session is plain text; nothing here answers or closes
+  expect(within(shown[1]!).queryByRole("link", { name: "cron" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Answer" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Seen" })).toBeNull();
+  // back on a For you lane the cards return
+  fireEvent.click(screen.getByText("This session"));
+  expect(screen.queryByTestId("for-agent-queue")).toBeNull();
+  expect(screen.getAllByTestId("for-you-item").length).toBeGreaterThan(0);
 });

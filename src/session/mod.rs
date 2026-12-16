@@ -19,6 +19,7 @@ pub mod conversation_carry;
 pub mod conversation_summary;
 pub mod deletion;
 pub(crate) mod environment;
+pub mod for_agent;
 pub mod for_you;
 pub mod forecast;
 pub mod fork;

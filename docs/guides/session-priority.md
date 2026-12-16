@@ -115,6 +115,8 @@ running session's effective priority is still 0.
   open items for the session to keep current. The call never closes or
   replaces an item; a session takes one out only as addressed; see
   [session-for-you.md](session-for-you.md).
+- **For agent**: the call also prints the session's open
+  [For agent](session-for-agent.md#reading) items, which counts as a read.
 
 ## The session state and its color
 

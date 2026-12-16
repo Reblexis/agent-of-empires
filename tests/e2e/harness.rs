@@ -422,6 +422,8 @@ last_seen_version = "{}"
         for key in remove {
             cmd.env_remove(key);
         }
+        // A suite run from inside an aoe session must not act as that session.
+        cmd.env_remove("AOE_INSTANCE_ID");
         cmd.envs(self.extra_env.iter().map(|(key, value)| (key, value)));
         for key in &self.extra_env_remove {
             cmd.env_remove(key);

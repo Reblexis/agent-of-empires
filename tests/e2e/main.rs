@@ -31,6 +31,7 @@ mod filewatch_config_malformed;
 mod filewatch_config_profile_switch;
 mod filewatch_tui_dynamic_profile;
 mod filewatch_tui_reload;
+mod for_agent_cli;
 mod for_you_cli;
 mod force_remove_tmux_teardown_e2e;
 mod forecast_cli;

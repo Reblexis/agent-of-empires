@@ -156,6 +156,12 @@ pub enum SessionCommands {
     /// See docs/guides/session-for-you.md.
     Done(super::session_priority::DoneArgs),
 
+    /// Post to another session's For agent queue, or read this session's:
+    /// what other sessions report to it or need from it. See
+    /// docs/guides/session-for-agent.md.
+    #[command(name = "for-agent")]
+    ForAgent(super::session_for_agent::ForAgentArgs),
+
     /// For the input/output agent: replace fields of a session's current
     /// Inbox ask, or merge it into another's. See docs/guides/session-inbox.md.
     Refine(super::session_priority::RefineArgs),
@@ -663,6 +669,7 @@ pub async fn run(profile: &str, command: SessionCommands) -> Result<()> {
         SessionCommands::Rank(args) => super::session_priority::run_rank(profile, args).await,
         SessionCommands::ForYou(args) => super::session_priority::run_for_you(profile, args),
         SessionCommands::Done(args) => super::session_priority::run_done(profile, args),
+        SessionCommands::ForAgent(args) => super::session_for_agent::run(profile, args),
         SessionCommands::Refine(args) => super::session_priority::run_refine(profile, args).await,
         SessionCommands::Asks => super::session_priority::run_asks().await,
         SessionCommands::InboxKey(command) => super::session_priority::run_inbox_key(command),
