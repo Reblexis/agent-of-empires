@@ -8,6 +8,17 @@ The Attention sort orders sessions by it, and the TUI and web dashboard show
 the number on each row, so with several sessions ready at once you see which
 one to open first.
 
+## From the For you queue
+
+On the web dashboard and in `GET /api/sessions`, a session with open
+[For you](session-for-you.md) cards takes its priority and state from them:
+`answer` while any open card is a Needs you card, otherwise `info`, at the
+highest open card's score. A session marked done (`aoe session done`) with no
+open Needs you card stays `done`. Archived, snoozed, trashed and dead-pane
+sessions stay at 0 with no state. A session with no open card follows the rest
+of this page. Posting, editing, answering or closing a card changes the row at
+the next poll.
+
 ## Where the number comes from
 
 The agent in the session scores its own ask at the end of its turn, because it

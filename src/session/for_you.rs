@@ -569,8 +569,17 @@ pub(crate) fn global_in(root: &Path, profile: &[Instance]) -> Result<Vec<serde_j
         .collect())
 }
 
-/// Open items per session, for the session list's badge.
-pub fn counts_in(root: &Path) -> std::collections::HashMap<String, usize> {
+/// What a session's open cards say, for its row: how many, the highest
+/// score, and whether one needs him.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Summary {
+    pub open: usize,
+    pub top: u8,
+    pub needs: bool,
+}
+
+/// Open cards per session, for the session list's badge and row.
+pub fn summaries_in(root: &Path) -> std::collections::HashMap<String, Summary> {
     let Ok(entries) = std::fs::read_dir(root) else {
         return Default::default();
     };
@@ -581,18 +590,44 @@ pub fn counts_in(root: &Path) -> std::collections::HashMap<String, usize> {
             let id = name
                 .strip_suffix(".json")
                 .filter(|_| !name.starts_with('.'))?;
-            let n = load_in(root, id)
-                .ok()?
-                .iter()
-                .filter(|i| i.is_open())
-                .count();
-            (n > 0).then(|| (id.to_string(), n))
+            let items = load_in(root, id).ok()?;
+            let open: Vec<&Item> = items.iter().filter(|i| i.is_open()).collect();
+            let summary = Summary {
+                open: open.len(),
+                top: open.iter().map(|i| i.score).max().unwrap_or(0),
+                needs: open.iter().any(|i| i.state == SessionState::Answer),
+            };
+            (summary.open > 0).then(|| (id.to_string(), summary))
         })
         .collect()
 }
 
-pub fn counts() -> std::collections::HashMap<String, usize> {
-    root().map(|r| counts_in(&r)).unwrap_or_default()
+pub fn summaries() -> std::collections::HashMap<String, Summary> {
+    root().map(|r| summaries_in(&r)).unwrap_or_default()
+}
+
+/// A row's priority and state once its open cards are counted: they decide
+/// them, except that a session marked done stays done without a Needs you
+/// card. Spec: docs/guides/session-priority.md, "From the For you queue".
+pub fn derive(
+    priority: u8,
+    signal: Option<super::priority::Signal>,
+    sunk: bool,
+    cards: Option<Summary>,
+) -> (u8, Option<super::priority::Signal>) {
+    use super::priority::Signal;
+    match cards {
+        Some(c) if !sunk && c.open > 0 => {
+            if c.needs {
+                (c.top, Some(Signal::Answer))
+            } else if signal == Some(Signal::Done) {
+                (priority, signal)
+            } else {
+                (c.top, Some(Signal::Info))
+            }
+        }
+        _ => (priority, signal),
+    }
 }
 
 #[cfg(test)]
@@ -667,6 +702,30 @@ mod tests {
         settle(&mut items, |_| Some(needs.to_string()));
         assert_eq!(open_lines(&items), vec!["Merge it?"]);
         assert_eq!(items.len(), 1);
+    }
+
+    #[test]
+    fn a_sessions_row_follows_its_open_cards() {
+        use crate::session::priority::Signal::{Answer, Done, Info, Unset};
+        let cards = |open, top, needs| Some(Summary { open, top, needs });
+        let cases = [
+            // (priority, signal, sunk, cards, expected)
+            (0, Some(Unset), false, cards(2, 7, true), (7, Some(Answer))),
+            (8, Some(Answer), false, cards(1, 3, false), (3, Some(Info))),
+            (0, Some(Done), false, cards(1, 2, false), (0, Some(Done))),
+            (0, Some(Done), false, cards(1, 6, true), (6, Some(Answer))),
+            // Running with a card that needs him: it still needs him.
+            (0, None, false, cards(1, 5, true), (5, Some(Answer))),
+            (0, None, true, cards(1, 9, true), (0, None)),
+            (4, Some(Info), false, None, (4, Some(Info))),
+        ];
+        for (priority, signal, sunk, cards, expected) in cases {
+            assert_eq!(
+                derive(priority, signal, sunk, cards),
+                expected,
+                "{cards:?} {signal:?}"
+            );
+        }
     }
 
     #[test]
@@ -1061,6 +1120,6 @@ mod tests {
             load_in(root, "../x").is_err(),
             "a session id never names another path"
         );
-        assert_eq!(counts_in(root).get("abc123"), Some(&1));
+        assert_eq!(summaries_in(root).get("abc123").map(|s| s.open), Some(1));
     }
 }

@@ -152,6 +152,10 @@ pub enum SessionCommands {
     #[command(name = "for-you")]
     ForYou(super::session_priority::ForYouArgs),
 
+    /// Mark the session done: its task is complete and it can be closed.
+    /// See docs/guides/session-for-you.md.
+    Done(super::session_priority::DoneArgs),
+
     /// For the input/output agent: replace fields of a session's current
     /// Inbox ask, or merge it into another's. See docs/guides/session-inbox.md.
     Refine(super::session_priority::RefineArgs),
@@ -658,6 +662,7 @@ pub async fn run(profile: &str, command: SessionCommands) -> Result<()> {
         SessionCommands::Priority(args) => super::session_priority::run(profile, args).await,
         SessionCommands::Rank(args) => super::session_priority::run_rank(profile, args).await,
         SessionCommands::ForYou(args) => super::session_priority::run_for_you(profile, args),
+        SessionCommands::Done(args) => super::session_priority::run_done(profile, args),
         SessionCommands::Refine(args) => super::session_priority::run_refine(profile, args).await,
         SessionCommands::Asks => super::session_priority::run_asks().await,
         SessionCommands::InboxKey(command) => super::session_priority::run_inbox_key(command),

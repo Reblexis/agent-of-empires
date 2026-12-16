@@ -95,7 +95,24 @@ just keeps refreshing too mcuh and i keep losing the for mes".
 
 ## What the session runs
 
-Every turn ends with the state and score call
+A session adds a card whenever it has one block of information for you or one
+thing you must answer or do: none, one or several in a run, at any point.
+
+```sh
+aoe session for-you add 7 --state answer "Approve the ad budget" --body-file card.md --option Yes --option No
+aoe session for-you add 3 --state info "Backtest finished: 17.1 vs 22.7" --html-file chart.html
+aoe session done                                            # the task is complete: the session can be closed
+```
+
+`add` takes the score (0 to 10), the kind (`answer` or `info`), the line, and
+optionally the body (`--body <text>` or `--body-file <path>`, `-` for stdin),
+an HTML file (`--html-file`) and choices (`--option`, repeated). Its body is
+what it is given, never the turn's reply. A line an open card of the same kind
+already says adds nothing, as below; it prints the new card's number and then
+the open items. `done` marks the session done until its next run and changes
+no card.
+
+A turn may also end with the state and score call
 ([session-priority.md](session-priority.md#the-session-state-and-its-color)).
 Its line is what adds an item:
 
@@ -173,12 +190,13 @@ unrelated edits and restore. Only the revision is in queue JSON and drafts.
 The file lives separately under `for-you/<session id>/` until replaced,
 removed or evicted with the item.
 
-On desktop and phone the document opens below the text. Hide and Show
-preserve its state. In Global and This session, Maximize preview fills the
-available screen. The expanded toolbar zooms only the document, from 50%
+The document is part of the card's body, below its text, at its own height up
+to 70% of the queue's height. A taller document folds with a fade and **Show
+all**, then **Show less**. The card's header stays in view while a tall card
+scrolls, and its Maximize preview icon fills the available screen. The expanded toolbar zooms only the document, from 50%
 to 300% in 25-point steps. Scroll to reach magnified content. The percentage
 resets zoom to 100%. Restore or Escape returns to the same card and scroll
-position at inline size, even from inside the preview. A close the browser
+position at its inline height, even from inside the preview. A close the browser
 makes itself, such as the phone's Back gesture, returns it inline too. Once
 the preview is inline, every click and tap reaches the dashboard again.
 Only the expanded viewer can request its own restoration. Resizing keeps the running document
@@ -268,7 +286,13 @@ a message from you naming the item: `Re "<line>": <answer>`.
 On desktop and phone, This session opens first and shows the selected
 session's cards. Global opens first only while no session is selected. Both lane buttons show their open
 counts. Switching sessions keeps the lane. Each lane remembers its scroll
-position. Global is one list without group headings. Each card links to its
+position. Global is one list without group headings. Each card shows as a two-line
+row: its kind's color, score, session, number, line, a mark when it has a
+document, and age. One card is open at a time, the first when the queue
+opens; clicking a row opens it in place, and answering or closing the open
+card opens the one after it. **All open** opens every card and is remembered
+in this browser. A card that holds a draft shows it on its row. This session
+shows every card open. Each card links to its
 source session and shows the stable item number, numeric priority and time. A compact meter accompanies the score where it fits.
 An adjustment icon identifies a changed Global score. Switching lanes keeps
 the same reply, pasted images, delivery error and interactive document.
