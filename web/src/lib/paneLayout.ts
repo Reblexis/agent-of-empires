@@ -150,7 +150,11 @@ export function removeTab(layout: DockLayout, tabId: TabId): DockLayout {
     group.active = group.tabs[at.index] ?? group.tabs[group.tabs.length - 1] ?? null;
   }
   if (
-    (tabId.startsWith("plugin:") || tabId === "taskinfo" || tabId === "timeline" || tabId === "foryou") &&
+    (tabId.startsWith("plugin:") ||
+      tabId === "taskinfo" ||
+      tabId === "timeline" ||
+      tabId === "foryou" ||
+      tabId === "input") &&
     !next.closedPlugins.includes(tabId)
   ) {
     next.closedPlugins.push(tabId);
@@ -162,6 +166,11 @@ export function removeTab(layout: DockLayout, tabId: TabId): DockLayout {
 function ensureTimelineTab(layout: DockLayout): DockLayout {
   if (layout.closedPlugins.includes("timeline") || findTab(layout, "timeline")) return layout;
   return addTab(layout, "right", "timeline", false);
+}
+
+function ensureInputTab(layout: DockLayout): DockLayout {
+  if (layout.closedPlugins.includes("input") || findTab(layout, "input")) return layout;
+  return addTab(layout, "right", "input", false);
 }
 
 function ensureForYouTab(layout: DockLayout): DockLayout {
@@ -188,7 +197,7 @@ export function setGroupCollapsed(layout: DockLayout, group: number, collapsed: 
   return next;
 }
 
-const ensureAlwaysOnTabs = (layout: DockLayout) => ensureForYouTab(ensureTimelineTab(layout));
+const ensureAlwaysOnTabs = (layout: DockLayout) => ensureForYouTab(ensureInputTab(ensureTimelineTab(layout)));
 
 /** Add TaskInfo to older layouts unless explicitly closed. */
 export function ensureTaskInfoTab(layout: DockLayout): DockLayout {
@@ -290,7 +299,7 @@ export function syncPluginTabs(layout: DockLayout, available: { id: TabId; defau
 
 // Sub agents and Files are opt-in, so they never auto-open as empty tabs.
 const AUTO_OPEN_PANES = BUILTIN_PANES.filter(
-  (p) => p.id !== "agents" && p.id !== "files" && p.id !== "timeline" && p.id !== "foryou",
+  (p) => p.id !== "agents" && p.id !== "files" && p.id !== "timeline" && p.id !== "foryou" && p.id !== "input",
 );
 
 // Panes that existed in the v1 layout schema. Migration must only carry these:

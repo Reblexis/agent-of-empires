@@ -19,7 +19,7 @@ opt-in through the panel picker; existing layouts drop those two starter tabs
 once and disable their auto-open preferences, preserving additional terminals and their running shells. Manually reopened
 tabs stay open. Auto-open preferences still apply to new sessions.
 
-The right dock starts at 386px with For you, Task info and Timeline
+The right dock starts at 386px with For you, Task info, Timeline and Input
 in one tab strip. Custom columns and bottom placement persist. Below
 1120px the right dock overlays the workspace. On wider screens a terminal
 keeps its width when the dock closes to avoid rewrapping scrollback.
@@ -90,6 +90,10 @@ Run the command on the daemon host in its profile. Use `aoe -p work session task
 Inline styles, scripts, embedded data, previews and visualizations run in the [For you sandbox](../session-for-you.md#interactive-html). The dashboard draws task buttons for visible text references like `#23` and separate, explicit work links for absolute HTTPS anchors below each document. The document cannot open links on the user's behalf or send dashboard commands.
 
 Saved templates and sessions replace Context and Utility with one Task info, preferring the selected location. Inbox resolves to For you. Old close entries and empty groups disappear. Other tabs, terminal numbers, widths and folds survive. The preferred tab and phone selection follow the same mapping. Later moves and closures persist.
+
+### Input
+
+**Input** shows everything said to the selected session's agent, oldest first and live: typed prompts, `aoe send` messages with their sender, hooks and system reminders. See [Agent input](../agent-input.md).
 
 ## Fields that send to a session take pictures
 
@@ -191,6 +195,6 @@ The profile picker, shown beside the title of tabs that hold profile-overridable
 
 ## On mobile
 
-Below 660px the bottom bar switches between full-screen Sessions, Chat, For you, Task info and Timeline. A planner error stays readable and dismissible above the terminal keys and bottom bar. The Chat and Terminal switch and both rows of wrapped controls remain usable. The right-panel button swaps the main pane between **Agent terminal**, **Paired terminal**, and whichever panes the session allows: **Sub agents** in structured-view sessions, **For you**, **Task info**, **Timeline**, **Diff** and **Files** (hidden in CityHall mode), and plugin panes. Tapping Chat returns to the active conversation and its draft, even when Chat is already selected and Terminal is visible. The workspace requests Chat on the next animation frame after the agent view becomes active. Leaving that view or switching sessions cancels the pending request. The bottom bar provides the only For you shortcut on phones where the queue is available. Other panels keep their back chip. Both terminals stay alive in the background, preserving scrollback and focus.
+Below 660px the bottom bar switches between full-screen Sessions, Chat, For you, Task info, Timeline and Input. A planner error stays readable and dismissible above the terminal keys and bottom bar. The Chat and Terminal switch and both rows of wrapped controls remain usable. The right-panel button swaps the main pane between **Agent terminal**, **Paired terminal**, and whichever panes the session allows: **Sub agents** in structured-view sessions, **For you**, **Task info**, **Timeline**, **Diff** and **Files** (hidden in CityHall mode), and plugin panes. Tapping Chat returns to the active conversation and its draft, even when Chat is already selected and Terminal is visible. The workspace requests Chat on the next animation frame after the agent view becomes active. Leaving that view or switching sessions cancels the pending request. The bottom bar provides the only For you shortcut on phones where the queue is available. Other panels keep their back chip. Both terminals stay alive in the background, preserving scrollback and focus.
 
 In a structured-view conversation, a tab at the top right and another just above the composer fold away the top bar and the composer independently, giving the transcript their height back; both tabs stay on screen while collapsed. Leaving the conversation shows the top bar again.

@@ -59,7 +59,7 @@ pub use sessions::{
     delete_workspace, ensure_container_terminal, ensure_session, ensure_terminal,
     force_smart_rename, get_ask_page, get_for_you, get_for_you_html, get_for_you_receipt,
     get_global_for_you, get_inbox_asks, get_inbox_log, get_recent_projects, get_session_forecast,
-    get_session_reading, get_terminal_context, interrupt_turn, kill_terminal, list_sessions,
+    get_session_input, get_session_reading, get_terminal_context, interrupt_turn, kill_terminal, list_sessions,
     paste_image, post_ask_answer, post_ask_event, post_ask_refine, post_for_you_answer,
     post_for_you_close, post_inbox_message, preview_volume_ignores_globs, read_output,
     refresh_terminal_context, rename_session, restore_session, search_sessions, send_message,

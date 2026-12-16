@@ -2357,6 +2357,38 @@ export function getSessionReading(
   return fetchJson(`/api/sessions/${encodeURIComponent(id)}/reading${query}`, { signal, cache: "no-store" });
 }
 
+export type AgentInputSource = "person" | "send" | "hook" | "reminder" | "notification" | "scheduled" | "harness";
+
+export interface AgentInput {
+  offset: number;
+  timestamp?: number | null;
+  source: AgentInputSource;
+  label?: string;
+  sender?: string;
+  text: string;
+  truncated?: boolean;
+}
+
+/** Everything said to the session's agent (docs/guides/agent-input.md); null when the request fails. */
+export function getSessionInput(
+  id: string,
+  signal?: AbortSignal,
+  count?: number,
+  after?: string,
+): Promise<{
+  available: boolean;
+  inputs?: AgentInput[];
+  more?: boolean;
+  revision?: string;
+  unchanged?: boolean;
+} | null> {
+  const params = new URLSearchParams();
+  if (count) params.set("count", String(count));
+  if (after) params.set("after", after);
+  const query = params.toString() ? `?${params}` : "";
+  return fetchJson(`/api/sessions/${encodeURIComponent(id)}/input${query}`, { signal, cache: "no-store" });
+}
+
 export async function getForYouHtml(id: string, revision: string, signal: AbortSignal): Promise<string | null> {
   const url = `/api/sessions/${encodeURIComponent(id)}/for-you/html/${encodeURIComponent(revision)}`;
   try {
