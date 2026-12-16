@@ -127,17 +127,9 @@ aoe session for-you restore 14                              # back in the queue,
 aoe session for-you score 11 8                              # item #11 now scores 8
 ```
 
-- Without a line the call sets the state and score and marks the turn. When
-  that turn's reply ends in a **NEEDS YOU** box and the turn added no Needs
-  you card, before or after this call, aoe adds the Needs you card itself: its
-  line is the box's first line, its body the whole reply, its score the call's.
-  When the turn did add one, the box is that card's reply and adds nothing.
-  A box that an open Needs you card already says, also in other words (three
-  words in four shared, every number equal), adds nothing, and so does a reply
-  without a NEEDS YOU box. A later call
-  in the same turn replaces the mark. The card shows once the turn is over
-  and the queue is read. A still open question keeps the session on `answer`
-  by a call without a line and a reply without a NEEDS YOU box.
+- Without a line the call sets the state and score and adds nothing. Only the
+  session makes cards, with `aoe session for-you add` or a line: aoe never
+  turns the reply, or a **NEEDS YOU** or **FOR YOU** box in it, into a card.
 - A line that an open item of the same kind already says adds nothing, and the
   call says so. The same words in another case or punctuation count as the
   same line, and so does a re-wording that shares four words in five with

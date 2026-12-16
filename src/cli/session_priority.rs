@@ -193,11 +193,8 @@ fn set_priority(
     if let Some(posted_at) = posted_at {
         log_event(&id, posted_at, inbox_log::Event::Posted);
     }
-    if let (Some(state), Some(score)) = (state, value) {
-        match line.filter(|l| !l.is_empty()) {
-            Some(line) => add_for_you(&inst, state, score, line, options),
-            None => mark_for_you(&inst, state, score),
-        }
+    if let (Some(state), Some(score), Some(line)) = (state, value, line.filter(|l| !l.is_empty())) {
+        add_for_you(&inst, state, score, line, options);
     }
 
     Ok((title, value))
@@ -240,22 +237,6 @@ fn add_for_you(
         ),
         Ok(false) => {}
         Err(e) => tracing::warn!(target: "session.for_you", "For you item not written: {e:#}"),
-    }
-}
-
-/// A turn without a line: its NEEDS YOU box becomes the card once the reply
-/// is known (docs/guides/session-for-you.md, "What the session runs").
-fn mark_for_you(inst: &crate::session::Instance, state: priority::SessionState, score: u8) {
-    use crate::session::for_you;
-    let reply = finished_reply(inst);
-    let marked = for_you::root().and_then(|root| {
-        for_you::update_in(&root, &inst.id, |items| {
-            for_you::settle(items, &reply);
-            for_you::mark_turn(items, state, score, chrono::Utc::now());
-        })
-    });
-    if let Err(e) = marked {
-        tracing::warn!(target: "session.for_you", "For you turn not marked: {e:#}");
     }
 }
 
