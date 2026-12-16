@@ -66,7 +66,7 @@ enum ForAgentCommands {
 }
 
 /// Every session of every profile, each knowing its profile.
-fn everyone() -> Result<Vec<Instance>> {
+pub(super) fn everyone() -> Result<Vec<Instance>> {
     let mut all = Vec::new();
     for profile in crate::session::list_profiles()? {
         let Ok(instances) = Storage::open_unwatched(&profile).and_then(|s| s.load()) else {
@@ -242,7 +242,7 @@ pub fn read(
 
 /// Put `post` in `reader`'s queue, wake the reader as its state asks, and
 /// start the organizer.
-fn deliver(
+pub(super) fn deliver(
     root: &std::path::Path,
     reader: &Instance,
     post: Post,
@@ -299,6 +299,8 @@ fn wake(root: &std::path::Path, reader: &Instance) -> Result<()> {
                 &reader.id,
                 &line,
                 "--no-revive",
+                // Without it the wake line would itself be queued.
+                "--direct",
                 "--delivery-id",
                 &delivery,
             ],

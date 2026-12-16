@@ -26,7 +26,7 @@ pub async fn get_global_for_you(State(state): State<Arc<AppState>>) -> axum::res
     for_you_response(read)
 }
 
-/// Every For agent queue of the profile with open items. Spec:
+/// Every For agent queue of the profile with open or lately handled items. Spec:
 /// docs/guides/session-for-agent.md, "API".
 pub async fn get_for_agent(State(state): State<Arc<AppState>>) -> axum::response::Response {
     use crate::session::for_agent;
@@ -39,9 +39,10 @@ pub async fn get_for_agent(State(state): State<Arc<AppState>>) -> axum::response
         .filter(|i| i.source_profile == profile && (!state.cityhall_mode || i.is_structured()))
         .cloned()
         .collect();
-    let read =
-        tokio::task::spawn_blocking(move || for_agent::queues_in(&for_agent::root()?, &readers))
-            .await;
+    let read = tokio::task::spawn_blocking(move || {
+        for_agent::queues_in(&for_agent::root()?, &readers, chrono::Utc::now())
+    })
+    .await;
     match read {
         Ok(Ok(queues)) => (
             [(axum::http::header::CACHE_CONTROL, "no-store")],

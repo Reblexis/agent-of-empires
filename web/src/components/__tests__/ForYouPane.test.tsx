@@ -45,6 +45,7 @@ const queues: import("../../lib/api").ForAgentQueue[] = [
         new: false,
       },
     ],
+    handled: [],
   },
   {
     session_id: "s1",
@@ -76,6 +77,30 @@ const queues: import("../../lib/api").ForAgentQueue[] = [
         line: "Started: 5%",
         body: null,
         new: true,
+      },
+    ],
+    handled: [
+      {
+        n: 4,
+        posted_at: "2026-12-06T23:40:00Z",
+        from_id: "w2",
+        from_title: "#2886 Queue",
+        state: "info",
+        line: "Brief read",
+        how: "folded",
+        closed_at: "2026-12-06T23:50:00Z",
+        into: 6,
+      },
+      {
+        n: 3,
+        posted_at: "2026-12-06T23:30:00Z",
+        from_id: "w1",
+        from_title: "#2904 Livestream",
+        state: "answer",
+        line: "Which channel?",
+        how: "answered",
+        closed_at: "2026-12-06T23:35:00Z",
+        into: null,
       },
     ],
   },
@@ -551,6 +576,18 @@ it("shows what sessions tell each other in a read-only Agents lane, the selected
   expect(within(report!).getByTestId("for-agent-reason").textContent).toContain("worker of the current task");
   expect(within(report!).getByText("new")).toBeTruthy();
   expect(within(shown[0]!).getByText(/^organized /)).toBeTruthy();
+  // what left the queue stays visible, folded: how, who, what
+  const handled = within(shown[0]!).getByTestId("for-agent-handled");
+  expect(within(handled).getByText("Handled 2")).toBeTruthy();
+  expect(
+    within(handled)
+      .getAllByRole("listitem")
+      .map((row) => row.textContent),
+  ).toEqual([
+    expect.stringMatching(/^folded into #6#2886 Queue#4.*Brief read$/),
+    expect.stringMatching(/^answered#2904 Livestream#3.*Which channel\?$/),
+  ]);
+  expect(within(shown[1]!).queryByTestId("for-agent-handled")).toBeNull();
   // a sender that is no session is plain text; nothing here answers or closes
   expect(within(shown[1]!).queryByRole("link", { name: "cron" })).toBeNull();
   expect(screen.queryByRole("textbox", { name: "Answer" })).toBeNull();

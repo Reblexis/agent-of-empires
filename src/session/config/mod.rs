@@ -1168,6 +1168,12 @@ pub struct SessionConfig {
     #[setting(label = "Agent Status Hooks", widget = "toggle", category = "Agents")]
     pub agent_status_hooks: bool,
 
+    /// `aoe send` from one session to another posts into the reader's For agent
+    /// queue instead of its conversation. Off delivers every message directly.
+    #[serde(default = "default_true")]
+    #[setting(label = "For Agent Send", widget = "toggle", category = "Agents")]
+    pub for_agent_send: bool,
+
     /// Let a small model re-score each session's For agent queue for what the
     /// session is doing. Off leaves every queue in sender-score order.
     #[serde(default = "default_true")]
@@ -2114,6 +2120,7 @@ impl Default for SessionConfig {
             claude_inline_tui: false,
             codex_inline_tui: false,
             agent_status_hooks: true,
+            for_agent_send: true,
             for_agent_organizer: true,
             for_agent_organizer_command: default_for_agent_organizer_command(),
             merge_hooks_into_selected_agent: true,

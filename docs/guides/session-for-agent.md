@@ -46,6 +46,7 @@ aoe send <session> "<message>" --direct              # into the conversation, as
 - The score defaults to 5 and the state to `info`.
 - `aoe send` prints `Queued #<n> for '<title>': it reads its For agent queue
   when its work can take input`.
+- A stopped reader gets the message directly, which starts it, as before.
 - A message from outside any session (your own input, the dashboard, a script
   without `$AOE_INSTANCE_ID`) is delivered directly, as before. So is one sent
   with `--direct`, and every message while the switch is off:

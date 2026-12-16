@@ -75,6 +75,15 @@ fn sessions_post_to_each_other_and_read_at_their_turn_end() {
         "Paths collide across worktrees.",
         "Pick the cache key: path or hash",
     ]);
+    // a send between sessions is an item, not a message in the conversation
+    let sent = h.run_cli_ok(&[
+        "send",
+        "Controller",
+        "Branch is green. Commit a7ee109 on base 253ce86.",
+        "--score",
+        "2",
+    ]);
+    assert!(sent.contains("Queued #3 for 'Controller'"), "{sent}");
     let to_self = h.run_cli(&["session", "for-agent", "add", "Worker", "3", "Note to self"]);
     assert!(!to_self.status.success());
 
@@ -88,10 +97,14 @@ fn sessions_post_to_each_other_and_read_at_their_turn_end() {
         .find("#1 [Report 4] Worker: Build at 20%")
         .expect(&turn_end);
     assert!(ask < report, "{turn_end}");
-    assert_eq!(turn_end.matches(" new").count(), 2, "{turn_end}");
+    assert!(
+        turn_end.contains("#3 [Report 2] Worker: Branch is green. ("),
+        "{turn_end}"
+    );
+    assert_eq!(turn_end.matches(" new").count(), 3, "{turn_end}");
     let again = h.run_cli_ok(&["session", "for-agent"]);
     assert!(
-        again.contains("2 open item(s)") && !again.contains(" new"),
+        again.contains("3 open item(s)") && !again.contains(" new"),
         "{again}"
     );
     let whole = h.run_cli_ok(&["session", "for-agent", "show", "2"]);
@@ -99,7 +112,9 @@ fn sessions_post_to_each_other_and_read_at_their_turn_end() {
 
     // a reply lands in the sender's queue and takes the ask out; done takes the report out
     h.run_cli_ok(&["session", "for-agent", "reply", "2", "Hash."]);
-    let left = h.run_cli_ok(&["session", "for-agent", "done", "1"]);
+    let whole = h.run_cli_ok(&["session", "for-agent", "show", "3"]);
+    assert!(whole.contains("Commit a7ee109 on base 253ce86."), "{whole}");
+    let left = h.run_cli_ok(&["session", "for-agent", "done", "1", "3"]);
     assert!(left.contains("For agent: no open items"), "{left}");
     let back = h.run_cli_ok(&["session", "for-agent", "restore", "1"]);
     assert!(back.contains("1 open item(s)"), "{back}");

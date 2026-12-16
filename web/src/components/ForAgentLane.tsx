@@ -43,7 +43,7 @@ export function ForAgentLane({
   sessionId: string | null;
 }) {
   if (!queues) return null;
-  if (!queues.length) return <p className="pt-3 text-xs text-text-secondary">No open items between agents</p>;
+  if (!queues.length) return <p className="pt-3 text-xs text-text-secondary">Nothing between agents in the last day</p>;
   // The selected session's queue comes first; the rest keep the server's order.
   const ordered = [
     ...queues.filter((q) => q.session_id === sessionId),
@@ -133,6 +133,30 @@ export function ForAgentLane({
               </article>
             );
           })}
+          {queue.handled.length > 0 && (
+            <details data-testid="for-agent-handled" className="rounded-lg border border-surface-700/60 px-3.5 py-2">
+              <summary className="cursor-pointer font-mono text-[11px] tracking-wider text-text-secondary">
+                Handled {queue.handled.length}
+              </summary>
+              <ul className="mt-1.5 flex flex-col gap-1.5">
+                {queue.handled.map((item) => (
+                  <li key={item.n} className="flex min-w-0 flex-col gap-0.5">
+                    <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap font-mono text-[11px] text-text-dim">
+                      <span className="shrink-0 text-text-secondary">
+                        {item.how === "folded" && item.into !== null ? `folded into #${item.into}` : item.how}
+                      </span>
+                      <SessionLink id={item.from_id} title={item.from_title} className="min-w-0 truncate" />
+                      <span className="shrink-0">#{item.n}</span>
+                      <time dateTime={item.closed_at} className="ml-auto shrink-0">
+                        {ago(item.closed_at, now)}
+                      </time>
+                    </div>
+                    <div className="break-words text-[13px] leading-snug text-text-secondary">{item.line}</div>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </section>
       ))}
     </div>

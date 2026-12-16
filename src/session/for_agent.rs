@@ -13,6 +13,10 @@ use super::{priority::SessionState, Instance, Status};
 
 const DIR_NAME: &str = "for-agent";
 pub const MAX_ITEMS: usize = 50;
+const LINE_CHARS: usize = 140;
+/// The score of a message sent with `aoe send` and no `--score`.
+pub const SEND_SCORE: u8 = 5;
+const HANDLED_FOR: Duration = Duration::hours(24);
 /// A burst of items is one organizer run.
 pub const ORGANIZE_DELAY: std::time::Duration = std::time::Duration::from_secs(20);
 const ORGANIZE_EVERY: Duration = Duration::minutes(2);
@@ -94,6 +98,30 @@ pub struct Post {
     pub score: u8,
     pub line: String,
     pub body: Option<String>,
+}
+
+/// A sent message as an item: its first sentence, at most 140 characters, is
+/// the line; a message that says more is the body, whole.
+pub fn line_and_body(message: &str) -> (String, Option<String>) {
+    let message = message.trim();
+    let first = message.lines().next().unwrap_or_default().trim();
+    let end = [". ", "? ", "! "]
+        .iter()
+        .filter_map(|mark| first.find(mark))
+        .min()
+        .map_or(first.len(), |at| at + 1);
+    let sentence = first[..end]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let line = if sentence.chars().count() > LINE_CHARS {
+        let cut: String = sentence.chars().take(LINE_CHARS - 3).collect();
+        format!("{}...", cut.trim_end())
+    } else {
+        sentence
+    };
+    let body = (line != message).then(|| message.to_string());
+    (line, body)
 }
 
 impl Queue {
@@ -408,6 +436,13 @@ pub fn wake_for(reader: &Instance, score: u8) -> Wake {
     }
 }
 
+/// Whether an `aoe send` goes to the reader's queue instead of its
+/// conversation: from another session, to a reader that a wake can reach,
+/// with the switch on. Spec: "`aoe send` between sessions".
+pub fn send_is_queued(sender: Option<&str>, reader: &Instance, score: u8, switch: bool) -> bool {
+    switch && sender.is_some_and(|id| id != reader.id) && wake_for(reader, score) != Wake::Never
+}
+
 pub fn is_running(status: Status) -> bool {
     matches!(
         status,
@@ -457,19 +492,46 @@ pub fn try_lock_helper(root: &Path, id: &str, job: &str) -> Result<Option<std::f
     Ok(lock.try_lock_exclusive().is_ok().then_some(lock))
 }
 
-/// Every queue of the profile with open items, by its top item. Spec: "API".
-pub fn queues_in(root: &Path, profile: &[Instance]) -> Result<Vec<serde_json::Value>> {
+/// Every queue of the profile with open items or items handled in the last
+/// 24 hours, by its top item; queues with nothing open come last. Spec: "API".
+pub fn queues_in(
+    root: &Path,
+    profile: &[Instance],
+    now: DateTime<Utc>,
+) -> Result<Vec<serde_json::Value>> {
+    let title_of = |i: &Item| {
+        profile
+            .iter()
+            .find(|s| Some(&s.id) == i.from_id.as_ref())
+            .map_or_else(|| i.from.clone(), |s| s.title.clone())
+    };
     let mut seen = std::collections::HashSet::new();
     let mut rows = Vec::new();
     for reader in profile.iter().filter(|i| seen.insert(&i.id)) {
         let queue = load_in(root, &reader.id)?;
         let items = queue.in_order();
-        let Some(top) = items.first() else { continue };
-        let key = (
-            std::cmp::Reverse(top.state == SessionState::Answer),
-            std::cmp::Reverse(top.rank.unwrap_or(top.score)),
-            std::cmp::Reverse(top.posted_at),
-        );
+        let mut handled: Vec<(&Item, &Closed)> = queue
+            .items
+            .iter()
+            .filter_map(|i| i.closed.as_ref().map(|c| (i, c)))
+            .filter(|(_, c)| c.at > now - HANDLED_FOR)
+            .collect();
+        handled.sort_by_key(|(_, c)| std::cmp::Reverse(c.at));
+        let key = match (items.first(), handled.first()) {
+            (Some(top), _) => (
+                0,
+                std::cmp::Reverse(top.state == SessionState::Answer),
+                std::cmp::Reverse(top.rank.unwrap_or(top.score)),
+                std::cmp::Reverse(top.posted_at),
+            ),
+            (None, Some((_, closed))) => (
+                1,
+                std::cmp::Reverse(false),
+                std::cmp::Reverse(0),
+                std::cmp::Reverse(closed.at),
+            ),
+            (None, None) => continue,
+        };
         let items: Vec<_> = items
             .iter()
             .map(|i| {
@@ -477,10 +539,7 @@ pub fn queues_in(root: &Path, profile: &[Instance]) -> Result<Vec<serde_json::Va
                     "n": i.n,
                     "posted_at": i.posted_at,
                     "from_id": i.from_id,
-                    "from_title": profile
-                        .iter()
-                        .find(|s| Some(&s.id) == i.from_id.as_ref())
-                        .map_or(&i.from, |s| &s.title),
+                    "from_title": title_of(i),
                     "state": i.state,
                     "score": i.score,
                     "rank": i.rank,
@@ -491,6 +550,22 @@ pub fn queues_in(root: &Path, profile: &[Instance]) -> Result<Vec<serde_json::Va
                 })
             })
             .collect();
+        let handled: Vec<_> = handled
+            .iter()
+            .map(|(i, closed)| {
+                serde_json::json!({
+                    "n": i.n,
+                    "posted_at": i.posted_at,
+                    "from_id": i.from_id,
+                    "from_title": title_of(i),
+                    "state": i.state,
+                    "line": i.line,
+                    "how": closed.how,
+                    "closed_at": closed.at,
+                    "into": closed.into,
+                })
+            })
+            .collect();
         rows.push((
             key,
             serde_json::json!({
@@ -498,6 +573,7 @@ pub fn queues_in(root: &Path, profile: &[Instance]) -> Result<Vec<serde_json::Va
                 "session_title": reader.title,
                 "organized_at": queue.organized_at,
                 "items": items,
+                "handled": handled,
             }),
         ));
     }
@@ -684,6 +760,32 @@ mod tests {
     }
 
     #[test]
+    fn a_send_is_queued_only_between_sessions_with_the_switch_on() {
+        let mut reader = Instance::new("reader", "/tmp");
+        reader.status = Status::Running;
+        let own = reader.id.clone();
+        let mut stopped = reader.clone();
+        stopped.status = Status::Stopped;
+        let cases = [
+            (Some("aaaaaaaaaaaaaaaa"), &reader, true, true),
+            // the person, the dashboard, a script
+            (None, &reader, true, false),
+            (Some(own.as_str()), &reader, true, false),
+            (Some("aaaaaaaaaaaaaaaa"), &reader, false, false),
+            // a direct send starts a stopped reader; a queued item would wait unread
+            (Some("aaaaaaaaaaaaaaaa"), &stopped, true, false),
+        ];
+        for (sender, reader, switch, expected) in cases {
+            assert_eq!(
+                send_is_queued(sender, reader, SEND_SCORE, switch),
+                expected,
+                "{sender:?} {:?} {switch}",
+                reader.status
+            );
+        }
+    }
+
+    #[test]
     fn the_organizer_runs_for_two_or_more_items_on_news_or_a_new_turn() {
         let mut q = Queue::default();
         q.add(post("worker", SessionState::Info, 3, "Build at 20%"), at(0));
@@ -714,6 +816,36 @@ mod tests {
     }
 
     #[test]
+    fn a_sent_message_becomes_its_first_sentence_and_a_body() {
+        let long = "word ".repeat(40);
+        let cut = format!("{}...", "word ".repeat(28).trim_end().get(..137).unwrap());
+        let cases = [
+            ("Deploy finished", "Deploy finished", false),
+            // the whole text stays readable as the body
+            (
+                "Branch is green. Commit a7ee109, base 253ce86.",
+                "Branch is green.",
+                true,
+            ),
+            ("Which key?  Path or hash", "Which key?", true),
+            ("  First line\nsecond line ", "First line", true),
+            // a version number is no sentence end
+            ("Runs on v2.1 now", "Runs on v2.1 now", false),
+            (long.as_str(), cut.as_str(), true),
+        ];
+        for (message, line, has_body) in cases {
+            let (got, body) = line_and_body(message);
+            assert_eq!(got, line, "{message:?}");
+            assert!(got.chars().count() <= 140);
+            assert_eq!(
+                body,
+                has_body.then(|| message.trim().to_string()),
+                "{message:?}"
+            );
+        }
+    }
+
+    #[test]
     fn queues_list_open_items_by_their_top_item() {
         let dir = tempfile::tempdir().unwrap();
         let mut a = Instance::new("Reader A", "/tmp");
@@ -735,9 +867,30 @@ mod tests {
             q.read_at = Some(at(2));
         })
         .unwrap();
-        let rows = queues_in(dir.path(), &[a, b, empty]).unwrap();
+        // a queue with only handled items still shows, last; after 24 hours it is gone
+        let mut c = Instance::new("Reader C", "/tmp");
+        c.id = "cccccccccccccccc".into();
+        update_in(dir.path(), &c.id, |q| {
+            q.add(post("gone", SessionState::Info, 9, "Old news"), at(0));
+            q.add(post("gone", SessionState::Info, 9, "Cache warmed"), at(0));
+            q.close(&[1], How::Done, at(-24 * 60)).unwrap();
+            q.close(&[2], How::Done, at(1)).unwrap();
+        })
+        .unwrap();
+        let rows = queues_in(dir.path(), &[a, c, b, empty], at(3)).unwrap();
         let titles: Vec<_> = rows.iter().map(|r| &r["session_title"]).collect();
-        assert_eq!(titles, ["Reader B", "Reader A"], "an Ask outranks a Report");
+        assert_eq!(
+            titles,
+            ["Reader B", "Reader A", "Reader C"],
+            "an Ask outranks a Report"
+        );
+        assert_eq!(rows[2]["items"].as_array().unwrap().len(), 0);
+        let handled = rows[2]["handled"].as_array().unwrap();
+        assert_eq!(handled.len(), 1, "{handled:?}");
+        assert_eq!(
+            (&handled[0]["line"], &handled[0]["how"], &handled[0]["n"]),
+            (&"Cache warmed".into(), &"done".into(), &2.into())
+        );
         let ask = &rows[0]["items"][0];
         // a sender still in the profile shows under its current title
         assert_eq!(ask["from_title"], "Reader A");

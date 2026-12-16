@@ -279,6 +279,8 @@ characters; a longer message is the item's body, whole.</li>
 <li>The score defaults to 5 and the state to <code>info</code>.</li>
 <li><code>aoe send</code> prints
 <code>Queued #&lt;n&gt; for '&lt;title&gt;': it reads its For agent queue   when its work can take input</code>.</li>
+<li>A stopped reader gets the message directly, which starts it, as
+before.</li>
 <li>A message from outside any session (your own input, the dashboard, a
 script without <code>$AOE_INSTANCE_ID</code>) is delivered directly, as
 before. So is one sent with <code>--direct</code>, and every message

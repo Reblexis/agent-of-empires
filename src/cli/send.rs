@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 
 use crate::acp::client::http::PromptDispositionWire;
 use crate::acp::client::{require_daemon, HttpClient};
+use crate::session::priority::SessionState;
 use crate::session::send_queue::{self, InputBox, Queued};
 use crate::session::{EnsureReadyOutcome, Storage};
 
@@ -29,6 +30,21 @@ pub struct SendArgs {
     /// Original stable source ID, required for native Codex queue delivery
     #[arg(long)]
     delivery_id: Option<String>,
+
+    /// Sent from another session: how soon the reader should look, 0 to 10
+    /// [default: 5]
+    #[arg(long, value_parser = clap::value_parser!(u8).range(0..=10), conflicts_with = "direct")]
+    score: Option<u8>,
+
+    /// Sent from another session: `answer` when the reader must answer or
+    /// act, `info` when nothing is needed [default: info]
+    #[arg(long, value_enum, conflicts_with = "direct")]
+    state: Option<SessionState>,
+
+    /// Deliver into the conversation even from another session, instead of
+    /// posting to the reader's For agent queue
+    #[arg(long)]
+    direct: bool,
 }
 
 #[tracing::instrument(target = "cli.send", skip_all, fields(profile = %profile))]
@@ -51,6 +67,14 @@ pub async fn run(profile: &str, args: SendArgs) -> Result<()> {
 
     // Refuse before any revive; the terminal path rechecks under the lock right before sending.
     inst.ensure_startable()?;
+    if !args.direct {
+        if let Some(n) = post_to_queue(inst, &args)? {
+            println!(
+                "Queued #{n} for '{session_title}': it reads its For agent queue when its work can take input"
+            );
+            return Ok(());
+        }
+    }
     if is_structured {
         send_structured(&session_id, &session_title, &args.message, args.no_revive).await?;
         record_send(&session_id, &args.message);
@@ -159,6 +183,45 @@ pub async fn run(profile: &str, args: SendArgs) -> Result<()> {
     )?;
     println!("Sent message to '{}'", session_title);
     Ok(())
+}
+
+/// A message from one session to another goes to the reader's For agent queue
+/// (docs/guides/session-for-agent.md, "`aoe send` between sessions"). `None`
+/// when this message is delivered directly instead.
+fn post_to_queue(reader: &crate::session::Instance, args: &SendArgs) -> Result<Option<u32>> {
+    use crate::session::for_agent;
+    let score = args.score.unwrap_or(for_agent::SEND_SCORE);
+    let state = args.state.unwrap_or(SessionState::Info);
+    anyhow::ensure!(state != SessionState::Done, "an item is `answer` or `info`");
+    let sender = std::env::var(crate::tmux::env::AOE_INSTANCE_ID_KEY)
+        .ok()
+        .filter(|id| !id.is_empty())
+        .or_else(current_sender);
+    let switch = crate::session::config::Config::load()?
+        .session
+        .for_agent_send;
+    if !for_agent::send_is_queued(sender.as_deref(), reader, score, switch) {
+        return Ok(None);
+    }
+    let Some(sender) = sender else {
+        return Ok(None);
+    };
+    let from = super::session_for_agent::everyone()?
+        .into_iter()
+        .find(|i| i.id == sender)
+        .map_or_else(|| sender.clone(), |i| i.title);
+    let (line, body) = for_agent::line_and_body(&args.message);
+    let post = for_agent::Post {
+        from_id: Some(sender),
+        from,
+        state,
+        score,
+        line,
+        body,
+    };
+    let (n, _) =
+        super::session_for_agent::deliver(&for_agent::root()?, reader, post, chrono::Utc::now())?;
+    Ok(Some(n))
 }
 
 fn input_box(tmux_session: &crate::tmux::Session) -> InputBox {
@@ -506,6 +569,9 @@ mod tests {
                 message: "distinct instruction".into(),
                 no_revive: true,
                 delivery_id: None,
+                score: None,
+                state: None,
+                direct: true,
             },
         )
         .await
@@ -554,6 +620,9 @@ mod tests {
                 message: "hello".to_string(),
                 no_revive: false,
                 delivery_id: None,
+                score: None,
+                state: None,
+                direct: true,
             };
             let err = run(profile, args).await.unwrap_err();
             assert_eq!(err.to_string(), message, "structured={structured}");
@@ -600,6 +669,9 @@ mod tests {
                 message: "hello".to_string(),
                 no_revive,
                 delivery_id: None,
+                score: None,
+                state: None,
+                direct: true,
             };
             let err = run(profile, args).await.unwrap_err();
             let stored = Storage::new_unwatched(profile).unwrap().load().unwrap();

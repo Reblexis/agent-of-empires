@@ -2402,14 +2402,27 @@ export interface ForAgentItem {
   new: boolean;
 }
 
+export interface ForAgentHandled {
+  n: number;
+  posted_at: string;
+  from_id: string | null;
+  from_title: string;
+  state: "answer" | "info";
+  line: string;
+  how: "done" | "answered" | "folded";
+  closed_at: string;
+  into: number | null;
+}
+
 export interface ForAgentQueue {
   session_id: string;
   session_title: string;
   organized_at: string | null;
   items: ForAgentItem[];
+  handled: ForAgentHandled[];
 }
 
-/** What sessions tell each other: every queue with open items. See docs/guides/session-for-agent.md. */
+/** What sessions tell each other: every queue with open or lately handled items. See docs/guides/session-for-agent.md. */
 export function getForAgent(signal?: AbortSignal): Promise<{ queues: ForAgentQueue[] } | null> {
   return fetchJson("/api/for-agent", { signal, cache: "no-store" });
 }
