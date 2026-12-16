@@ -23,7 +23,7 @@ it("For you shares tabs by default and custom columns keep their width and fold 
   );
   const first = renderHook(() => usePaneLayout("a"));
   const columns = () => first.result.current.layout.right.map((g) => g.tabs);
-  expect(columns()).toEqual([["foryou", "taskinfo", "timeline"]]);
+  expect(columns()).toEqual([["foryou", "taskinfo", "timeline", "input"]]);
   act(() => first.result.current.placeTab("foryou", { dock: "right", group: 0, newGroup: true }));
   expect(first.result.current.layout.right[1]!.active).toBe("taskinfo");
 
@@ -52,13 +52,13 @@ it("For you shares tabs by default and custom columns keep their width and fold 
 it("a panel he moves next to For you stays there, and reopening For you restores it to the shared strip", () => {
   const first = renderHook(() => usePaneLayout("b"));
   const columns = (h: typeof first) => h.result.current.layout.right.map((g) => g.tabs);
-  expect(columns(first)[0]).toEqual(["foryou", "taskinfo", "timeline"]);
+  expect(columns(first)[0]).toEqual(["foryou", "taskinfo", "timeline", "input"]);
   // he drags Timeline into For you's column, and Diff out to a column of its own
   act(() => first.result.current.placeTab("timeline", { dock: "right", group: 0, index: 1 }));
   act(() => first.result.current.openTab("diff", "right"));
   act(() => first.result.current.placeTab("diff", { dock: "right", group: 1, newGroup: true }));
   const moved = columns(first);
-  expect(moved[0]).toEqual(["foryou", "timeline", "taskinfo"]);
+  expect(moved[0]).toEqual(["foryou", "timeline", "taskinfo", "input"]);
   expect(moved[1]).toEqual(["diff"]);
   first.unmount();
   // a reload keeps his columns; For you is not pulled out again

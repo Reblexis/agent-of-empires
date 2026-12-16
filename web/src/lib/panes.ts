@@ -7,11 +7,12 @@ import {
   FolderTree,
   MessageSquareText,
   ClipboardList,
+  LogIn,
   SquareTerminal,
   type LucideIcon,
 } from "lucide-react";
 
-export type BuiltinPaneId = "diff" | "terminal" | "agents" | "files" | "timeline" | "taskinfo" | "foryou";
+export type BuiltinPaneId = "diff" | "terminal" | "agents" | "files" | "timeline" | "taskinfo" | "foryou" | "input";
 
 export type DockLocation = "right" | "bottom";
 
@@ -26,6 +27,7 @@ export const BUILTIN_PANES: PaneDescriptor[] = [
   { id: "foryou", title: "For you", icon: MessageSquareText, defaultDock: "right" },
   { id: "taskinfo", title: "Task info", icon: ClipboardList, defaultDock: "right" },
   { id: "timeline", title: "Timeline", icon: CalendarClock, defaultDock: "right" },
+  { id: "input", title: "Input", icon: LogIn, defaultDock: "right" },
   { id: "diff", title: "Diff", icon: FileDiff, defaultDock: "right" },
   { id: "files", title: "Files", icon: FolderTree, defaultDock: "right" },
   { id: "terminal", title: "Terminal", icon: SquareTerminal, defaultDock: "right" },

@@ -15,4 +15,5 @@ export type RightPanelView =
   | "timeline"
   | "taskinfo"
   | "foryou"
+  | "input"
   | `plugin:${string}`;

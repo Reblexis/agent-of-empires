@@ -1,5 +1,6 @@
 //! Session management module
 
+pub mod agent_input;
 pub(crate) mod anchored_fs;
 pub mod artifacts;
 pub mod attach_project;
