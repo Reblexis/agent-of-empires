@@ -161,22 +161,23 @@ fn set_priority(
         anyhow::bail!("an ask needs its one line saying what to do");
     }
     let (home, id) = resolve_home(profile, session, env_id)?;
-    let (title, posted_at) = Storage::new_unwatched(&home)?.update(|instances, _groups| {
-        super::patch_instance(instances, &id, |inst| {
-            let stored_post = |inst: &crate::session::Instance| {
-                inst.priority
-                    .as_ref()
-                    .and_then(|p| p.ask.as_ref())
-                    .and_then(|a| a.posted_at)
-            };
-            let before = stored_post(inst);
-            let given = ask.is_some();
-            inst.set_priority(value, ask);
-            inst.set_state(state);
-            let posted_at = stored_post(inst).filter(|at| given && Some(*at) != before);
-            Ok((inst.title.clone(), posted_at))
-        })
-    })?;
+    let (title, posted_at, inst) =
+        Storage::new_unwatched(&home)?.update(|instances, _groups| {
+            super::patch_instance(instances, &id, |inst| {
+                let stored_post = |inst: &crate::session::Instance| {
+                    inst.priority
+                        .as_ref()
+                        .and_then(|p| p.ask.as_ref())
+                        .and_then(|a| a.posted_at)
+                };
+                let before = stored_post(inst);
+                let given = ask.is_some();
+                inst.set_priority(value, ask);
+                inst.set_state(state);
+                let posted_at = stored_post(inst).filter(|at| given && Some(*at) != before);
+                Ok((inst.title.clone(), posted_at, inst.clone()))
+            })
+        })?;
     // The same ask posted again keeps its page and context.
     let replaces = posted_at.is_some() || value.is_none();
     match page {
@@ -192,8 +193,11 @@ fn set_priority(
     if let Some(posted_at) = posted_at {
         log_event(&id, posted_at, inbox_log::Event::Posted);
     }
-    if let (Some(state), Some(score), Some(line)) = (state, value, line.filter(|l| !l.is_empty())) {
-        add_for_you(&id, state, score, line, options);
+    if let (Some(state), Some(score)) = (state, value) {
+        match line.filter(|l| !l.is_empty()) {
+            Some(line) => add_for_you(&inst, state, score, line, options),
+            None => mark_for_you(&inst, state, score),
+        }
     }
 
     Ok((title, value))
@@ -202,7 +206,7 @@ fn set_priority(
 /// The session's queue for the user (docs/guides/session-for-you.md); a failed
 /// write never fails the score that was already set.
 fn add_for_you(
-    id: &str,
+    inst: &crate::session::Instance,
     state: priority::SessionState,
     score: u8,
     line: String,
@@ -221,8 +225,10 @@ fn add_for_you(
         closed: None,
         n: 0,
     };
+    let reply = finished_reply(inst);
     let repeated = for_you::root().and_then(|root| {
-        for_you::update_in(&root, id, |items| {
+        for_you::update_in(&root, &inst.id, |items| {
+            for_you::settle(items, &reply);
             let repeated = for_you::repeats(items, &item);
             for_you::add(items, item);
             repeated
@@ -235,6 +241,34 @@ fn add_for_you(
         Ok(false) => {}
         Err(e) => tracing::warn!(target: "session.for_you", "For you item not written: {e:#}"),
     }
+}
+
+/// A turn without a line: its NEEDS YOU box becomes the card once the reply
+/// is known (docs/guides/session-for-you.md, "What the session runs").
+fn mark_for_you(inst: &crate::session::Instance, state: priority::SessionState, score: u8) {
+    use crate::session::for_you;
+    let reply = finished_reply(inst);
+    let marked = for_you::root().and_then(|root| {
+        for_you::update_in(&root, &inst.id, |items| {
+            for_you::settle(items, &reply);
+            for_you::mark_turn(items, state, score, chrono::Utc::now());
+        })
+    });
+    if let Err(e) = marked {
+        tracing::warn!(target: "session.for_you", "For you turn not marked: {e:#}");
+    }
+}
+
+/// The reply of an earlier turn, as far as a later prompt ends it; the current
+/// turn is never over while its agent runs this call.
+fn finished_reply(
+    inst: &crate::session::Instance,
+) -> impl Fn(chrono::DateTime<chrono::Utc>) -> Option<String> + '_ {
+    use crate::session::reading;
+    let text = reading::transcript_of(inst)
+        .map(|path| reading::tail_text(&path))
+        .unwrap_or_default();
+    move |at| reading::reply_after(&inst.tool, &text, at, false)
 }
 
 /// The log is for measuring; a failed append never fails the command.
