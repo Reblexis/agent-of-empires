@@ -286,8 +286,12 @@ a message from you naming the item: `Re "<line>": <answer>`.
 
 ## Where it shows
 
+The Global lane is hidden (Viktor, 18 Dec 2026: "for now let's hide global"):
+the lanes are This session and Agents. Setting `aoe.forYouGlobal` to `1` in the
+browser's local storage brings it back with the rules below.
+
 On desktop and phone, This session opens first and shows the selected
-session's cards. Global opens first only while no session is selected. Both lane buttons show their open
+session's cards. While Global is shown, it opens first only while no session is selected. Both lane buttons show their open
 counts. Switching sessions keeps the lane. Each lane remembers its scroll
 position. Global is one list without group headings. Each card shows as a two-line
 row: its kind's color, score, session, number, line, a mark when it has a

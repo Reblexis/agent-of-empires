@@ -137,7 +137,14 @@ order.
 ## Where it shows
 
 The For you tab has a third lane, **Agents**, after Global and This session.
-Its button shows the count of open For agent items in the profile.
+It shows the queues of the selected session and of its agents, nothing else
+(Viktor, 18 Dec 2026: the agents tab "should show only for you for the current
+tab"). A session's agents are the sessions whose parent it is
+(`parent_session_id`) and the sessions it has sent a For agent item to, open or
+handled: a worker spawned for an independent task has no parent, and its
+owner's brief is the only link aoe keeps. With no session selected the lane
+shows every queue. Its button shows the count of open items in the queues it
+shows.
 
 - The lane lists each queue that has open items under its reader's title,
   linked to that session. The selected session's queue comes first, then

@@ -5,6 +5,8 @@ import { clickSidebarSession, openMobileSidebar } from "./helpers/sidebar";
 for (const phone of [false, true])
   test.describe(phone ? "phone" : "desktop", () => {
     test.use({ viewport: { width: phone ? 320 : 1440, height: 844 }, hasTouch: phone, isMobile: phone });
+    // Global is hidden behind this flag (docs/guides/session-for-you.md); these tests still drive it.
+    test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem("aoe.forYouGlobal", "1")));
     test("a queued reply refreshes automatically and rechecks after reload", async ({ page }) => {
       await mockTerminalApis(page, { sessionFields: { for_you: 1 } });
       const posted = "2026-12-10T18:00:00Z";
