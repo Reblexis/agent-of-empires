@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ForYouPane } from "../ForYouPane";
 import { saveForYouDraft } from "../../lib/forYouDrafts";
 import type { ForYouItem } from "../../lib/api";
@@ -25,10 +25,37 @@ const globalItems = (rows: ForYouItem[], session_id = "s1") =>
     global_score: item.score,
   }));
 const getGlobalForYou = vi.fn(() => Promise.resolve({ items: globalItems(items) }));
+const agentItem = (n: number, from_id: string | null, from_title: string, line: string) => ({
+  n,
+  posted_at: "2026-12-06T23:20:00Z",
+  from_id,
+  from_title,
+  state: "info",
+  score: 5,
+  rank: null,
+  reason: null,
+  line,
+  body: null,
+  new: false,
+});
 const queues: import("../../lib/api").ForAgentQueue[] = [
   {
     session_id: "s2",
     session_title: "Other block",
+    organized_at: null,
+    items: [agentItem(1, "s9", "Forecaster block", "#2927 Forecaster brief")],
+    handled: [],
+  },
+  {
+    session_id: "w1",
+    session_title: "#2904 Livestream",
+    organized_at: null,
+    items: [agentItem(1, "s1", "Block", "Your brief")],
+    handled: [],
+  },
+  {
+    session_id: "s3",
+    session_title: "Sub",
     organized_at: null,
     items: [
       {
@@ -118,6 +145,9 @@ vi.mock("../../lib/api", () => ({
   answerForYou: (id: string, at: string, text: string) => answerForYou(id, at, text),
   pasteImage: (id: string) => pasteImage(id),
 }));
+
+// Global is hidden behind this flag; the tests below keep covering it.
+beforeEach(() => localStorage.setItem("aoe.forYouGlobal", "1"));
 
 afterEach(() => {
   cleanup();
@@ -568,13 +598,43 @@ it("keeps the refresh deadline through rerenders and never downgrades proof from
   expect(screen.getByText("Received")).toBeTruthy();
 });
 
-it("shows what sessions tell each other in a read-only Agents lane, the selected session's queue first", async () => {
-  render(<ForYouPane sessionId="s1" />);
-  const lane = await screen.findByRole("button", { name: /^Agents\s*3$/ });
+it("hides Global unless the browser flag brings it back", async () => {
+  localStorage.removeItem("aoe.forYouGlobal");
+  render(<ForYouPane sessionId={null} />);
+  const lanes = screen.getByRole("group", { name: "For you lanes" });
+  await waitFor(() => expect(getGlobalForYou).toHaveBeenCalled());
+  expect(
+    within(lanes)
+      .getAllByRole("button")
+      .map((b) => b.textContent?.replace(/\s*\d+$/, "")),
+  ).toEqual(["This session", "Agents"]);
+  expect(
+    within(lanes)
+      .getByRole("button", { name: /^This session/ })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+  expect(await screen.findByText("No open items in this session")).toBeTruthy();
+});
+
+it("shows what the selected session and its agents tell each other in a read-only Agents lane, its own queue first", async () => {
+  const sessions = [
+    { id: "s1", profile: "main", parent_session_id: null },
+    { id: "s3", profile: "main", parent_session_id: "s1" },
+    { id: "s2", profile: "main", parent_session_id: null },
+  ];
+  const { rerender } = render(<ForYouPane sessionId="s1" sessions={sessions} profile="main" />);
+  // s2's queue belongs to another block: neither shown nor counted
+  const lane = await screen.findByRole("button", { name: /^Agents\s*4$/ });
   fireEvent.click(lane);
   expect(lane.getAttribute("aria-pressed")).toBe("true");
   const shown = screen.getAllByTestId("for-agent-queue");
-  expect(shown.map((q) => within(q).getAllByRole("link")[0]!.textContent)).toEqual(["Block", "Other block"]);
+  // w1 got s1's brief; s3 is s1's sub-session
+  expect(shown.map((q) => within(q).getAllByRole("link")[0]!.textContent)).toEqual([
+    "Block",
+    "#2904 Livestream",
+    "Sub",
+  ]);
+  expect(screen.queryByText("#2927 Forecaster brief")).toBeNull();
   const [ask, report] = within(shown[0]!).getAllByTestId("for-agent-item");
   expect(ask!.dataset.state).toBe("answer");
   expect(within(ask!).getByText("Ask")).toBeTruthy();
@@ -596,13 +656,17 @@ it("shows what sessions tell each other in a read-only Agents lane, the selected
     expect.stringMatching(/^folded into #6#2886 Queue#4.*Brief read$/),
     expect.stringMatching(/^answered#2904 Livestream#3.*Which channel\?$/),
   ]);
-  expect(within(shown[1]!).queryByTestId("for-agent-handled")).toBeNull();
+  expect(within(shown[2]!).queryByTestId("for-agent-handled")).toBeNull();
   // a sender that is no session is plain text; nothing here answers or closes
-  expect(within(shown[1]!).queryByRole("link", { name: "cron" })).toBeNull();
+  expect(within(shown[2]!).queryByRole("link", { name: "cron" })).toBeNull();
   expect(screen.queryByRole("textbox", { name: "Answer" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Seen" })).toBeNull();
   // back on a For you lane the cards return
   fireEvent.click(screen.getByText("This session"));
   expect(screen.queryByTestId("for-agent-queue")).toBeNull();
   expect(screen.getAllByTestId("for-you-item").length).toBeGreaterThan(0);
+  // with no session selected, every queue shows
+  rerender(<ForYouPane sessionId={null} sessions={sessions} profile="main" />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Agents\s*5$/ }));
+  expect(screen.getAllByTestId("for-agent-queue")).toHaveLength(4);
 });

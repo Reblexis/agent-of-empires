@@ -18,6 +18,7 @@ import {
   getGlobalForYou,
   type GlobalForYouItem,
   type ForYouItem,
+  type ForAgentQueue,
 } from "../lib/api";
 import { usePastedImages, withImagePaths } from "../lib/usePastedImages";
 import { PastedImageChips } from "./PastedImageChips";
@@ -32,6 +33,24 @@ import { useForAgent } from "../lib/useForAgent";
 
 const POLL_MS = 3000;
 const ALL_OPEN_KEY = "aoe.forYouAllOpen";
+// Global is hidden until this browser flag is "1". Spec: docs/guides/session-for-you.md.
+const GLOBAL_KEY = "aoe.forYouGlobal";
+
+/** The selected session's queue and its agents' queues: children by parent, and sessions it sent an item to. */
+function scopedQueues(
+  queues: ForAgentQueue[] | null,
+  sessionId: string | null,
+  sessions: readonly { id: string; parent_session_id?: string | null }[] | undefined,
+) {
+  if (!queues || sessionId === null) return queues;
+  const children = new Set(sessions?.filter((s) => s.parent_session_id === sessionId).map((s) => s.id));
+  return queues.filter(
+    (q) =>
+      q.session_id === sessionId ||
+      children.has(q.session_id) ||
+      [...q.items, ...q.handled].some((item) => item.from_id === sessionId),
+  );
+}
 
 const KIND: Record<ForYouItem["state"], { label: string; text: string; bg: string; border: string }> = {
   answer: { label: "Needs you", text: "text-status-error", bg: "bg-status-error", border: "border-l-status-error" },
@@ -763,7 +782,7 @@ export function ForYouPane({
   profile,
 }: {
   profile?: string;
-  sessions?: readonly { id: string; profile: string }[];
+  sessions?: readonly { id: string; profile: string; parent_session_id?: string | null }[];
   sessionId: string | null;
   readOnly?: boolean;
   queued?: number;
@@ -771,9 +790,11 @@ export function ForYouPane({
   const [items, setItems] = useState<GlobalForYouItem[] | null>(null);
   // Until a lane is picked, This session opens first; Global only while no session is selected.
   const [lane, setGlobal] = useState<boolean | null>(null);
-  const global = lane ?? sessionId === null;
+  const [showGlobal] = useState(() => safeGetItem(GLOBAL_KEY) === "1");
+  const global = showGlobal && (lane ?? sessionId === null);
   const [agents, setAgents] = useState(false);
   const told = useForAgent();
+  const agentQueues = scopedQueues(told.queues, sessionId, sessions);
   const [now, setNow] = useState(() => Date.now());
   const [failed, setFailed] = useState(false);
   const receiptKey = "aoe.forYouReceipts." + (profile ?? "");
@@ -860,9 +881,10 @@ export function ForYouPane({
       <div
         role="group"
         aria-label="For you lanes"
-        className="mx-3 my-2 grid h-11 shrink-0 grid-cols-3 rounded-md bg-surface-950 p-[3px] md:h-9"
+        className={`mx-3 my-2 grid h-11 shrink-0 ${showGlobal ? "grid-cols-3" : "grid-cols-2"} rounded-md bg-surface-950 p-[3px] md:h-9`}
       >
         {(["Global", "This session", "Agents"] as const).map((label, index) => {
+          if (index === 0 && !showGlobal) return null;
           const selected = index === 2 ? agents : !agents && global === (index === 0);
           return (
             <button
@@ -878,7 +900,7 @@ export function ForYouPane({
               <span>{label}</span>{" "}
               <span className="font-mono tabular-nums text-text-secondary">
                 {index === 2
-                  ? (told.queues?.reduce((sum, q) => sum + q.items.length, 0) ?? "")
+                  ? (agentQueues?.reduce((sum, q) => sum + q.items.length, 0) ?? "")
                   : items
                     ? index === 0
                       ? items.length
@@ -919,7 +941,7 @@ export function ForYouPane({
         onScroll={(e) => offsets.current.set(view, e.currentTarget.scrollTop)}
         className="min-h-0 flex-1 overflow-y-auto px-3 pb-3"
       >
-        {agents && <ForAgentLane queues={told.queues} now={told.now} sessionId={sessionId} />}
+        {agents && <ForAgentLane queues={agentQueues} now={told.now} sessionId={sessionId} />}
         {!agents && !!queued && (
           <p data-testid="for-you-held" className="pb-2 text-xs text-status-waiting">
             {queued === 1 ? "1 message waits" : `${queued} messages wait`} until the terminal input is empty
