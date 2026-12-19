@@ -267,6 +267,11 @@ function log(node: TaskNode) {
     if (date && Number.isFinite(Date.parse(date))) entries.push([date, label]);
   };
   for (const entry of t.notes?.entries ?? []) add(entry.at, entry.agent + " · " + entry.update + "\n" + entry.why);
+  for (const change of t.changes ?? [])
+    add(
+      change.at,
+      "Plan changed by " + (change.madeBy ?? "unknown") + " · " + change.what + (change.why ? "\n" + change.why : ""),
+    );
   add(t.createdAt, "Task created");
   add(t.startedAt, "Started");
   if (t.progress != null) add(t.progressAt, "Progress reported at " + t.progress + "%");

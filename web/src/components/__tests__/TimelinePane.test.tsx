@@ -359,6 +359,31 @@ it("the replay is one tap away at the top and loads only when chosen", async () 
   localStorage.removeItem("aoe.timeline.view");
 });
 
+// Viktor, 19 Dec 2026, on #2991's log showing only Task created after its window moved: "also let's l;ook into why
+// task log is not being filled and generlaly if task info is being properly updated.. might be a prompting issue right
+// ther". A change recorded in the planner is the task's history.
+it("the task log shows the planner's recorded changes with who made them and why", async () => {
+  const changedAt = "2026-12-19T00:35:00.513Z";
+  const task = {
+    ...snapshot.tasks[0]!,
+    createdAt: "2026-12-18T22:55:19.877Z",
+    changes: [{ at: changedAt, what: "Block 2 moved to 01:45-02:30", why: "Block 1 ran long", madeBy: "owner" }],
+  };
+  get.mockResolvedValue({ ...snapshot, tasks: [task] });
+  render(<TimelinePane />);
+  await flush();
+  const title = screen.getByRole("link", { name: task.title });
+  fireEvent.mouseEnter(title);
+  act(() => vi.advanceTimersByTime(300));
+  fireEvent.click(screen.getByRole("button", { name: "Open details" }));
+  await flush();
+  const info = within(screen.getByTestId("task-info"));
+  const change = info.getByText(/Plan changed by owner · Block 2 moved to 01:45-02:30 Block 1 ran long/);
+  expect(change.parentElement?.querySelector("time")?.dateTime).toBe(changedAt);
+  const items = screen.getByTestId("task-info").textContent!;
+  expect(items.indexOf("Plan changed by owner")).toBeLessThan(items.indexOf("Task created"));
+});
+
 it("opens history without a session and returns through subtasks to the expanded Timeline row", async () => {
   const parent = {
     ...snapshot.tasks[0]!,

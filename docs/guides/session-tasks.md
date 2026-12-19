@@ -34,7 +34,7 @@ anything else, refused in read-only mode; `200` with the session.
 
 ## Recording progress
 
-The responsible agent [writes a task log entry](web/dashboard.md#writing-task-notes) when progress changes, a blocker appears or clears, or the result is verified. Record the change and its reason on the work task, even if several sessions share it. Update the planner percentage separately.
+The responsible agent [writes a task log entry](web/dashboard.md#writing-task-notes) when progress changes, the task's description, intended tasks or window are edited, a report goes to its controller, a blocker appears or clears, the result is verified, or Viktor gives a verdict. Record the change and its reason on the work task, even if several sessions share it. Update the planner percentage separately. A plan change recorded in the planner (`tasks change`) shows in the log by itself; do not copy it into a note.
 
 ```sh
 aoe session task-notes 12 --agent Codex --update "Draft ready for review" --why "Both layouts passed"

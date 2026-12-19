@@ -7,6 +7,8 @@ export interface PlannerTask {
     details: string;
     entries: { at: string; agent: string; update: string; why: string }[];
   };
+  /** The planner's recorded changes to this task, newest first; only on the viewed task. */
+  changes?: { at: string; what: string; why?: string | null; madeBy?: string | null }[];
   responsible?: string | null;
   createdAt?: string | null;
   progressAt?: string | null;

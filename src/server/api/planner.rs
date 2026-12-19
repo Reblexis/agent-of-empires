@@ -36,6 +36,9 @@ struct Task {
     description: Option<String>,
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     notes: Option<crate::session::task_notes::Notes>,
+    /// The planner's recorded changes to the viewed task, newest first.
+    #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]
+    changes: Vec<Change>,
     responsible: Option<String>,
     created_at: Option<String>,
     progress_at: Option<String>,
@@ -53,6 +56,50 @@ struct Task {
     session_refs: Vec<String>,
     #[serde(default, skip_deserializing)]
     done_when: Option<String>,
+}
+
+/// A change the planner recorded to a task's plan (telarchy-tasks docs/tasks.md, "The record").
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Change {
+    at: String,
+    what: String,
+    #[serde(default)]
+    why: Option<String>,
+    #[serde(default)]
+    made_by: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ChangePage {
+    changes: Vec<Change>,
+}
+
+/// At most this many recorded changes are shown for the viewed task.
+const CHANGES_MAX: usize = 50;
+
+/// The planner's record of changes sits beside its tasks: `<planner URL>/changes`.
+fn changes_url(url: &reqwest::Url) -> reqwest::Url {
+    let mut url = url.clone();
+    if let Ok(mut path) = url.path_segments_mut() {
+        path.pop_if_empty().push("changes");
+    }
+    url
+}
+
+/// The changes the planner's contract allows, in its order (newest first), at most [`CHANGES_MAX`].
+fn kept_changes(mut changes: Vec<Change>) -> Vec<Change> {
+    changes.retain(|c| {
+        chrono::DateTime::parse_from_rfc3339(&c.at).is_ok()
+            && !c.what.is_empty()
+            && c.what.chars().count() <= 200
+            && c.why.as_deref().is_none_or(|w| w.chars().count() <= 2000)
+            && c.made_by
+                .as_deref()
+                .is_none_or(|m| m.chars().count() <= 100)
+    });
+    changes.truncate(CHANGES_MAX);
+    changes
 }
 
 const DONE_WHEN_MAX: usize = 600;
@@ -245,13 +292,23 @@ async fn snapshot(
                 std::sync::LazyLock::new(|| regex::Regex::new(r"#([1-9]\d{0,8})\b").unwrap());
             let number = task.number;
             let profile = profile.to_owned();
-            match tokio::task::spawn_blocking(move || {
-                crate::session::task_notes::read(&profile, number)
-            })
-            .await
-            {
+            let id = number.to_string();
+            let record = changes_url(&url);
+            let query = [("task", id.as_str())];
+            let (notes, changes) = tokio::join!(
+                tokio::task::spawn_blocking(move || crate::session::task_notes::read(
+                    &profile, number
+                )),
+                read_json::<ChangePage>(&client, &record, &token, &query)
+            );
+            match notes {
                 Ok(Ok(notes)) => task.notes = notes,
                 _ => tracing::warn!(number, "could not read local task notes"),
+            }
+            // A failed read leaves the changes out; it never fails the snapshot.
+            match changes {
+                Ok(page) => task.changes = kept_changes(page.changes),
+                Err(()) => tracing::warn!(number, "could not read the planner's recorded changes"),
             }
             let mut seen_refs = std::collections::HashSet::new();
             let documents = task
@@ -624,7 +681,38 @@ pub async fn post_planner_task_status(
 
 #[cfg(test)]
 mod tests {
-    use super::{done_when, markable, parts_inside, session_refs, to_read, DONE_WHEN_MAX};
+    use super::{
+        changes_url, done_when, kept_changes, markable, parts_inside, session_refs, to_read,
+        Change, CHANGES_MAX, DONE_WHEN_MAX,
+    };
+
+    // Viktor, 19 Dec 2026, on #2991's log showing only Task created after its window moved: "also let's l;ook into
+    // why task log is not being filled and generlaly if task info is being properly updated.. might be a prompting
+    // issue right ther". The viewed task carries the planner's recorded changes, read beside the tasks.
+    #[test]
+    fn the_viewed_task_reads_its_recorded_changes_beside_the_tasks() {
+        let base = reqwest::Url::parse("https://example.test/tasks").unwrap();
+        assert_eq!(
+            changes_url(&base).as_str(),
+            "https://example.test/tasks/changes"
+        );
+        let change = |at: &str, what: &str| Change {
+            at: at.to_owned(),
+            what: what.to_owned(),
+            why: Some("reason".to_owned()),
+            made_by: Some("owner".to_owned()),
+        };
+        let mut many: Vec<Change> = (0..CHANGES_MAX + 5)
+            .map(|i| change("2026-12-19T00:35:00Z", &format!("change {i}")))
+            .collect();
+        many.push(change("not a time", "dropped"));
+        many.push(change("2026-12-19T00:35:00Z", ""));
+        many.push(change("2026-12-19T00:35:00Z", &"x".repeat(201)));
+        let kept = kept_changes(many);
+        assert_eq!(kept.len(), CHANGES_MAX);
+        assert_eq!(kept[0].what, "change 0");
+        assert!(kept.iter().all(|c| c.what.starts_with("change ")));
+    }
 
     // Viktor, 7 Dec 2026: "it should allow me to mark what ive done already". The Timeline writes a task's state and
     // nothing else of it.
