@@ -1,4 +1,4 @@
-import { Network } from "lucide-react";
+import { User } from "lucide-react";
 import { TaskBranches } from "./TaskBranches";
 import { useState, type ReactNode } from "react";
 import { sidebarGroupShouldRender, type SidebarGroup, type SidebarWorkspaceView } from "../../lib/sidebarGroups";
@@ -173,6 +173,20 @@ export function TaskCardList({
     const hasUnder = under.length > 0 || inside.length > 0;
 
     const role = main?.role;
+    // What reports to a controller: every session under its row, the cards inside it included.
+    const reports = role === "Controller" ? sessions.filter((s) => s.id !== main?.workspace.sessions[0]?.id) : [];
+    const doneInside = (c: Card): number =>
+      c.inside.reduce((n, k) => n + (k.group.task?.done ? 1 : 0) + doneInside(k), 0);
+    const workers =
+      reports.length > 0 &&
+      [
+        `${reports.length} ${reports.length === 1 ? "worker" : "workers"}`,
+        reports.some((s) => s.status === "Running") &&
+          `${reports.filter((s) => s.status === "Running").length} running`,
+        doneInside(card) > 0 && `${doneInside(card)} done`,
+      ]
+        .filter(Boolean)
+        .join(" · ");
 
     const gutter = "relative z-10 flex w-[30px] h-5 shrink-0 justify-center items-center";
     const toggle = hasUnder ? (
@@ -237,9 +251,18 @@ export function TaskCardList({
         >
           #{task.number}
         </button>
-        {role && (
-          <span className="inline-flex items-center gap-1 border-l border-surface-600 pl-1.5 font-sans">
-            {role === "Controller" && <Network size={12} aria-hidden />}
+        {role === "Controller" && (
+          <span
+            data-testid="task-card-role"
+            data-role={role}
+            className="inline-flex h-[18px] items-center gap-1 rounded-full bg-text-primary pr-[7px] pl-[5px] font-sans text-[11px] font-medium text-surface-950"
+          >
+            <User size={11} strokeWidth={2.6} aria-hidden />
+            {role}
+          </span>
+        )}
+        {role === "Worker" && (
+          <span data-testid="task-card-role" data-role={role} className="border-l border-surface-600 pl-1.5 font-sans">
             {role}
           </span>
         )}
@@ -285,6 +308,14 @@ export function TaskCardList({
                   (mainTitle ?? `#${task.number}`)
                 )}
               </span>
+              {workers && (
+                <span
+                  data-testid="task-card-workers"
+                  className="mt-0.5 block font-mono text-[11px] leading-4 text-text-dim"
+                >
+                  {workers}
+                </span>
+              )}
               {left && <WindowBar share={left.share} left={left.text} />}
               {left && (
                 <span className="mt-1 flex flex-wrap justify-between gap-1 font-mono text-[11px] text-text-secondary max-md:text-xs">

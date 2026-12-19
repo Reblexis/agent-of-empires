@@ -325,7 +325,8 @@ describe("Viktor 6 Dec: the hierarchy is not communicated, time takes too much s
     expect(screen.getByLabelText("Done").closest("section")).toBe(card("4"));
     expect(within(card("4")).queryByText(/Worker|Controller/)).toBeNull();
     rerender(list("11:30"));
-    expect(roleTask("Controller")).toBe("1");
+    // After its slot the inner session still owns its helper, so it stays a controller beside the outer one (#3027).
+    expect(screen.getAllByText("Controller").map((el) => el.closest("section")?.dataset.task)).toEqual(["1", "3"]);
     expect(roleTask("Worker")).toBe("2");
     expect(screen.getAllByTestId("task-window-bar")).toHaveLength(1);
     expect(screen.getByText(/11:00/).closest("section")).toBe(card("3"));
@@ -497,5 +498,58 @@ describe("Viktor 6 Dec on the redesign: the subtask text gets so squished", () =
 
     expect(card("1").className).not.toContain("bg-brand");
     expect(within(card("1")).getByTestId("task-card-row").className).not.toContain("bg-brand-400/10");
+  });
+});
+
+describe("Viktor 19 Dec: which sessions are workers and which controllers (#3027)", () => {
+  it("a worker's row sits under its owner, and every row says Controller or Worker", () => {
+    const tasks = new Map([
+      [1, { title: "Block", progress: null, type: "controller", mainId: "block" }],
+      // The planner files Food under task 5; its owner session is on task 1, and the owner wins.
+      [2, { title: "Food", progress: 90, type: "worker", mainId: "food", parent: 5 }],
+      // Typed controller in the planner, but owned by the block and owning nobody: a worker.
+      [3, { title: "Akash", progress: 100, done: true, finished: true, type: "controller", mainId: "akash" }],
+      [4, { title: "Lone", progress: null, mainId: "lone" }],
+      [5, { title: "Umbrella", progress: null }],
+      // Owned by the block too, and the planner already files it inside the block's row, under Food: it stays there.
+      [6, { title: "Shopping", progress: null, type: "worker", mainId: "shop", parent: 2 }],
+    ] as const);
+    const sessions = [
+      s("block", { task: 1 }),
+      s("food", { task: 2, parent_session_id: "block", status: "Running" }),
+      s("akash", { task: 3, parent_session_id: "block" }),
+      s("lone", { task: 4 }),
+      s("shop", { task: 6, parent_session_id: "block" }),
+    ];
+    const ctx = { hasFilter: false, rowProps: (v: unknown) => v } as unknown as ListContext;
+    render(
+      <TaskCardList
+        ctx={ctx}
+        groups={buildTaskGroups(sessions.map(ws), {
+          tasks,
+          idleDecayWindowMs: 0,
+          sortMode: "attention",
+          isCollapsed: () => false,
+          areSubsessionsHidden: () => false,
+        })}
+        onToggleGroup={vi.fn()}
+      />,
+    );
+    const role = (id: string) => within(card(id)).queryAllByTestId("task-card-role")[0]?.dataset.role;
+    const cases = [
+      ["1", "Controller", undefined],
+      ["2", "Worker", "1"],
+      ["3", "Worker", "1"],
+      ["4", undefined, undefined],
+      ["6", "Worker", "2"],
+    ] as const;
+    for (const [id, expected, owner] of cases) {
+      expect(role(id), id).toBe(expected);
+      expect(card(id).parentElement?.closest("section")?.dataset.task, id).toBe(owner);
+    }
+    expect(screen.queryByText("Umbrella")).toBeNull();
+    expect(screen.getAllByTestId("task-card-workers").map((el) => el.textContent)).toEqual([
+      "3 workers · 1 running · 1 done",
+    ]);
   });
 });

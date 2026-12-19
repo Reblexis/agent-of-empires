@@ -95,11 +95,30 @@ task's name opens its main session, the one responsible for it, and its menu
 is that session's menu, **New subsession** included. The main session is the
 task's oldest session that has no parent on the same task.
 
-The active, explicitly assigned controller slot identifies its main session
-as **Controller**, with a branching icon even when nested. A contained controller slot takes over for its duration. Ambiguous
-slots have no controller label. The main session assigned to a worker task
-says **Worker**, even with children. Other sessions without an assignment
-have no role label. Neither nesting nor selection assigns roles. An amber fill and outline mark the open session.
+Every task row says at a glance which kind of session is its main session.
+A **Controller** is a session he talks to; it carries a light chip with a
+person icon, and a line under its title counts what reports to it, such as
+`5 workers · 1 running · 2 done`. A **Worker** reports to an owning session
+and carries the plain word Worker beside its number.
+
+A main session is a Controller when its task holds the active, explicitly
+assigned controller slot (a contained controller slot takes over for its
+duration, and ambiguous slots name nobody), or when it owns at least one
+listed session and either its task is typed `controller` or no session owns
+it. Otherwise it is a Worker when a listed session owns it or its task is
+typed `worker`, even with children. A session that is neither has no role
+label. Selection never assigns a role. An amber fill and outline mark the
+open session.
+
+**A worker sits under its owner.** A session's owner is its parent session
+(`parent_session_id`, set by `aoe add --parent`, or later by
+`aoe session parent <owner> [--session <id>]`, where `clear` removes it). When the owner's task is a
+different task that has a row, the worker's task row is drawn inside the
+owner's row, whatever the planner says the task is part of; the planner's
+parents are not changed. A worker whose task the planner already places
+inside its owner's row, at any depth, keeps that place. Without a listed
+owner on another task, the planner's parent places the row as before. A loop
+of owners is ignored.
 
 A row shows its number, full wrapping title, progress ring and available
 percent. Only a task marked done gets a check. An open task at 100% still

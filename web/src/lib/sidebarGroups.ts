@@ -367,6 +367,13 @@ export function buildTaskGroups(
     return chain.find(drawn) ?? null;
   };
 
+  // The sessions another listed session reports to, and the task of each card's owner when it is another task.
+  const owning = new Set<string>();
+  for (const s of byId.values())
+    if (s.parent_session_id && s.parent_session_id !== s.id && byId.has(s.parent_session_id))
+      owning.add(s.parent_session_id);
+  const ownerTask = new Map<number, number>();
+
   const groups: SidebarGroup[] = [];
   for (const [task, views] of byTask) {
     // Inside a card the most pressing session comes first; the chosen sort mode orders equals.
@@ -390,8 +397,14 @@ export function buildTaskGroups(
     const created = (v: SidebarWorkspaceView) => v.workspace.sessions[0]?.created_at ?? "";
     const main = task == null || tops.length === 0 ? null : tops.reduce((a, b) => (created(b) < created(a) ? b : a));
     const assignment = task == null ? undefined : opts.tasks.get(task);
-    const role =
-      assignment?.type === "worker" ? "Worker" : assignment && assignment === controller ? "Controller" : undefined;
+    const lead = main?.workspace.sessions[0];
+    const owner = lead?.parent_session_id ? byId.get(lead.parent_session_id) : undefined;
+    const ownedBy = owner ? sessionTask(owner, byId) : null;
+    if (task != null && ownedBy != null && ownedBy !== task) ownerTask.set(task, ownedBy);
+    const controls =
+      (assignment && assignment === controller) ||
+      (!!lead && owning.has(lead.id) && (assignment?.type === "controller" || !owner));
+    const role = controls ? "Controller" : owner || assignment?.type === "worker" ? "Worker" : undefined;
     const kidsOf = (v: SidebarWorkspaceView) =>
       v === main ? [...tops.filter((t) => t !== main), ...(children.get(v) ?? [])] : (children.get(v) ?? []);
     const ordered: SidebarWorkspaceView[] = [];
@@ -444,20 +457,37 @@ export function buildTaskGroups(
     );
   }
 
+  // A card sits inside its owner's card, else inside the card of the task it is part of. An owner that closes a
+  // circle is ignored.
+  const up = (n: number, seen = new Set<number>()): number | null => {
+    const owner = ownerTask.get(n);
+    // Already inside its owner's card by the planner's parents: the planner's place is the finer one.
+    seen.add(n);
+    for (let at = parentTask(n); at != null && !seen.has(at); at = up(at, seen)) if (at === owner) return parentTask(n);
+    return owner ?? parentTask(n);
+  };
+  const cardParent = (number: number): number | null => {
+    const seen = new Set<number>([number]);
+    for (let at = up(number); at != null; at = up(at)) {
+      if (seen.has(at)) return ownerTask.has(number) ? parentTask(number) : null;
+      seen.add(at);
+    }
+    return up(number);
+  };
   // A task that is part of another sits inside that task's card, which is listed even without a session.
   const cards = new Map<number, SidebarGroup>();
   for (const g of groups) if (g.task?.number != null) cards.set(g.task.number, g);
   for (const number of [...cards.keys()]) {
     const seen = new Set<number>([number]);
-    for (let up = parentTask(number); up != null && !seen.has(up); up = parentTask(up)) {
-      seen.add(up);
-      if (!cards.has(up)) cards.set(up, card(up, []));
+    for (let at = cardParent(number); at != null && !seen.has(at); at = cardParent(at)) {
+      seen.add(at);
+      if (!cards.has(at)) cards.set(at, card(at, []));
     }
   }
   const inside = new Map<number, SidebarGroup[]>();
   const roots: SidebarGroup[] = groups.filter((g) => g.task?.number == null);
   for (const [number, g] of cards) {
-    const parent = parentTask(number);
+    const parent = cardParent(number);
     if (parent == null) roots.push(g);
     else {
       g.task!.parent = parent;
