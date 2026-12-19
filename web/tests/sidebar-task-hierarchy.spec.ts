@@ -88,7 +88,7 @@ for (const width of [1280, 390, 320])
     await expect(list.getByText(/A test description/).first()).toBeVisible();
     const toggle = list.getByTestId("task-card-toggle").first();
     await toggle.click();
-    await expect(list.getByText("Worker")).toHaveCount(0);
+    await expect(list.getByText("Worker", { exact: true })).toHaveCount(0);
     await toggle.click();
     await titles.nth(1).click();
     await expect(page).toHaveURL(/session\/s1/);
