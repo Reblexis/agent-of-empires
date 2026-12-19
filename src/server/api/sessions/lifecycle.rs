@@ -373,7 +373,7 @@ pub async fn update_session_parent(
     let parent = body.parent;
     if let Some(parent_id) = &parent {
         let instances = state.instances.read().await;
-        let refusal = subsession_refusal(&instances, &id, parent_id);
+        let refusal = crate::session::subsession_refusal(&instances, &id, parent_id);
         if let Some(why) = refusal {
             return (
                 StatusCode::BAD_REQUEST,
@@ -386,31 +386,6 @@ pub async fn update_session_parent(
         inst.parent_session_id = parent.clone()
     })
     .await
-}
-
-/// Why `id` cannot become a subsession of `parent_id`, or `None` when it can:
-/// the parent must exist and be neither `id` itself nor one of its descendants.
-fn subsession_refusal(instances: &[Instance], id: &str, parent_id: &str) -> Option<&'static str> {
-    if id == parent_id {
-        return Some("a session cannot be its own subsession");
-    }
-    if !instances.iter().any(|i| i.id == parent_id) {
-        return Some("the parent session does not exist");
-    }
-    // Walk up from the parent; meeting `id` means the parent is under it. The
-    // step bound ends a walk through an already broken chain.
-    let mut at = Some(parent_id);
-    for _ in 0..=instances.len() {
-        let Some(current) = at else { return None };
-        if current == id {
-            return Some("a session cannot become a subsession of its own subsession");
-        }
-        at = instances
-            .iter()
-            .find(|i| i.id == current)
-            .and_then(|i| i.parent_session_id.as_deref());
-    }
-    None
 }
 
 /// `Some(None)` for `null` (clear), `Some(Some(v))` for an integer 0 to 10,
@@ -1932,7 +1907,8 @@ pub async fn update_session_unread(
 
 #[cfg(test)]
 mod priority_body_tests {
-    use super::{priority_body_value, subsession_refusal, task_body_value};
+    use super::{priority_body_value, task_body_value};
+    use crate::session::subsession_refusal;
     use crate::session::Instance;
     use serde_json::json;
 

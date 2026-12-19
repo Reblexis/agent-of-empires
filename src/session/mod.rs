@@ -921,6 +921,35 @@ pub fn is_tui_active(threshold: Duration) -> bool {
     count_fresh_tui_files(TUI_ACTIVITY_DIR, threshold) > 0
 }
 
+/// Why `id` cannot become a subsession of `parent_id`, or `None` when it can:
+/// the parent must exist and be neither `id` itself nor one of its descendants.
+pub fn subsession_refusal(
+    instances: &[Instance],
+    id: &str,
+    parent_id: &str,
+) -> Option<&'static str> {
+    if id == parent_id {
+        return Some("a session cannot be its own subsession");
+    }
+    if !instances.iter().any(|i| i.id == parent_id) {
+        return Some("the parent session does not exist");
+    }
+    // Walk up from the parent; meeting `id` means the parent is under it. The
+    // step bound ends a walk through an already broken chain.
+    let mut at = Some(parent_id);
+    for _ in 0..=instances.len() {
+        let current = at?;
+        if current == id {
+            return Some("a session cannot become a subsession of its own subsession");
+        }
+        at = instances
+            .iter()
+            .find(|i| i.id == current)
+            .and_then(|i| i.parent_session_id.as_deref());
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::test_support::{isolate_app_dir, AppDirGuard};

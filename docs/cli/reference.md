@@ -33,6 +33,7 @@ This document contains the help content for the `aoe` command-line program.
 * [`aoe session current`↴](#aoe-session-current)
 * [`aoe session link`↴](#aoe-session-link)
 * [`aoe session task`↴](#aoe-session-task)
+* [`aoe session parent`↴](#aoe-session-parent)
 * [`aoe session task-notes`↴](#aoe-session-task-notes)
 * [`aoe session add-project`↴](#aoe-session-add-project)
 * [`aoe session set-session-id`↴](#aoe-session-set-session-id)
@@ -56,12 +57,14 @@ This document contains the help content for the `aoe` command-line program.
 * [`aoe session priority`↴](#aoe-session-priority)
 * [`aoe session rank`↴](#aoe-session-rank)
 * [`aoe session for-you`↴](#aoe-session-for-you)
+* [`aoe session for-you add`↴](#aoe-session-for-you-add)
 * [`aoe session for-you global`↴](#aoe-session-for-you-global)
 * [`aoe session for-you rank`↴](#aoe-session-for-you-rank)
 * [`aoe session for-you addressed`↴](#aoe-session-for-you-addressed)
 * [`aoe session for-you restore`↴](#aoe-session-for-you-restore)
 * [`aoe session for-you update`↴](#aoe-session-for-you-update)
 * [`aoe session for-you score`↴](#aoe-session-for-you-score)
+* [`aoe session done`↴](#aoe-session-done)
 * [`aoe session for-agent`↴](#aoe-session-for-agent)
 * [`aoe session for-agent add`↴](#aoe-session-for-agent-add)
 * [`aoe session for-agent show`↴](#aoe-session-for-agent-show)
@@ -412,6 +415,18 @@ A Claude Code session is typed into only while its input box is empty; while it 
 
 * `--no-revive` — Fail loud on dead/stopped sessions instead of auto-respawning. Default behavior is to revive the session so a `send` after a crash or stop just works; pass this for scripts that want the previous bail-out
 * `--delivery-id <DELIVERY_ID>` — Original stable source ID, required for native Codex queue delivery
+* `--score <SCORE>` — Sent from another session: how soon the reader should look, 0 to 10 [default: 5]
+* `--state <STATE>` — Sent from another session: `answer` when the reader must answer or act, `info` when nothing is needed [default: info]
+
+  Possible values:
+  - `answer`:
+    It needs the user's answer
+  - `info`:
+    Nothing is needed, but what it found is worth reading
+  - `done`:
+    The task is complete and the session can be closed
+
+* `--direct` — Deliver into the conversation even from another session, instead of posting to the reader's For agent queue
 
 
 
@@ -525,6 +540,7 @@ Manage session lifecycle (start, stop, attach, etc.)
 * `current` — Auto-detect current session
 * `link` — Print the link text for a session: its title and its `aoe:<id>` token, which the web dashboard turns into a link that opens the session. An agent pastes it into its reply. See docs/guides/session-links.md
 * `task` — Assign the session to a planner task by its number, or `clear`. The web dashboard lists sessions under their task. Nothing is created in the planner. See docs/guides/session-tasks.md
+* `parent` — Put the session under the session that owns it, or `clear`. The web dashboard lists a worker under its owner. See docs/guides/session-tasks.md
 * `task-notes` — Show local task notes as JSON, replace HTML or append a dated agent update
 * `add-project` — Attach another repo to an existing session, creating a worktree for it and restarting the agent. Moving the session's working directory is refused while its resume target is a known conversation bound to that directory. Explicitly clear the resume target to start a new conversation after attaching. An implicitly preallocated ID is re-linked. See #3103
 * `set-session-id` — Set the resume target for a session; an agent whose exact native resume AoE cannot resolve is refused
@@ -545,6 +561,7 @@ Manage session lifecycle (start, stop, attach, etc.)
 * `priority` — Score how soon this session needs you, 0 to 10, or `clear`. An agent runs it at the end of its turn; the Attention sort and the TUI and web rows use it. See docs/guides/session-priority.md
 * `rank` — Override the value, minutes or due of the session's current Inbox ask, so the queue reflects the whole picture rather than the session's own estimate. See docs/guides/session-inbox.md
 * `for-you` — List the session's open For you items, numbered, or drop or re-score them. See docs/guides/session-for-you.md
+* `done` — Mark the session done: its task is complete and it can be closed. See docs/guides/session-for-you.md
 * `for-agent` — Post to another session's For agent queue, or read this session's: what other sessions report to it or need from it. See docs/guides/session-for-agent.md
 * `refine` — For the input/output agent: replace fields of a session's current Inbox ask, or merge it into another's. See docs/guides/session-inbox.md
 * `asks` — Print every current Inbox ask as JSON, with its request context
@@ -715,6 +732,22 @@ Assign the session to a planner task by its number, or `clear`. The web dashboar
 ###### **Arguments:**
 
 * `<TASK>` — The task's number (a leading `#` is accepted), or `clear`
+
+###### **Options:**
+
+* `--session <SESSION>` — Session ID or title. Defaults to `$AOE_INSTANCE_ID`
+
+
+
+## `aoe session parent`
+
+Put the session under the session that owns it, or `clear`. The web dashboard lists a worker under its owner. See docs/guides/session-tasks.md
+
+**Usage:** `aoe session parent [OPTIONS] <PARENT>`
+
+###### **Arguments:**
+
+* `<PARENT>` — The owning session's ID or title, or `clear`
 
 ###### **Options:**
 
@@ -1064,6 +1097,7 @@ List the session's open For you items, numbered, or drop or re-score them. See d
 
 ###### **Subcommands:**
 
+* `add` — Add a card: one block of information or one thing he must answer or do
 * `global` — List this profile's open cards in Global order as JSON (Daily goals only)
 * `rank` — Set a Global score without changing the local score (Daily goals only)
 * `addressed` — Take open items out of the queue as addressed; kept in history, `restore` puts one back
@@ -1074,6 +1108,36 @@ List the session's open For you items, numbered, or drop or re-score them. See d
 ###### **Options:**
 
 * `--session <SESSION>` — Session ID or title. Defaults to `$AOE_INSTANCE_ID`
+
+
+
+## `aoe session for-you add`
+
+Add a card: one block of information or one thing he must answer or do
+
+**Usage:** `aoe session for-you add [OPTIONS] --state <STATE> <SCORE> <LINE>...`
+
+###### **Arguments:**
+
+* `<SCORE>` — The score, 0 to 10
+* `<LINE>` — The line: the card's heading, standing alone
+
+###### **Options:**
+
+* `--state <STATE>` — answer (Needs you) or info (For you)
+
+  Possible values:
+  - `answer`:
+    It needs the user's answer
+  - `info`:
+    Nothing is needed, but what it found is worth reading
+  - `done`:
+    The task is complete and the session can be closed
+
+* `--body <BODY>` — The card's body (markdown)
+* `--body-file <BODY_FILE>` — Read the card's body from this file (`-` for stdin)
+* `--html-file <HTML_FILE>` — Attach a self-contained UTF-8 HTML file up to 2 MiB
+* `--option <OPTIONS>` — An answer choice (repeat for each)
 
 
 
@@ -1165,6 +1229,18 @@ Give an open item a new score, 0 to 10
 
 * `<NUMBER>` — Item number, as `aoe session for-you` lists it (`#n`)
 * `<SCORE>` — The new score
+
+
+
+## `aoe session done`
+
+Mark the session done: its task is complete and it can be closed. See docs/guides/session-for-you.md
+
+**Usage:** `aoe session done [OPTIONS]`
+
+###### **Options:**
+
+* `--session <SESSION>` — Session ID or title. Defaults to `$AOE_INSTANCE_ID`
 
 
 

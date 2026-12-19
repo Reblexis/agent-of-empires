@@ -51,6 +51,11 @@ pub enum SessionCommands {
     /// the planner. See docs/guides/session-tasks.md.
     Task(TaskArgs),
 
+    /// Put the session under the session that owns it, or `clear`. The web
+    /// dashboard lists a worker under its owner. See
+    /// docs/guides/session-tasks.md.
+    Parent(ParentArgs),
+
     /// Show local task notes as JSON, replace HTML or append a dated agent update.
     TaskNotes(TaskNotesArgs),
 
@@ -472,6 +477,46 @@ async fn task_session(profile: &str, args: TaskArgs) -> Result<()> {
 }
 
 #[derive(Args)]
+pub struct ParentArgs {
+    /// The owning session's ID or title, or `clear`.
+    pub parent: String,
+    /// Session ID or title. Defaults to `$AOE_INSTANCE_ID`.
+    #[arg(long)]
+    pub session: Option<String>,
+}
+
+async fn parent_session(profile: &str, args: ParentArgs) -> Result<()> {
+    let env_id = std::env::var("AOE_INSTANCE_ID").ok();
+    let id = super::session_forecast::resolve_target(
+        profile,
+        args.session.as_deref(),
+        env_id.as_deref(),
+    )?;
+    let clear = args.parent.trim().eq_ignore_ascii_case("clear");
+    let (title, owner) =
+        Storage::new_unwatched(&home_profile(profile, &id)?)?.update(|instances, _groups| {
+            let parent = if clear {
+                None
+            } else {
+                let parent = super::resolve_session(&args.parent, instances)?;
+                if let Some(why) = crate::session::subsession_refusal(instances, &id, &parent.id) {
+                    bail!("{why}");
+                }
+                Some((parent.id.clone(), parent.title.clone()))
+            };
+            super::patch_instance(instances, &id, |inst| {
+                inst.parent_session_id = parent.as_ref().map(|(id, _)| id.clone());
+                Ok((inst.title.clone(), parent.map(|(_, title)| title)))
+            })
+        })?;
+    match owner {
+        Some(owner) => println!("✓ '{title}' is under '{owner}'"),
+        None => println!("✓ '{title}' is under no session"),
+    }
+    Ok(())
+}
+
+#[derive(Args)]
 pub struct LinkArgs {
     /// Session ID or title. Defaults to `$AOE_INSTANCE_ID`, the session this
     /// command runs in.
@@ -642,6 +687,7 @@ pub async fn run(profile: &str, command: SessionCommands) -> Result<()> {
         SessionCommands::Current(args) => current_session(args).await,
         SessionCommands::Link(args) => link_session(profile, args).await,
         SessionCommands::Task(args) => task_session(profile, args).await,
+        SessionCommands::Parent(args) => parent_session(profile, args).await,
         SessionCommands::TaskNotes(args) => task_notes(profile, args),
         SessionCommands::SetSessionId(args) => set_session_id(profile, args).await,
         SessionCommands::VerifyPointers => verify_pointers(profile).await,
