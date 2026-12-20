@@ -148,5 +148,19 @@ for (const width of [1280, 390, 320])
       await expect(page.getByTestId("pane-tab-taskinfo")).toHaveCount(0);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(660);
     }
+    // The block and its child leave the timeline while both sessions remain visible.
+    tasks.splice(0, 2);
+    await page.goto("/session/s1");
+    if (width < 660) await openMobileSidebar(page);
+    await expect(worker).toHaveCount(1, { timeout: 3000 });
+    await expect(list.locator('section[data-task="2"]')).toHaveCount(1);
+    await expect(controller).toHaveAttribute("data-on-path", "true");
+    await expect(list.getByText("Controller")).toHaveCount(0);
+    const search = page.getByPlaceholder("Search sessions");
+    await search.fill("Session 1");
+    await expect(controller).toHaveCount(0);
+    await expect(list.locator('section[data-task="2"]')).toHaveAttribute("data-level", "0");
+    await search.fill("");
+    await expect(worker).toHaveCount(1);
     expect(errors).toEqual([]);
   });

@@ -1139,6 +1139,7 @@
     },
     {
       "id": "sidebar.task-hierarchy",
+      "notes": "Visible owner nesting survives missing planner rows. Search keeps the matching child when the parent is filtered out.",
       "kind": "mocked-playwright",
       "risk": "medium",
       "specs": ["tests/sidebar-task-hierarchy.spec.ts"],

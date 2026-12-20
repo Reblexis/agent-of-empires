@@ -72,7 +72,8 @@ tree, whatever parent it was started with:
 - a session whose own task (rules 1 and 2 above) is part of another task, at
   any depth, is drawn under the main session of the nearest such task that has
   one, and at the top when none has;
-- a session whose own task is part of no other task is drawn at the top;
+- a session whose own task is part of no other task is drawn at the top,
+  with the web sidebar exception below;
 - a session without a task of its own is drawn at the top: it is not a
   subsession, and should be given a task.
 
@@ -80,19 +81,24 @@ A session started with a parent on the same task as the parent is drawn under
 its parent when it is not the task's main session. The parent it was started
 with is still stored, and rule 3 still reads it.
 
-## Workers in the active block
+## Session parents in By task
 
-In the web **By task** sidebar, an open worker task with no planner parent
-can appear under the active controller. Its main session must be a direct
-child of the controller's main session, and the controller's description
-must name the worker by task number. Both main sessions must be visible
-with their assigned roles. A reference alone never moves a task. Keep
-the worker at the top if ownership is ambiguous or nesting would form a
-cycle. An actual planner parent always takes precedence.
+In the web **All** and **By task** view, a task without a known planner
+parent follows its main session's direct parent when that parent is the
+visible main session of a different numbered task. This also applies
+after a block ends and when the timeline omits either task. The schedule,
+role labels and mentions in descriptions do not establish ownership.
 
-The sidebar moves the existing row. Collapse, the selected path and the
-breadcrumb follow that row. Timeline, task completion and planner parents
-stay unchanged. When the block ends the temporary grouping ends too.
+Keep a card at the top if its owner is hidden, unavailable or ambiguous,
+or if nesting would form a cycle. Do not skip a hidden parent to reach a
+grandparent. A hidden grandparent does not break the link to a visible
+parent. A filtered child stays visible when its parent is filtered out.
+Favorites without a task, including Daily goals, stay separate.
+
+Move the existing card once. Keep the planner hierarchy first, including
+when a known planner parent cannot be drawn. Collapse and the selected
+path follow the displayed tree. Keep role labels, Timeline, planner
+parents, task completion and session identities unchanged.
 
 For a reused worker, confirm ownership before changing it. An authenticated
 `PATCH /api/sessions/{id}/parent` with `{"parent":"<controller session id>"}`

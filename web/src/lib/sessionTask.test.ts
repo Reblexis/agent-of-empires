@@ -75,7 +75,7 @@ describe("tasks inside tasks", () => {
     });
   const shape = (groups: ReturnType<typeof nested>) => groups.map((g) => [g.task?.number, g.task?.parent ?? null]);
 
-  it("draws an intended root worker once under its active owner after reassociation", () => {
+  it("keeps the reassociated worker under its visible owner after the block ends", () => {
     const controller = {
       title: "Block 1",
       progress: null,
@@ -116,7 +116,7 @@ describe("tasks inside tasks", () => {
       [2925, 3113],
     ]);
     expect(worker.parent).toBeNull();
-    expect(rows("2026-12-20T11:30")).toContainEqual([2925, null]);
+    expect(rows("2026-12-20T11:30")).toContainEqual([2925, 3113]);
     worker.parent = 99;
     expect(rows()).toContainEqual([2925, 99]);
     worker.parent = null;
@@ -130,7 +130,27 @@ describe("tasks inside tasks", () => {
     ]);
     controller.parent = null;
     controller.description = "Intended: #29250";
-    expect(rows()).toContainEqual([2925, null]);
+    expect(rows()).toContainEqual([2925, 3113]);
+  });
+
+  it("does not flatten a worker when its visible parent has a hidden parent or no timeline row", () => {
+    const ancestor = s("old", { task: 2620, hidden_at: "2026-12-12" });
+    const lead = s("lead", { task: 2743, parent_session_id: "old" });
+    const worker = s("child", { task: 3119, parent_session_id: "lead" });
+    const rows = (...sessions: SessionResponse[]) => shape(build(listedSessions(sessions).map((x) => ws(x))));
+    expect(rows(ancestor, lead, worker)).toEqual([
+      [2743, null],
+      [3119, 2743],
+    ]);
+    expect(rows(ancestor, worker)).toEqual([[3119, null]]);
+    expect(rows({ ...ancestor, hidden_at: null }, { ...lead, hidden_at: "2026-12-20" }, worker)).toContainEqual([
+      3119,
+      null,
+    ]);
+    expect(rows({ ...lead, archived_at: "2026-12-20" }, worker)).toContainEqual([3119, null]);
+    const cycle = rows({ ...lead, parent_session_id: "child" }, worker);
+    expect(cycle).toHaveLength(2);
+    expect(cycle.every(([, parent]) => parent === null)).toBe(true);
   });
 
   it("a task's card follows its parent's, which is listed even without a session, to any depth", () => {
