@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildTaskGroups, NO_TASK_GROUP_ID } from "./sidebarGroups";
-import { parseTaskInput, sessionTask, taskLabel, titleInCard } from "./sessionTask";
+import { type TaskInfo, parseTaskInput, sessionTask, taskLabel, titleInCard } from "./sessionTask";
 import { plannerTaskMap, type PlannerSnapshot, type PlannerTask } from "./plannerTimeline";
 import type { SessionResponse, Workspace } from "./types";
 import { listedSessions } from "./sessionFocus";
@@ -74,6 +74,64 @@ describe("tasks inside tasks", () => {
       areSubsessionsHidden: () => false,
     });
   const shape = (groups: ReturnType<typeof nested>) => groups.map((g) => [g.task?.number, g.task?.parent ?? null]);
+
+  it("draws an intended root worker once under its active owner after reassociation", () => {
+    const controller = {
+      title: "Block 1",
+      progress: null,
+      type: "controller" as const,
+      mainId: "block",
+      startDate: "2026-12-20T10:00",
+      dueDate: "2026-12-20T11:00",
+      description: "Intended: #2925, #3110, #29250",
+      parent: null as number | null,
+    };
+    const worker = {
+      title: "Reused",
+      progress: 10,
+      type: "worker" as const,
+      mainId: "reuse",
+      parent: null as number | null,
+    };
+    const sessions = [ws(s("block", { task: 3113 })), ws(s("reuse", { task: 2925 }))];
+    const rows = (now = "2026-12-20T10:30") =>
+      shape(
+        buildTaskGroups(sessions, {
+          idleDecayWindowMs: 0,
+          sortMode: "attention",
+          now,
+          isCollapsed: () => false,
+          areSubsessionsHidden: () => false,
+          tasks: new Map<number, TaskInfo>([
+            [3113, controller],
+            [2925, worker],
+            [99, { title: "Real parent", progress: null }],
+          ]),
+        }),
+      );
+    expect(rows()).toContainEqual([2925, null]);
+    sessions[1]!.sessions[0]!.parent_session_id = "block";
+    expect(rows()).toEqual([
+      [3113, null],
+      [2925, 3113],
+    ]);
+    expect(worker.parent).toBeNull();
+    expect(rows("2026-12-20T11:30")).toContainEqual([2925, null]);
+    worker.parent = 99;
+    expect(rows()).toContainEqual([2925, 99]);
+    worker.parent = null;
+    sessions.push(ws(s("other", { task: 2925 })));
+    expect(rows()).toContainEqual([2925, null]);
+    sessions.pop();
+    controller.parent = 2925;
+    expect(rows()).toEqual([
+      [2925, null],
+      [3113, 2925],
+    ]);
+    controller.parent = null;
+    controller.description = "Intended: #29250";
+    expect(rows()).toContainEqual([2925, null]);
+  });
 
   it("a task's card follows its parent's, which is listed even without a session, to any depth", () => {
     const groups = nested(

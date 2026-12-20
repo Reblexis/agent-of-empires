@@ -24,7 +24,7 @@ for (const width of [1280, 390, 320])
       title,
       number: i === 2 ? 3003 : i + 1,
       id: "t" + i,
-      parent: [null, 1, 2, 1, 1, 1][i],
+      parent: [null, null, 2, 1, 1, 1][i],
       status: i === 2 ? "done" : "open",
       type: i ? "worker" : "controller",
       progress: [55, 20, 100, 100, 45, 75][i],
@@ -32,7 +32,7 @@ for (const width of [1280, 390, 320])
       dueDate: date(42),
       ownMinutes: i ? 0 : 28,
       doneWhen: "Check the layout. All details are visible.",
-      description: "A test description.",
+      description: i === 0 ? "A test description. Intended: #2 and #3003." : "A test description.",
     }));
     await installSidebarMocks(page, {
       sessions: tasks.map((t, i) => ({
@@ -53,6 +53,10 @@ for (const width of [1280, 390, 320])
     await expect(list.getByText("Controller")).toBeVisible({ timeout: 8000 });
     const titles = list.getByTestId("task-card-title");
     await expect(titles).toHaveCount(tasks.length);
+    const controller = list.locator('section[data-task="1"]');
+    const worker = controller.locator('section[data-task="2"]');
+    await expect(worker).toHaveCount(1);
+    await expect(worker.locator('section[data-task="3003"]')).toHaveCount(1);
     await expect.poll(() => list.evaluate((el) => el.getBoundingClientRect().left)).toBe(0);
     const geometry = await titles.evaluateAll((nodes) =>
       nodes.slice(0, 3).map((el) => [Math.round(el.getBoundingClientRect().left), getComputedStyle(el).fontSize]),

@@ -367,6 +367,9 @@ export function buildTaskGroups(
     return chain.find(drawn) ?? null;
   };
 
+  // Session ownership affects only the displayed tree. Keep planner parents and rollups intact.
+  let ownerTask: number | null = null;
+  const workers = new Set<number>();
   const groups: SidebarGroup[] = [];
   for (const [task, views] of byTask) {
     // Inside a card the most pressing session comes first; the chosen sort mode orders equals.
@@ -435,6 +438,21 @@ export function buildTaskGroups(
     else for (const top of tops) place(top, 0);
     // A loop of parents has no top; list its members rather than lose them.
     for (const v of views) place(v, 0);
+    if (task != null && controller?.mainId && assignment && main) {
+      const row = ordered.find((v) => v.isMain);
+      if (row?.role === "Controller") ownerTask = task;
+      if (
+        row?.role === "Worker" &&
+        tops.length === 1 &&
+        assignment.parent == null &&
+        !assignment.finished &&
+        !assignment.done &&
+        !assignment.closed &&
+        main.workspace.sessions[0]?.parent_session_id === controller.mainId &&
+        new RegExp(`#${task}\\b`).test(controller.description ?? "")
+      )
+        workers.add(task);
+    }
     groups.push(
       card(
         task,
@@ -454,10 +472,12 @@ export function buildTaskGroups(
       if (!cards.has(up)) cards.set(up, card(up, []));
     }
   }
+  // A worker can itself be a planner ancestor of the active controller.
+  for (let up = ownerTask; up != null; up = parentTask(up)) workers.delete(up);
   const inside = new Map<number, SidebarGroup[]>();
   const roots: SidebarGroup[] = groups.filter((g) => g.task?.number == null);
   for (const [number, g] of cards) {
-    const parent = parentTask(number);
+    const parent = parentTask(number) ?? (workers.has(number) ? ownerTask : null);
     if (parent == null) roots.push(g);
     else {
       g.task!.parent = parent;
