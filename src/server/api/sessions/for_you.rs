@@ -127,6 +127,7 @@ pub async fn get_for_you_html(
 pub struct AnswerRequest {
     posted_at: chrono::DateTime<chrono::Utc>,
     message: String,
+    html_revision: Option<String>,
 }
 
 /// How an answer from the queue reaches the session's agent.
@@ -236,6 +237,27 @@ pub async fn post_for_you_answer(
             inst.source_profile.clone(),
         )
     };
+    let _form_claim = if let Some(revision) = req.html_revision.clone() {
+        let owner = id.clone();
+        let posted_at = req.posted_at;
+        match tokio::task::spawn_blocking(move || {
+            for_you::claim_form(&for_you::root()?, &owner, posted_at, &revision)
+        })
+        .await
+        {
+            Ok(Ok(file)) => Some(file),
+            Ok(Err(_)) => {
+                return api_error(
+                    StatusCode::CONFLICT,
+                    "form_stale",
+                    "Form unavailable or already being answered",
+                )
+            }
+            Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        }
+    } else {
+        None
+    };
     let queued = {
         let id = id.clone();
         let message = message.clone();
@@ -341,6 +363,14 @@ pub async fn post_for_you_answer(
     let closed = tokio::task::spawn_blocking(move || {
         let root = for_you::root()?;
         for_you::update_in(&root, &id, |items| {
+            // Never close a replacement published during an in-flight reply.
+            if let Some(revision) = req.html_revision.as_deref() {
+                if !items.iter().any(|i| {
+                    i.posted_at == posted_at && i.html_revision.as_deref() == Some(revision)
+                }) {
+                    return false;
+                }
+            }
             for_you::close(items, posted_at, How::Answered, chrono::Utc::now())
         })
     })
@@ -539,6 +569,7 @@ else console.log(JSON.stringify({deliveryId:p.deliveryId,textSha256:crypto.creat
                 Json(AnswerRequest {
                     posted_at,
                     message: "synthetic answer".into(),
+                    html_revision: None,
                 }),
             )
             .await;
