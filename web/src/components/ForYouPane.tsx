@@ -22,6 +22,7 @@ import {
 } from "../lib/api";
 import { usePastedImages, withImagePaths } from "../lib/usePastedImages";
 import { PastedImageChips } from "./PastedImageChips";
+import { collectForm, reviewForm } from "../lib/forYouForm";
 import { answerMessage } from "../lib/forYou";
 import { clearForYouDraft, forYouDrafts, saveForYouDraft } from "../lib/forYouDrafts";
 import { requestOpenSession } from "../lib/sessionRoute";
@@ -111,6 +112,7 @@ const Body = memo(function Body({ text, foldable }: { text: string; foldable: bo
 const DOC_SHARE = 0.7;
 
 function Interactive({
+  frame,
   html,
   title,
   hidden,
@@ -118,6 +120,7 @@ function Interactive({
   onMaximized,
   opener,
 }: {
+  frame: RefObject<HTMLIFrameElement | null>;
   html: string;
   title: string;
   /** Kept mounted but out of view, so a collapsed row keeps its document's state. */
@@ -128,7 +131,7 @@ function Interactive({
   opener: RefObject<HTMLButtonElement | null>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const frame = useRef<HTMLIFrameElement>(null);
+
   const restoreButton = useRef<HTMLButtonElement>(null);
   const [zoom, setZoom] = useState(100);
   const [height, setHeight] = useState<number | null>(null);
@@ -174,7 +177,7 @@ function Interactive({
     }
     window.addEventListener("message", listen);
     return () => window.removeEventListener("message", listen);
-  }, [onMaximized]);
+  }, [frame, onMaximized]);
 
   useLayoutEffect(() => {
     const pane = dialog.current?.closest("[data-for-you-scroll]");
@@ -314,7 +317,7 @@ function Item({
   order?: number;
   now: number;
   onDraft: (text: string) => void;
-  onAnswer: (text: string) => Promise<string | null>;
+  onAnswer: (text: string, revision?: string) => Promise<string | null>;
   onClose: (how: "seen" | "done") => Promise<string | null>;
   /** A Global row: two lines until he opens it. */
   compact?: boolean;
@@ -323,7 +326,7 @@ function Item({
   const sessionId = item.session_id;
   const opener = useRef<HTMLButtonElement>(null);
   const [maximized, setMaximized] = useState(false);
-  const [html, setHtml] = useState<{ revision: string; text: string } | null>(null);
+  const [html, setHtml] = useState<{ revision: string; text: string | null } | null>(null);
   // A document mounts once its card is first open, then keeps its state while the card folds to a row.
   const [shown, setShown] = useState(!compact);
   if (!compact && !shown) setShown(true);
@@ -332,11 +335,15 @@ function Item({
     if (!revision) return;
     const controller = new AbortController();
     void getForYouHtml(sessionId, revision, controller.signal).then((text) => {
-      if (!controller.signal.aborted) setHtml(text ? { revision, text } : null);
+      if (!controller.signal.aborted) setHtml({ revision, text });
     });
     return () => controller.abort();
   }, [sessionId, revision]);
   const docHtml = html && revision === html.revision ? html.text : null;
+  const frame = useRef<HTMLIFrameElement>(null);
+  const loading = !!revision && revision !== html?.revision;
+  const form = !!docHtml && /<(?:input|select|textarea)\b[^<>]*\sdata-aoe-reply(?=[\s=/>])/i.test(docHtml);
+  const submitting = useRef(false);
   const score = global ? item.global_score : item.score;
   const [draft, setDraftState] = useState(savedDraft);
   const setDraft = (text: string) => {
@@ -368,20 +375,38 @@ function Item({
     setError(await onClose(how));
     setBusy(false);
   };
-  const answer = async (text: string) => {
-    const message = withImagePaths(text, pasted.images);
-    if (!message || busy || pasted.uploading) return;
+  const answer = async (text: string, includeForm = false) => {
+    let message = withImagePaths(text, pasted.images);
+    const attachment = includeForm && form ? revision : null;
+    if ((includeForm && loading) || (!message && !attachment) || busy || submitting.current || pasted.uploading) return;
+    submitting.current = true;
     setBusy(true);
-    const err = await onAnswer(message);
-    setBusy(false);
-    setError(err);
-    if (!err) {
-      setDraftState("");
-      pasted.clear();
+    try {
+      if (attachment) {
+        const viewer = frame.current?.contentWindow;
+        if (!viewer) throw new Error("Form unavailable. Nothing sent.");
+        const fields = await collectForm(viewer);
+        if (frame.current?.contentWindow !== viewer || !reviewForm(item.line, message, fields)) return;
+        message = [message, "AoE form v1: " + JSON.stringify({ revision: attachment, fields })]
+          .filter(Boolean)
+          .join("\n");
+      }
+      const err = attachment ? await onAnswer(message, attachment) : await onAnswer(message);
+      setError(err);
+      if (!err) {
+        setDraftState("");
+        pasted.clear();
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Form unavailable. Nothing sent.");
+    } finally {
+      submitting.current = false;
+      setBusy(false);
     }
   };
   const doc = docHtml ? (
     <Interactive
+      frame={frame}
       key={revision}
       html={docHtml}
       title={item.line}
@@ -515,7 +540,7 @@ function Item({
             className="flex items-end gap-1.5"
             onSubmit={(e) => {
               e.preventDefault();
-              void answer(draft);
+              void answer(draft, true);
             }}
           >
             <div className="min-w-0 flex-1 rounded-md border border-surface-700 bg-surface-950 transition-colors duration-200 ease-out focus-within:border-brand-600">
@@ -531,7 +556,7 @@ function Item({
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
-                    void answer(draft);
+                    void answer(draft, true);
                   }
                 }}
                 placeholder={item.options?.length ? "Or say what to change" : "Answer"}
@@ -541,7 +566,7 @@ function Item({
             </div>
             <button
               type="submit"
-              disabled={busy || pasted.uploading || !(draft.trim() || pasted.ready)}
+              disabled={loading || busy || pasted.uploading || !(form || draft.trim() || pasted.ready)}
               className="h-11 cursor-pointer rounded-md bg-brand-600 px-3 text-sm font-medium text-surface-950 disabled:opacity-50"
             >
               Send
@@ -998,9 +1023,12 @@ export function ForYouPane({
                     savedDraft={drafts.get(key) ?? ""}
                     now={now}
                     onDraft={(text) => saveForYouDraft(owner, item, text)}
-                    onAnswer={async (text) => {
+                    onAnswer={async (text, revision) => {
                       const time = new Date().toISOString();
-                      const result = await answerForYou(owner, item.posted_at, answerMessage(item.line, text));
+                      const message = answerMessage(item.line, text);
+                      const result = await (revision
+                        ? answerForYou(owner, item.posted_at, message, revision)
+                        : answerForYou(owner, item.posted_at, message));
                       if (typeof result === "string") return result;
                       const receipt = {
                         ...result,

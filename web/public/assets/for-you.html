@@ -25,6 +25,11 @@
     removeEventListener("message", show);
     const frame = document.querySelector("iframe");
     if (location.hash !== "#notes") {
+      // Only a dashboard request can transfer a one-use response port.
+      addEventListener("message", (e) => {
+        if (e.source === parent && e.data === "aoe-read-form-v1" && e.ports.length === 1)
+          frame.contentWindow.postMessage(e.data, "*", [e.ports[0]]);
+      });
       // Escape in the opaque document does not bubble to the dashboard.
       addEventListener("message", (e) => {
         if (e.source !== frame.contentWindow) return;
@@ -35,6 +40,22 @@
       frame.srcdoc =
         event.data +
         `<script>
+        addEventListener("message", (e) => {
+          if (e.source !== parent || e.data !== "aoe-read-form-v1" || e.ports.length !== 1) return;
+          const port = e.ports[0];
+          const controls = document.querySelectorAll("[data-aoe-reply]");
+          const rows = [];
+          if (controls.length > 128) return port.postMessage(null);
+          for (const el of controls) {
+            if (!el.matches("input,textarea,select") || el.matches(":disabled") || el.readOnly ||
+                !["text","number","checkbox","textarea","select-one"].includes(el.type) ||
+                !el.validity.valid || el.name.length > 80 || el.value.length > 2048)
+              return port.postMessage(null);
+            rows.push([el.name, el.type === "checkbox" ? el.checked : el.value]);
+          }
+          port.postMessage(rows);
+          port.close();
+        });
         addEventListener("keydown", (e) => {
           if (e.key === "Escape" && e.isTrusted) parent.postMessage("restore-preview", "*");
         }, true);

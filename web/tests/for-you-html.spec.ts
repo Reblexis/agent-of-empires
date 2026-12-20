@@ -7,6 +7,78 @@ for (const phone of [false, true])
     test.use({ viewport: { width: phone ? 320 : 1440, height: 844 }, hasTouch: phone, isMobile: phone });
     // Global is hidden behind this flag (docs/guides/session-for-you.md); these tests still drive it.
     test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem("aoe.forYouGlobal", "1")));
+    test("review opted-in HTML values with the reply to the original owner", async ({ page }) => {
+      await mockTerminalApis(page, { sessionFields: { for_you: 1 } });
+      const posted_at = "2026-12-10T18:00:00Z";
+      const item = {
+        session_id: "pinch-test",
+        session_title: "Origin",
+        n: 7,
+        global_score: 5,
+        posted_at,
+        state: "answer",
+        score: 5,
+        line: "Plan",
+        html_revision: "one",
+      };
+      const posts: unknown[] = [];
+      await page.route("**/for-you", (r) => r.fulfill({ json: { items: [item] } }));
+      await page.route("**/for-you/html/one", (r) =>
+        r.fulfill({
+          contentType: "text/plain",
+          body: '<input type="checkbox" name="B" checked data-aoe-reply><textarea name="changes" data-aoe-reply></textarea><input type="number" step="any" name="B point" data-aoe-reply><input name="other" value="private"><textarea readonly>omit</textarea>',
+        }),
+      );
+      await page.route("**/for-you/answer", (r) => {
+        posts.push([new URL(r.request().url()).pathname, r.request().postDataJSON()]);
+        return r.fulfill({ json: { sent: true } });
+      });
+      await page.goto("/");
+      if (phone) await openMobileSidebar(page);
+      await clickSidebarSession(page, "pinch-test");
+      if (phone)
+        await page
+          .getByRole("navigation", { name: "Workspace views" })
+          .getByRole("button", { name: /For you/ })
+          .click();
+      const card = page.getByTestId("for-you-item").filter({ hasText: "Plan" });
+      const doc = card.frameLocator("iframe").frameLocator("iframe");
+      await doc.locator('[name="B"]').uncheck();
+      await doc.locator('[name="changes"]').fill(" A\nB ✓ ");
+      await doc.locator('[name="B point"]').fill("12.50");
+      const box = card.getByRole("textbox", { name: "Answer" });
+      await box.fill("My reply");
+      const send = card.getByRole("button", { name: "Send", exact: true });
+      const reviews: string[] = [];
+      page.on("dialog", async (d) => {
+        reviews.push(d.message());
+        if (reviews.length === 1) await d.dismiss();
+        else await d.accept();
+      });
+      await page.evaluate(() => window.postMessage({ fields: { B: true } }, "*"));
+      await doc.locator('[name="changes"]').fill("é".repeat(1025));
+      await send.click();
+      await expect(card).toContainText("Nothing sent.");
+      expect([reviews.length, posts.length]).toEqual([0, 0]);
+      await doc.locator('[name="changes"]').fill(" A\nB ✓ ");
+      await send.click();
+      await expect.poll(() => [reviews.length, posts.length]).toEqual([1, 0]);
+      await expect(box).toHaveValue("My reply");
+      await send.click();
+      const line =
+        "AoE form v1: " +
+        JSON.stringify({ revision: "one", fields: { B: false, changes: " A\nB ✓ ", "B point": "12.50" } });
+      await expect
+        .poll(() => posts)
+        .toEqual([
+          [
+            "/api/sessions/pinch-test/for-you/answer",
+            { posted_at, html_revision: "one", message: 'Re "Plan": My reply\n' + line },
+          ],
+        ]);
+      expect(reviews[1]).toContain("12.50");
+      expect(reviews[1]).not.toContain("private");
+    });
     test("a queued reply refreshes automatically and rechecks after reload", async ({ page }) => {
       await mockTerminalApis(page, { sessionFields: { for_you: 1 } });
       const posted = "2026-12-10T18:00:00Z";
