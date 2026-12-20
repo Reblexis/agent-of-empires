@@ -22,7 +22,7 @@ import {
 } from "../lib/api";
 import { usePastedImages, withImagePaths } from "../lib/usePastedImages";
 import { PastedImageChips } from "./PastedImageChips";
-import { collectForm, reviewForm } from "../lib/forYouForm";
+import { collectForm, reviewForm, formDraftKey, readFormDraft, saveFormDraft } from "../lib/forYouForm";
 import { answerMessage } from "../lib/forYou";
 import { clearForYouDraft, forYouDrafts, saveForYouDraft } from "../lib/forYouDrafts";
 import { requestOpenSession } from "../lib/sessionRoute";
@@ -112,6 +112,7 @@ const Body = memo(function Body({ text, foldable }: { text: string; foldable: bo
 const DOC_SHARE = 0.7;
 
 function Interactive({
+  draftKey,
   frame,
   html,
   title,
@@ -120,6 +121,7 @@ function Interactive({
   onMaximized,
   opener,
 }: {
+  draftKey?: string;
   frame: RefObject<HTMLIFrameElement | null>;
   html: string;
   title: string;
@@ -168,7 +170,12 @@ function Interactive({
   useEffect(() => {
     function listen(event: MessageEvent) {
       if (!frame.current || event.source !== frame.current.contentWindow) return;
-      if (event.data === "restore-preview") restoreRef.current();
+      if (draftKey && event.data === "aoe-load-draft-v1" && event.ports.length === 1) {
+        event.ports[0]!.postMessage(readFormDraft(draftKey));
+        event.ports[0]!.close();
+      } else if (draftKey && event.data?.type === "aoe-local-draft-v1") {
+        saveFormDraft(draftKey, event.data.rows);
+      } else if (event.data === "restore-preview") restoreRef.current();
       // Full screen reflows the document; its inline height stays as reserved until restore.
       else if (dialog.current?.matches(":modal")) return;
       else if (event.data && typeof event.data === "object" && Number.isFinite(event.data.previewHeight)) {
@@ -177,7 +184,7 @@ function Interactive({
     }
     window.addEventListener("message", listen);
     return () => window.removeEventListener("message", listen);
-  }, [frame, onMaximized]);
+  }, [draftKey, frame, onMaximized]);
 
   useLayoutEffect(() => {
     const pane = dialog.current?.closest("[data-for-you-scroll]");
@@ -406,6 +413,7 @@ function Item({
   };
   const doc = docHtml ? (
     <Interactive
+      draftKey={form && revision && !readOnly ? formDraftKey(sessionId, item.posted_at, revision) : undefined}
       frame={frame}
       key={revision}
       html={docHtml}
@@ -899,6 +907,7 @@ export function ForYouPane({
   const drop = (item: GlobalForYouItem) => {
     version.current++;
     clearForYouDraft(item.session_id, item.posted_at);
+    if (item.html_revision) saveFormDraft(formDraftKey(item.session_id, item.posted_at, item.html_revision), null);
     setItems((rows) => rows?.filter((i) => identity(i) !== identity(item)) ?? null);
   };
   return (
