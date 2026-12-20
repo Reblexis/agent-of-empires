@@ -33,14 +33,17 @@ for (const phone of [false, true])
         posts.push([new URL(r.request().url()).pathname, r.request().postDataJSON()]);
         return r.fulfill({ json: { sent: true } });
       });
-      await page.goto("/");
-      if (phone) await openMobileSidebar(page);
-      await clickSidebarSession(page, "pinch-test");
-      if (phone)
-        await page
-          .getByRole("navigation", { name: "Workspace views" })
-          .getByRole("button", { name: /For you/ })
-          .click();
+      async function open() {
+        await page.goto("/");
+        if (phone) await openMobileSidebar(page);
+        await clickSidebarSession(page, "pinch-test");
+        if (phone)
+          await page
+            .getByRole("navigation", { name: "Workspace views" })
+            .getByRole("button", { name: /For you/ })
+            .click();
+      }
+      await open();
       const card = page.getByTestId("for-you-item").filter({ hasText: "Plan" });
       const doc = card.frameLocator("iframe").frameLocator("iframe");
       await doc.locator('[name="B"]').uncheck();
@@ -58,6 +61,12 @@ for (const phone of [false, true])
         await expect(doc.locator('[name="changes"]')).toHaveValue(" A\nB ✓ ");
         expect(posts).toHaveLength(0);
       }
+      await open();
+      await expect(box).toHaveValue("My reply");
+      await expect(doc.locator('[name="B"]')).not.toBeChecked();
+      await expect(doc.locator('[name="changes"]')).toHaveValue(" A\nB ✓ ");
+      await expect(doc.locator('[name="B point"]')).toHaveValue("12.50");
+      expect(posts).toHaveLength(0);
       const send = card.getByRole("button", { name: "Send", exact: true });
       const reviews: string[] = [];
       page.on("dialog", async (d) => {
@@ -86,6 +95,9 @@ for (const phone of [false, true])
             { posted_at, html_revision: "one", message: 'Re "Plan": My reply\n' + line },
           ],
         ]);
+      await expect
+        .poll(() => page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("aoe.formDraft.v1."))))
+        .toEqual([]);
       expect(reviews[1]).toContain("12.50");
       expect(reviews[1]).not.toContain("private");
     });

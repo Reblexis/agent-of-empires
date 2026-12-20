@@ -34,28 +34,62 @@
       addEventListener("message", (e) => {
         if (e.source !== frame.contentWindow) return;
         if (e.data === "restore-preview") parent.postMessage("restore-preview", "*");
+        else if (e.data === "aoe-load-draft-v1" && e.ports.length === 1)
+          parent.postMessage(e.data, "*", [e.ports[0]]);
+        else if (e.data?.type === "aoe-local-draft-v1")
+          parent.postMessage({ type: e.data.type, rows: e.data.rows }, "*");
         // The card shows the document at its own height.
         else if (Number.isFinite(e.data)) parent.postMessage({ previewHeight: Math.ceil(e.data) }, "*");
       });
       frame.srcdoc =
         event.data +
         `<script>
-        addEventListener("message", (e) => {
-          if (e.source !== parent || e.data !== "aoe-read-form-v1" || e.ports.length !== 1) return;
-          const port = e.ports[0];
-          const controls = document.querySelectorAll("[data-aoe-reply]");
-          const rows = [];
-          if (controls.length > 128) return port.postMessage(null);
-          for (const el of controls) {
-            if (!el.matches("input,textarea,select") || el.matches(":disabled") || el.readOnly ||
-                !["text","number","checkbox","textarea","select-one"].includes(el.type) ||
-                !el.validity.valid || el.name.length > 80 || el.value.length > 2048)
-              return port.postMessage(null);
-            rows.push([el.name, el.type === "checkbox" ? el.checked : el.value]);
+        (() => {
+          function controls() {
+            const nodes = document.querySelectorAll("[data-aoe-reply]");
+            if (nodes.length > 128) return null;
+            for (const el of nodes) {
+              if (!el.matches("input,textarea,select") || el.matches(":disabled") || el.readOnly ||
+                  !["text","number","checkbox","textarea","select-one"].includes(el.type) ||
+                  el.name.length > 80 || el.value.length > 2048) return null;
+            }
+            return Array.from(nodes);
           }
-          port.postMessage(rows);
-          port.close();
-        });
+          function snapshot(submit) {
+            const nodes = controls();
+            if (!nodes || (submit && nodes.some(el => !el.validity.valid))) return null;
+            return nodes.map(el => [el.name, el.type === "checkbox" ? el.checked : el.value]);
+          }
+          addEventListener("message", (e) => {
+            if (e.source !== parent || e.data !== "aoe-read-form-v1" || e.ports.length !== 1) return;
+            e.ports[0].postMessage(snapshot(true));
+            e.ports[0].close();
+          });
+          let edited = false;
+          addEventListener("input", (e) => {
+            if (!e.isTrusted || !e.target.matches?.("[data-aoe-reply]")) return;
+            edited = true;
+            parent.postMessage({type:"aoe-local-draft-v1", rows:snapshot(false)}, "*");
+          }, true);
+          addEventListener("DOMContentLoaded", () => {
+            if (!document.querySelector("[data-aoe-reply]")) return;
+            const channel = new MessageChannel();
+            channel.port1.onmessage = ({ data }) => {
+              channel.port1.close();
+              if (edited || !data) return;
+              const nodes = controls();
+              if (!nodes || nodes.length !== Object.keys(data).length ||
+                  nodes.some(el => !Object.hasOwn(data, el.name) ||
+                    typeof data[el.name] !== (el.type === "checkbox" ? "boolean" : "string"))) return;
+              for (const el of nodes) {
+                if (el.type === "checkbox") el.checked = data[el.name];
+                else el.value = data[el.name];
+              }
+              for (const el of nodes) el.dispatchEvent(new Event("input", { bubbles:true }));
+            };
+            parent.postMessage("aoe-load-draft-v1", "*", [channel.port2]);
+          });
+        })();
         addEventListener("keydown", (e) => {
           if (e.key === "Escape" && e.isTrusted) parent.postMessage("restore-preview", "*");
         }, true);

@@ -60,3 +60,32 @@ export function reviewForm(title: string, text: string, fields: ReturnType<typeo
   }
   return true;
 }
+
+// Tab storage only. The key comes from the mounted card, never from iframe data.
+// This path is independent of the reply channel and the synced UI preferences.
+export function formDraftKey(owner: string, postedAt: string, revision: string) {
+  return "aoe.formDraft.v1." + JSON.stringify([owner, postedAt, revision]);
+}
+
+export function saveFormDraft(key: string, rows: unknown) {
+  try {
+    if (rows === null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, JSON.stringify(formFields(rows)));
+  } catch {
+    // Invalid edits must not resurrect a previous, apparently valid answer.
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      /* Tab storage unavailable. */
+    }
+  }
+}
+
+export function readFormDraft(key: string) {
+  try {
+    const saved = sessionStorage.getItem(key);
+    return saved ? formFields(Object.entries(JSON.parse(saved))) : null;
+  } catch {
+    return null;
+  }
+}
