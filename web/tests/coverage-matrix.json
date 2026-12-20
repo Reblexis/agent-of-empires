@@ -8,7 +8,7 @@
       "risk": "high",
       "specs": ["tests/for-you-html.spec.ts"],
       "components": ["web/src/components/ForYouPane.tsx", "web/src/components/WorkspaceViews.tsx"],
-      "notes": "Automatic receipt checks after submission and reload on desktop and phone. Sandbox isolation, maximize, zoom, pan and restore in both lanes by touch and keyboard, saved replies, replacement and text fallback."
+      "notes": "Opted-in form review, phone Chat round trip, cancellation, exact values and owner routing. Automatic receipt checks after submission and reload on desktop and phone. Sandbox isolation, maximize, zoom, pan and restore in both lanes by touch and keyboard, saved replies, replacement and text fallback."
     },
     {
       "id": "right-panel.remember-current-tab",

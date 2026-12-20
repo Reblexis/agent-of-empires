@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { Activity, lazy, Suspense, useState } from "react";
 
 import { TerminalSessionStack } from "./TerminalSessionStack";
 import { ForecastBand } from "./ForecastBand";
@@ -102,6 +102,10 @@ export function MobileMainPane({
   onClearSelectedFile,
   readOnly,
 }: Props) {
+  // Keep the sandbox document in place after first open. Activity suspends
+  // the queue effects in Chat without copying field values out of the frame.
+  const [visitedForYou, setVisitedForYou] = useState(view === "foryou");
+  if (view === "foryou" && !visitedForYou) setVisitedForYou(true);
   const activePluginPane = isPluginPaneId(view) ? (pluginPanes.find((p) => p.id === view) ?? null) : null;
   const viewLabel =
     view === "diff"
@@ -270,19 +274,21 @@ export function MobileMainPane({
             />
           </div>
         )}
-        {view === "foryou" && (
-          <div
-            className="absolute inset-0 z-10 flex flex-col min-h-0 overflow-hidden bg-surface-900"
-            style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
-          >
-            <ForYouPane
-              profile={profile}
-              sessions={sessions}
-              sessionId={activeSessionId}
-              queued={activeSession?.queued_messages}
-              readOnly={readOnly}
-            />
-          </div>
+        {visitedForYou && (
+          <Activity mode={view === "foryou" ? "visible" : "hidden"}>
+            <div
+              className="absolute inset-0 z-10 flex flex-col min-h-0 overflow-hidden bg-surface-900"
+              style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+            >
+              <ForYouPane
+                profile={profile}
+                sessions={sessions}
+                sessionId={activeSessionId}
+                queued={activeSession?.queued_messages}
+                readOnly={readOnly}
+              />
+            </div>
+          </Activity>
         )}
         {activePluginPane && (
           // Reserve the bottom home-indicator inset here too (see the diff and paired wrappers); the App root no

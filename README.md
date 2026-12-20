@@ -127,7 +127,7 @@ The web dashboard starts with active sessions; select **All** in the sidebar to 
 
 [By task](docs/guides/session-tasks.md#the-list-by-task) shows session roles, progress and shared windows in the Sessions sidebar.
 
-[For you cards](docs/guides/session-for-you.md#where-it-shows) keep drafts, replies and interactive HTML when switching between Global and This session. Maximize and zoom a preview on phone or desktop and restore it without restarting it; the dashboard takes clicks again however the preview closes. Long queues show the first cards while the rest load. [Dashboard refreshes](docs/guides/web/dashboard.md#a-refresh-that-changes-nothing-costs-nothing) skip unchanged sessions.
+[For you cards](docs/guides/session-for-you.md#where-it-shows) keep drafts, replies and interactive HTML when switching between Global and This session. Maximize and zoom a preview on phone or desktop and restore it without restarting it; the dashboard takes clicks again however the preview closes. Review and send opted-in form values with your reply. On a phone, a trip to Chat keeps the form intact. Long queues show the first cards while the rest load. [Dashboard refreshes](docs/guides/web/dashboard.md#a-refresh-that-changes-nothing-costs-nothing) skip unchanged sessions.
 
 The daemon keeps recording live Codex thread IDs when all [session pollers](docs/guides/configuration.md#session) are busy. [Waking a dormant Codex session](docs/guides/codex-automated-delivery.md#hibernation-and-wake) requires its original thread. Automated messages stay held while it sleeps.
 

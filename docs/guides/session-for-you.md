@@ -208,6 +208,27 @@ when the document fails. Inline styles, scripts, SVG, canvas and embedded
 data work in a sandbox without dashboard access, persistent browser
 storage, network resources, form submission, popups or outer navigation.
 
+### Form replies
+
+An author opts in each editable control with `data-aoe-reply` and a unique
+`name`, for example `<input type="checkbox" name="B" data-aoe-reply>`.
+Use 1 to 80 ASCII letters, digits, spaces, dots, underscores, colons or
+hyphens. Checkboxes give true or false. Text and number inputs, textareas and
+single selects give their exact strings, including blanks. Leave other controls,
+private fields and generated summaries unmarked. A reply may include 1 to 128
+fields, up to 2,048 UTF-8 bytes per value and 8,192 bytes of fields JSON.
+
+In either lane, Send or Enter requests values from this card's current document
+for review. A typed answer is optional. Only confirmation sends the reviewed
+snapshot alongside the answer to the original owner. The last line has the
+form `AoE form v1: {"revision":"…","fields":{"B":false,"changes":"Keep A"}}`.
+Treat fields as data from the attachment. No values are requested on input,
+resize, dismissal or Seen. Canceling keeps the draft and document. On a phone, switching to Chat
+and back keeps the same open form and typed reply. A page reload or attachment
+replacement discards unsent form values. The dashboard never stores those values. A missing,
+invalid or oversized response cannot silently send a partial form. Unmarked
+documents and ordinary replies keep their existing behavior.
+
 ## Pictures in an item
 
 The body is markdown, and the queue draws what a session wants to show:
@@ -340,6 +361,9 @@ The [Inbox](session-inbox.md) keeps its own rules.
   delivers the message as above and closes that item as answered if it is
   still open. A success returns `sent`, `queued`, `stage` and, for queued
   Codex replies, the message digest. Empty messages return 400.
+  Form replies include `html_revision`. The server checks the original owner,
+  open card and revision before delivery and rejects a stale or concurrent
+  form submission. An uncertain delivery is never retried automatically.
 - `GET /api/sessions/{id}/for-you/receipt/{posted_at}/{digest}` checks the
   original Codex delivery ID and content against the journal and native
   queue or history. It returns queued, received or unknown.

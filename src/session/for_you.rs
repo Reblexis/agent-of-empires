@@ -454,6 +454,25 @@ pub fn edit_html(root: &Path, id: &str, items: &mut [Item], n: u32, html: &str) 
     Ok(())
 }
 
+/// Lock the immutable attachment through delivery and closing. A competing
+/// submission fails immediately. After a rejection the same card can retry.
+pub fn claim_form(
+    root: &Path,
+    id: &str,
+    posted_at: DateTime<Utc>,
+    revision: &str,
+) -> Result<std::fs::File> {
+    let file = std::fs::File::open(html_path(root, id, revision)?)?;
+    FileExt::try_lock_exclusive(&file)?;
+    anyhow::ensure!(
+        load_in(root, id)?.iter().any(|i| i.is_open()
+            && i.posted_at == posted_at
+            && i.html_revision.as_deref() == Some(revision)),
+        "form no longer open"
+    );
+    Ok(file)
+}
+
 pub fn read_html(root: &Path, id: &str, revision: &str) -> Result<String> {
     let path = html_path(root, id, revision)?;
     anyhow::ensure!(
@@ -1037,6 +1056,12 @@ mod tests {
         let saved = load_in(root, id)?.remove(0);
         let rev = saved.html_revision.unwrap();
         assert_eq!(read_html(root, id, &rev)?, large);
+        let claim = || claim_form(root, id, t(1), &rev);
+        let pending = claim()?;
+        assert!(claim().is_err());
+        drop(pending);
+        assert!(claim_form(root, id, t(2), &rev).is_err());
+        drop(claim()?);
         assert!(std::fs::metadata(file_of(root, id)?)?.len() < 1024);
         assert_eq!(
             (saved.n, saved.posted_at, saved.body.as_deref()),
@@ -1045,10 +1070,12 @@ mod tests {
         assert!(attach(&"x".repeat(2 * 1024 * 1024 + 1)).is_err());
         update_in(root, id, |items| address(items, &[1], t(2)))??;
         assert!(read_html(root, id, &rev).is_err());
+        assert!(claim().is_err());
         assert!(attach("closed").is_err());
         update_in(root, id, |items| restore(items, 1))??;
         assert_eq!(read_html(root, id, &rev)?, large);
         attach("<canvas/>")?;
+        assert!(claim().is_err());
         assert!(!html_path(root, id, &rev)?.exists());
         assert!(read_html(root, id, &rev).is_err());
         let next = load_in(root, id)?.remove(0).html_revision.unwrap();

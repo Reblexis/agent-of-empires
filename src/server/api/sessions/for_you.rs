@@ -127,6 +127,7 @@ pub async fn get_for_you_html(
 pub struct AnswerRequest {
     posted_at: chrono::DateTime<chrono::Utc>,
     message: String,
+    html_revision: Option<String>,
 }
 
 /// How an answer from the queue reaches the session's agent.
@@ -236,6 +237,27 @@ pub async fn post_for_you_answer(
             inst.source_profile.clone(),
         )
     };
+    let _form_claim = if let Some(revision) = req.html_revision.clone() {
+        let owner = id.clone();
+        let posted_at = req.posted_at;
+        match tokio::task::spawn_blocking(move || {
+            for_you::claim_form(&for_you::root()?, &owner, posted_at, &revision)
+        })
+        .await
+        {
+            Ok(Ok(file)) => Some(file),
+            Ok(Err(_)) => {
+                return api_error(
+                    StatusCode::CONFLICT,
+                    "form_stale",
+                    "Form unavailable or already being answered",
+                )
+            }
+            Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        }
+    } else {
+        None
+    };
     let queued = {
         let id = id.clone();
         let message = message.clone();
@@ -341,6 +363,14 @@ pub async fn post_for_you_answer(
     let closed = tokio::task::spawn_blocking(move || {
         let root = for_you::root()?;
         for_you::update_in(&root, &id, |items| {
+            // Never close a replacement published during an in-flight reply.
+            if let Some(revision) = req.html_revision.as_deref() {
+                if !items.iter().any(|i| {
+                    i.posted_at == posted_at && i.html_revision.as_deref() == Some(revision)
+                }) {
+                    return false;
+                }
+            }
             for_you::close(items, posted_at, How::Answered, chrono::Utc::now())
         })
     })
@@ -479,7 +509,7 @@ mod tests {
         std::fs::write(&helper, r#"
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const p=JSON.parse(fs.readFileSync(0,'utf8'));
-fs.appendFileSync(path.join(__dirname,'ids'),p.deliveryId+'\n');
+fs.appendFileSync(path.join(__dirname,'ids'),JSON.stringify(p)+'\n');
 if(!p.deliveryId) { console.error('Native Codex delivery requires the original stable delivery_id');process.exitCode=1; }
 else if(fs.existsSync(path.join(__dirname,'uncertain'))) { console.error('synthetic uncertain delivery');process.exitCode=1; }
 else console.log(JSON.stringify({deliveryId:p.deliveryId,textSha256:crypto.createHash('sha256').update(p.text).digest('hex'),imageSha256:[],disposition:'queued'}));
@@ -532,23 +562,29 @@ else console.log(JSON.stringify({deliveryId:p.deliveryId,textSha256:crypto.creat
             )
         })
         .unwrap();
-        let answer = || async {
-            let resp = post_for_you_answer(
-                State(state.clone()),
-                Path("1111111111111111".to_string()),
-                Json(AnswerRequest {
-                    posted_at,
-                    message: "synthetic answer".into(),
-                }),
-            )
-            .await;
-            let status = resp.status();
-            let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
-                .await
-                .unwrap();
-            let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-            (status, json)
+        let owner = "1111111111111111";
+        let submit = |posted_at, message: String, html_revision: Option<String>| {
+            let state = state.clone();
+            async move {
+                let resp = post_for_you_answer(
+                    State(state.clone()),
+                    Path(owner.to_string()),
+                    Json(AnswerRequest {
+                        posted_at,
+                        message,
+                        html_revision,
+                    }),
+                )
+                .await;
+                let status = resp.status();
+                let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                    .await
+                    .unwrap();
+                let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                (status, json)
+            }
         };
+        let answer = || submit(posted_at, "synthetic answer".into(), None);
         let open = || {
             for_you::update_in(&root, "1111111111111111", |items| {
                 items
@@ -579,10 +615,73 @@ else console.log(JSON.stringify({deliveryId:p.deliveryId,textSha256:crypto.creat
         assert_eq!(json["queued"], true);
         assert_eq!(json["digest"].as_str().unwrap().len(), 64);
         assert!(!open(), "a delivered answer closes the item");
-        let ids = std::fs::read_to_string(project.path().join("ids")).unwrap();
-        let ids: Vec<&str> = ids.lines().collect();
-        assert_eq!(ids.len(), 2);
-        assert!(!ids[0].is_empty(), "the answer carries a delivery ID");
-        assert_eq!(ids[0], ids[1], "a retry of the same answer is one delivery");
+        let packets = || {
+            std::fs::read_to_string(project.path().join("ids"))
+                .unwrap()
+                .lines()
+                .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+                .collect::<Vec<_>>()
+        };
+        let plain = packets();
+        assert_eq!(plain.len(), 2);
+        assert_eq!(plain[0]["text"], "synthetic answer");
+        assert_eq!(plain[0]["deliveryId"], reply_id(owner, posted_at));
+        assert_eq!(plain[0]["deliveryId"], plain[1]["deliveryId"]);
+
+        let at = posted_at + chrono::Duration::seconds(1);
+        let (old, current) = for_you::update_in(&root, owner, |items| {
+            let mut card = items[0].clone();
+            card.posted_at = at;
+            card.closed = None;
+            card.line = "Plan".into();
+            assert!(for_you::add(items, card));
+            let attach = |items: &mut Vec<for_you::Item>, html| {
+                for_you::edit_html(&root, owner, items, 2, html).unwrap();
+                items[1].html_revision.clone().unwrap()
+            };
+            let old = attach(items, "<input name=old data-aoe-reply>");
+            let current = attach(items, r#"<input name=B type=checkbox data-aoe-reply checked><textarea name=changes data-aoe-reply></textarea><input name="A.D1 percent" type=number data-aoe-reply>"#);
+            (old, current)
+        }).unwrap();
+        let text = format!(
+            "Re \"Plan\": Scope\nAoE form v1: {}",
+            serde_json::json!({
+                "revision": current, "fields": {"B":false, "changes":"Two\nlines ✓", "A.D1 percent":"42.50"}
+            })
+        );
+        let form = || submit(at, text.clone(), Some(current.clone()));
+        for (stamp, revision) in [(at, old), (posted_at, current.clone())] {
+            let (status, json) = submit(stamp, text.clone(), Some(revision)).await;
+            assert_eq!(status, StatusCode::CONFLICT);
+            assert_eq!(json["error"], "form_stale");
+        }
+        assert_eq!(packets().len(), 2);
+        std::fs::write(project.path().join("uncertain"), "fixture").unwrap();
+        assert_eq!(form().await.1["error"], "native_delivery_held");
+        assert!(for_you::load_in(&root, owner).unwrap()[1].is_open());
+        std::fs::remove_file(project.path().join("uncertain")).unwrap();
+        let (a, b) = tokio::join!(form(), form());
+        let (accepted, duplicate) = if a.0 == StatusCode::OK {
+            (a, b)
+        } else {
+            (b, a)
+        };
+        assert_eq!(accepted.0, StatusCode::OK);
+        assert_eq!(accepted.1["stage"], "queued");
+        assert_eq!(duplicate.1["error"], "form_stale");
+        assert_eq!(form().await.1["error"], "form_stale");
+        assert!(!for_you::load_in(&root, owner).unwrap()[1].is_open());
+        let sent = packets();
+        assert_eq!(
+            sent.len(),
+            4,
+            "one failed form attempt and one successful retry"
+        );
+        for packet in &sent[2..] {
+            assert_eq!(packet["sessionId"], owner);
+            assert_eq!(packet["threadId"], "11111111-1111-4111-8111-111111111111");
+            assert_eq!(packet["deliveryId"], reply_id(owner, at));
+            assert_eq!(packet["text"], text);
+        }
     }
 }

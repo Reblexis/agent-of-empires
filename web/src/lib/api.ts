@@ -2437,14 +2437,21 @@ export async function checkForYouReceipt(id: string, postedAt: string, digest: s
   return result?.stage === "received" || result?.stage === "queued" ? result.stage : "unknown";
 }
 
-export async function answerForYou(id: string, postedAt: string, message: string): Promise<ReplyReceipt | string> {
+export async function answerForYou(
+  id: string,
+  postedAt: string,
+  message: string,
+  revision?: string,
+): Promise<ReplyReceipt | string> {
   const unknown = "Delivery unknown. Your draft is here.";
   try {
     const { ok, payload } = await send(
       `/api/sessions/${encodeURIComponent(id)}/for-you/answer`,
-      jsonInit("POST", { posted_at: postedAt, message }),
+      jsonInit("POST", { posted_at: postedAt, message, html_revision: revision }),
     );
     if (!ok) {
+      if (payload?.error === "form_stale")
+        return "This form changed or already has a reply. Refresh before trying again.";
       // Older servers put the same lifecycle prefix on every worker failure.
       if (
         payload?.error === "native_queue_rejected" ||
