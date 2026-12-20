@@ -26,7 +26,7 @@ for (const phone of [false, true])
       await page.route("**/for-you/html/one", (r) =>
         r.fulfill({
           contentType: "text/plain",
-          body: '<input type="checkbox" name="B" checked data-aoe-reply><textarea name="changes" data-aoe-reply></textarea><input type="number" step="any" name="B point" data-aoe-reply><input name="other" value="private"><textarea readonly>omit</textarea>',
+          body: '<style>body{min-height:1100px}</style><input type="checkbox" name="B" checked data-aoe-reply><textarea name="changes" data-aoe-reply></textarea><input type="number" step="any" name="B point" data-aoe-reply><input name="other" value="private"><textarea readonly>omit</textarea>',
         }),
       );
       await page.route("**/for-you/answer", (r) => {
@@ -46,6 +46,9 @@ for (const phone of [false, true])
       await open();
       const card = page.getByTestId("for-you-item").filter({ hasText: "Plan" });
       const doc = card.frameLocator("iframe").frameLocator("iframe");
+      const viewer = card.locator("iframe");
+      await expect.poll(() => viewer.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(1100);
+      await expect(card.getByRole("button", { name: "Show all" })).toHaveCount(0);
       await doc.locator('[name="B"]').uncheck();
       await doc.locator('[name="changes"]').fill(" A\nB ✓ ");
       await doc.locator('[name="B point"]').fill("12.50");

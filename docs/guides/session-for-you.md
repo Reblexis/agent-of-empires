@@ -193,9 +193,10 @@ unrelated edits and restore. Only the revision is in queue JSON and drafts.
 The file lives separately under `for-you/<session id>/` until replaced,
 removed or evicted with the item.
 
-The document is part of the card's body, below its text, at its own height up
-to 70% of the queue's height. A taller document folds with a fade and **Show
-all**, then **Show less**. The card's header stays in view while a tall card
+An open card shows its document below the text at full inline height by
+default. Scroll the queue to read it. Above 70% of the queue height,
+**Show less** folds the document to that height and **Show all** restores it.
+The card's header stays in view while a tall card
 scrolls, and its Maximize preview icon fills the available screen. The expanded toolbar zooms only the document, from 50%
 to 300% in 25-point steps. Scroll to reach magnified content. The percentage
 resets zoom to 100%. Restore or Escape returns to the same card and scroll

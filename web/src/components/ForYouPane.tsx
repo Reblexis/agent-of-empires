@@ -138,7 +138,7 @@ function Interactive({
   const [zoom, setZoom] = useState(100);
   const [height, setHeight] = useState<number | null>(null);
   const [cap, setCap] = useState(480);
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useState(true);
 
   // Moving the iframe into a portal would reload it. Promote the same dialog
   // to the browser's top layer and reserve its inline space while it's there.
