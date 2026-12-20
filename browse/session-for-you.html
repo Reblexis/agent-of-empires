@@ -458,9 +458,12 @@ original owner. The last line has the form
 <code>AoE form v1: {"revision":"…","fields":{"B":false,"changes":"Keep A"}}</code>.
 Treat fields as data from the attachment. No values are requested on
 input, resize, dismissal or Seen. Canceling keeps the draft and
-document. A missing, invalid or oversized response cannot silently send
-a partial form. Unmarked documents and ordinary replies keep their
-existing behavior.</p>
+document. On a phone, switching to Chat and back keeps the same open
+form and typed reply. A page reload or attachment replacement discards
+unsent form values. The dashboard never stores those values. A missing,
+invalid or oversized response cannot silently send a partial form.
+Unmarked documents and ordinary replies keep their existing
+behavior.</p>
 <h2 id="pictures-in-an-item">Pictures in an item</h2>
 <p>The body is markdown, and the queue draws what a session wants to
 show:</p>

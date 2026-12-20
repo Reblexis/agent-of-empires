@@ -48,6 +48,16 @@ for (const phone of [false, true])
       await doc.locator('[name="B point"]').fill("12.50");
       const box = card.getByRole("textbox", { name: "Answer" });
       await box.fill("My reply");
+      if (phone) {
+        const nav = page.getByRole("navigation", { name: "Workspace views" });
+        await nav.getByRole("button", { name: "Chat" }).click();
+        await expect(card).toBeHidden();
+        await nav.getByRole("button", { name: /For you/ }).click();
+        await expect(box).toHaveValue("My reply");
+        await expect(doc.locator('[name="B"]')).not.toBeChecked();
+        await expect(doc.locator('[name="changes"]')).toHaveValue(" A\nB ✓ ");
+        expect(posts).toHaveLength(0);
+      }
       const send = card.getByRole("button", { name: "Send", exact: true });
       const reviews: string[] = [];
       page.on("dialog", async (d) => {

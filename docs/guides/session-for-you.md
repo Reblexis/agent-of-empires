@@ -223,7 +223,9 @@ for review. A typed answer is optional. Only confirmation sends the reviewed
 snapshot alongside the answer to the original owner. The last line has the
 form `AoE form v1: {"revision":"…","fields":{"B":false,"changes":"Keep A"}}`.
 Treat fields as data from the attachment. No values are requested on input,
-resize, dismissal or Seen. Canceling keeps the draft and document. A missing,
+resize, dismissal or Seen. Canceling keeps the draft and document. On a phone, switching to Chat
+and back keeps the same open form and typed reply. A page reload or attachment
+replacement discards unsent form values. The dashboard never stores those values. A missing,
 invalid or oversized response cannot silently send a partial form. Unmarked
 documents and ordinary replies keep their existing behavior.
 
