@@ -80,6 +80,26 @@ A session started with a parent on the same task as the parent is drawn under
 its parent when it is not the task's main session. The parent it was started
 with is still stored, and rule 3 still reads it.
 
+## Workers in the active block
+
+In the web **By task** sidebar, an open worker task with no planner parent
+can appear under the active controller. Its main session must be a direct
+child of the controller's main session, and the controller's description
+must name the worker by task number. Both main sessions must be visible
+with their assigned roles. A reference alone never moves a task. Keep
+the worker at the top if ownership is ambiguous or nesting would form a
+cycle. An actual planner parent always takes precedence.
+
+The sidebar moves the existing row. Collapse, the selected path and the
+breadcrumb follow that row. Timeline, task completion and planner parents
+stay unchanged. When the block ends the temporary grouping ends too.
+
+For a reused worker, confirm ownership before changing it. An authenticated
+`PATCH /api/sessions/{id}/parent` with `{"parent":"<controller session id>"}`
+associates the existing session in place. Read back both sessions and
+their task numbers. Use `{"parent":null}` to clear the association.
+Do not start a second worker or create a planner dependency for display.
+
 ## The list by task
 
 The sidebar's grouping axis **By task** is the default. It draws the task tree:
