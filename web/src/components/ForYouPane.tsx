@@ -113,6 +113,7 @@ const DOC_SHARE = 0.7;
 
 function Interactive({
   draftKey,
+  formAction,
   frame,
   html,
   title,
@@ -122,6 +123,7 @@ function Interactive({
   opener,
 }: {
   draftKey?: string;
+  formAction: ReactElement | null;
   frame: RefObject<HTMLIFrameElement | null>;
   html: string;
   title: string;
@@ -138,6 +140,7 @@ function Interactive({
   const [zoom, setZoom] = useState(100);
   const [height, setHeight] = useState<number | null>(null);
   const [cap, setCap] = useState(480);
+  const [edited, setEdited] = useState(false);
   const [all, setAll] = useState(true);
 
   // Moving the iframe into a portal would reload it. Promote the same dialog
@@ -171,9 +174,12 @@ function Interactive({
     function listen(event: MessageEvent) {
       if (!frame.current || event.source !== frame.current.contentWindow) return;
       if (draftKey && event.data === "aoe-load-draft-v1" && event.ports.length === 1) {
-        event.ports[0]!.postMessage(readFormDraft(draftKey));
+        const saved = readFormDraft(draftKey);
+        if (saved) setEdited(true);
+        event.ports[0]!.postMessage(saved);
         event.ports[0]!.close();
       } else if (draftKey && event.data?.type === "aoe-local-draft-v1") {
+        setEdited(true);
         saveFormDraft(draftKey, event.data.rows);
       } else if (event.data === "restore-preview") restoreRef.current();
       // Full screen reflows the document; its inline height stays as reserved until restore.
@@ -287,7 +293,9 @@ function Interactive({
             />
           )}
         </div>
+        {maximized && edited && formAction}
       </dialog>
+      {!maximized && edited && formAction}
       {!maximized && folds && (
         <button
           type="button"
@@ -382,10 +390,10 @@ function Item({
     setError(await onClose(how));
     setBusy(false);
   };
-  const answer = async (text: string, includeForm = false) => {
+  const answer = async (text: string) => {
     let message = withImagePaths(text, pasted.images);
-    const attachment = includeForm && form ? revision : null;
-    if ((includeForm && loading) || (!message && !attachment) || busy || submitting.current || pasted.uploading) return;
+    const attachment = form ? revision : null;
+    if (loading || (!message && !attachment) || busy || submitting.current || pasted.uploading) return;
     submitting.current = true;
     setBusy(true);
     try {
@@ -413,6 +421,22 @@ function Item({
   };
   const doc = docHtml ? (
     <Interactive
+      formAction={
+        form && answers && !readOnly ? (
+          <div className="sticky bottom-0 flex shrink-0 items-center justify-between gap-2 bg-surface-850 py-1 text-xs text-text-primary">
+            <span role="status">{error ? error : "Unsent changes"}</span>
+            <button
+              type="button"
+              aria-label="Send form"
+              disabled={busy || pasted.uploading}
+              onClick={() => void answer(draft)}
+              className="h-11 cursor-pointer rounded-md bg-brand-600 px-3 text-sm font-medium text-surface-950 disabled:opacity-50"
+            >
+              Send
+            </button>
+          </div>
+        ) : null
+      }
       draftKey={form && revision && !readOnly ? formDraftKey(sessionId, item.posted_at, revision) : undefined}
       frame={frame}
       key={revision}
@@ -537,7 +561,7 @@ function Item({
             <button
               key={option}
               type="button"
-              disabled={busy}
+              disabled={loading || busy || pasted.uploading}
               onClick={() => void answer(option)}
               className="flex min-h-11 cursor-pointer items-center rounded-md border border-surface-600 bg-surface-900 px-3 py-2 text-left text-sm text-text-primary transition-colors hover:border-brand-600 hover:bg-brand-600/10 disabled:opacity-50"
             >
@@ -548,7 +572,7 @@ function Item({
             className="flex items-end gap-1.5"
             onSubmit={(e) => {
               e.preventDefault();
-              void answer(draft, true);
+              void answer(draft);
             }}
           >
             <div className="min-w-0 flex-1 rounded-md border border-surface-700 bg-surface-950 transition-colors duration-200 ease-out focus-within:border-brand-600">
@@ -564,7 +588,7 @@ function Item({
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
-                    void answer(draft, true);
+                    void answer(draft);
                   }
                 }}
                 placeholder={item.options?.length ? "Or say what to change" : "Answer"}

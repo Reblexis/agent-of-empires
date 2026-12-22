@@ -219,8 +219,11 @@ single selects give their exact strings, including blanks. Leave other controls,
 private fields and generated summaries unmarked. A reply may include 1 to 128
 fields, up to 2,048 UTF-8 bytes per value and 8,192 bytes of fields JSON.
 
-In either lane, Send or Enter requests values from this card's current document
-for review. A typed answer is optional. Only confirmation sends the reviewed
+In either lane, editing a marked field shows **Unsent changes** and a Send
+button that stays in view while scrolling the form. Editing alone sends nothing.
+Send, Enter in the reply box and tapping an option all request values from
+this card's current document for review. An option supplies the answer text.
+A typed answer is optional. Only confirmation sends the reviewed
 snapshot alongside the answer to the original owner. The last line has the
 form `AoE form v1: {"revision":"…","fields":{"B":false,"changes":"Keep A"}}`.
 Treat fields as data from the attachment. Valid edits to opted-in fields

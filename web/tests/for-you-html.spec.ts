@@ -7,6 +7,78 @@ for (const phone of [false, true])
     test.use({ viewport: { width: phone ? 320 : 1440, height: 844 }, hasTouch: phone, isMobile: phone });
     // Global is hidden behind this flag (docs/guides/session-for-you.md); these tests still drive it.
     test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem("aoe.forYouGlobal", "1")));
+    test("an option tap must not drop edited form fields", async ({ page }) => {
+      await mockTerminalApis(page, { sessionFields: { for_you: 1 } });
+      const posted_at = "2026-12-22T09:57:15Z";
+      const item = {
+        session_id: "pinch-test",
+        session_title: "Origin",
+        n: 327,
+        posted_at,
+        state: "answer",
+        score: 8,
+        global_score: 8,
+        line: "Plan",
+        html_revision: "one",
+        options: ["Go ahead"],
+      };
+      const posts: unknown[] = [];
+      await page.route("**/for-you", (r) => r.fulfill({ json: { items: [item] } }));
+      await page.route("**/for-you/html/one", (r) =>
+        r.fulfill({
+          contentType: "text/plain",
+          body: '<style>body{min-height:2200px}</style><input name="plan" data-aoe-reply><input type="checkbox" name="B" data-aoe-reply>',
+        }),
+      );
+      await page.route("**/for-you/answer", (r) => {
+        posts.push(r.request().postDataJSON());
+        return r.fulfill({ json: { sent: true } });
+      });
+      await page.goto("/");
+      if (phone) await openMobileSidebar(page);
+      await clickSidebarSession(page, "pinch-test");
+      if (phone)
+        await page
+          .getByRole("navigation", { name: "Workspace views" })
+          .getByRole("button", { name: /For you/ })
+          .click();
+      const card = page.getByTestId("for-you-item").filter({ hasText: "Plan" });
+      const doc = card.frameLocator("iframe").frameLocator("iframe");
+      const field = doc.locator('[name="plan"]');
+      await expect(field).toBeVisible();
+      const unsent = card.getByText("Unsent changes");
+      await expect(unsent).toHaveCount(0);
+      await field.fill(" A ✓ ");
+      const send = card.getByRole("button", { name: "Send form" });
+      await expect(unsent).toBeInViewport();
+      const reviews: string[] = [];
+      page.on("dialog", async (d) => {
+        reviews.push(d.message());
+        if (reviews.length === 1) await d.dismiss();
+        else await d.accept();
+      });
+      const option = card.getByRole("button", { name: "Go ahead" });
+
+      await card.evaluate((el) => (el.closest("[data-for-you-scroll]")!.scrollTop += 550));
+      await expect(send).toBeInViewport({ ratio: 1 });
+      await send.click();
+      await expect.poll(() => reviews.length).toBe(1);
+      await expect(unsent).toBeVisible();
+      expect(posts).toHaveLength(0);
+      if (phone) await option.tap();
+      else await option.click();
+      await expect
+        .poll(() => posts)
+        .toEqual([
+          {
+            posted_at,
+            html_revision: "one",
+            message: 'Re "Plan": Go ahead\nAoE form v1: {"revision":"one","fields":{"plan":" A ✓ ","B":false}}',
+          },
+        ]);
+      expect(reviews[1]).toContain("Go ahead");
+      expect(reviews[1]).toContain('plan = " A ✓ "');
+    });
     test("review opted-in HTML values with the reply to the original owner", async ({ page }) => {
       await mockTerminalApis(page, { sessionFields: { for_you: 1 } });
       const posted_at = "2026-12-10T18:00:00Z";
@@ -66,6 +138,7 @@ for (const phone of [false, true])
       }
       await open();
       await expect(box).toHaveValue("My reply");
+      await expect(card.getByText("Unsent changes")).toBeVisible();
       await expect(doc.locator('[name="B"]')).not.toBeChecked();
       await expect(doc.locator('[name="changes"]')).toHaveValue(" A\nB ✓ ");
       await expect(doc.locator('[name="B point"]')).toHaveValue("12.50");
