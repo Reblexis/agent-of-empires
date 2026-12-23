@@ -312,20 +312,35 @@ export function orderParts(node: TaskNode, now: string): OrderedParts {
   };
 }
 
-/**
- * The Timeline's two sections (docs/guides/web-dashboard.md, "Planner timeline"): Now and next holds the topmost
- * task above the task on now, then those above his next controller tasks by start; Other work every other topmost
- * task above an open task. Empty sections are left out.
- */
+/** Timeline only: clocked controller tasks stand alone even under a folded ancestor. */
 export function timelineSections(tree: TaskTree, tasks: PlannerTask[], now: string): TimelineTrees {
   const groups = plannerGroups(tasks, now);
+  const scheduled = new Set(
+    tasks
+      .filter(
+        (t) =>
+          t.status === "open" &&
+          !t.isTemplate &&
+          t.type === "controller" &&
+          t.parent != null &&
+          (t.startDate?.includes("T") || t.dueDate?.includes("T")),
+      )
+      .map((t) => t.number),
+  );
+  // Keep the planner tree intact for ownership, progress and the sidebar.
+  const row = (node: TaskNode, depth: number): TaskNode => ({
+    ...node,
+    depth,
+    parts: node.parts.filter((p) => !scheduled.has(p.task.number)).map((p) => row(p, depth + 1)),
+  });
   const open = new Set<number>();
   const chainOf = (number: number): number[] => {
     const chain = [number];
-    for (let up = tree.byNumber.get(number)?.task.parent ?? null; up != null && tree.byNumber.has(up);) {
-      if (chain.includes(up)) break;
+    while (!scheduled.has(number)) {
+      const up = tree.byNumber.get(number)?.task.parent;
+      if (up == null || !tree.byNumber.has(up) || chain.includes(up)) break;
       chain.push(up);
-      up = tree.byNumber.get(up)!.task.parent ?? null;
+      number = up;
     }
     return chain;
   };
@@ -347,7 +362,8 @@ export function timelineSections(tree: TaskTree, tasks: PlannerTask[], now: stri
       const top = chainOf(t.number).at(-1)!;
       if (drawn.has(top)) return [];
       drawn.add(top);
-      return [tree.byNumber.get(top)!];
+      const node = tree.byNumber.get(top)!;
+      return [scheduled.size ? row(node, 0) : node];
     });
   const sections: TimelineSection[] = [
     { key: "next", label: "Now and next", nodes: tops([...onNow, ...next]) },

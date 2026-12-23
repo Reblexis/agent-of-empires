@@ -248,6 +248,28 @@ describe("the Timeline's rows (docs/guides/web-dashboard.md)", () => {
     expect(timelineSections(tree, tasks, now).place?.task.number).toBe(1974);
   });
 
+  it("keeps a timed controller call visible once outside folded workers without changing planner ownership", () => {
+    const day = [
+      t(2037, { type: "worker" }),
+      t(2306, { parent: 2037, type: "worker" }),
+      t(3217, { parent: 2306, type: "controller", startDate: "2026-12-23T18:00", dueDate: "2026-12-23T18:30" }),
+      t(3218, { parent: 3217, type: "worker" }),
+      t(3219, { parent: 2306, type: "controller", dueDate: "2026-12-23" }),
+    ];
+    const tree = buildTaskTree(snap(day), []);
+    for (const time of ["08:00", "18:10"]) {
+      const { sections } = timelineSections(tree, day, "2026-12-23T" + time + ":00");
+      expect(sections.map((s) => [s.key, numbers(s.nodes)])).toEqual([
+        ["next", [[3217, 0, [[3218, 1, []]]]]],
+        ["other", [[2037, 0, [[2306, 1, [[3219, 2, []]]]]]]],
+      ]);
+    }
+    expect(tree.byNumber.get(3217)?.task.parent).toBe(2306);
+    const late = timelineSections(tree, day, "2026-12-23T19:00:00");
+    expect(late.sections.map((s) => s.key)).toEqual(["other"]);
+    expect(late.sections[0].nodes.map((n) => n.task.number)).toContain(3217);
+  });
+
   // Viktor, 7 Dec 2026: "the nesting itself or prioritization in the timleine should only be based on what is the next
   // active / controller task going to be", "let's not do the unnesting for now".
   it("the Timeline is ordered by his attention: the task on now, his next controller tasks, then the background", () => {
@@ -270,11 +292,11 @@ describe("the Timeline's rows (docs/guides/web-dashboard.md)", () => {
     const dayTree = buildTaskTree(snap(day, [t(2332, { parent: 2295, status: "done" })]), []);
     const { sections, open } = timelineSections(dayTree, day, at);
     expect(sections.map((sec) => [sec.label, sec.nodes.map((n) => n.task.number)])).toEqual([
-      ["Now and next", [2403, 2600]],
+      ["Now and next", [2295, 2403, 2600]],
       ["Other work", [1974, 2037]],
     ]);
     // Only the branch of the task on now is open; the next block is closed.
-    expect([...open].sort()).toEqual([2268, 2295, 2403]);
+    expect([...open].sort()).toEqual([2268, 2295]);
     const order = (n: number) => {
       const o = orderParts(dayTree.byNumber.get(n)!, at);
       return [o.lead, o.workers, o.done].map((list) => list.map((p) => p.task.number));

@@ -185,6 +185,13 @@ working`), then controller parts whose window has ended and that are not done,
 folded into one row (`2 ended`), then done parts, folded into one row (`3
 done`). A folded row opens on a tap.
 
+In Now and next, each open controller task with a clock time on its start
+or deadline has its own top-level row while upcoming or in progress. This
+includes a call inside a folded worker task. Expanding the parent does
+not repeat the call. Its planner parent and sidebar nesting stay unchanged.
+An overdue call still open has its own row in Other work. Completed calls
+follow the usual tree rules.
+
 A part is listed where his time says, whatever it is nested in. A controller
 part whose window has ended is never among the planned ones, whatever its
 parts: its open parts are listed beside it, by their own windows, and under it
