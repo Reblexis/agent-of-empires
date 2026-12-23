@@ -81,6 +81,7 @@ export function TerminalSessionStack({
         sessionId={activeSessionId}
         readOnly={readOnly}
         queued={activeSession.queued_messages}
+        inputMissing={activeSession.queue_input_missing}
       />
     </div>
   );

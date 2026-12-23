@@ -299,6 +299,16 @@ appears in the conversation as a prompt, as any sent message does, and
 is recorded in the <a href="send-log.md">send log</a> when it is
 typed.</li>
 </ul>
+<p>Claude may put the session name in the top border. It must start with
+at least three <code>─</code> characters and end with <code>─</code>.
+The bottom rule stays unlabelled. A dialog, a partial box or a draft
+never permits typing.</p>
+<p>After two continuous minutes without finding the input box, the
+terminal and For you say that AoE cannot find the terminal input. The
+deliverer signals limit-guard with <code>.input-not-found</code> in the
+session queue directory. It contains only the oldest waiting filename.
+It expires after 75 seconds unless refreshed and is cleared when input
+returns or delivery stops. This signal never authorizes typing.</p>
 <p>The box counts as empty when the line after Claude Code's
 <code>❯</code> prompt, and every line below it inside the box, holds
 nothing but Claude's dimmed placeholder (<code>Try "..."</code>). When

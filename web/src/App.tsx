@@ -2050,6 +2050,7 @@ function AppContent({
             sessionId={activeSessionId}
             readOnly={!!serverAbout?.read_only}
             queued={sessions.find((x) => x.id === activeSessionId)?.queued_messages}
+            inputMissing={sessions.find((x) => x.id === activeSessionId)?.queue_input_missing}
           />
         );
       if (id === "taskinfo")
@@ -2106,7 +2107,10 @@ function AppContent({
                 {activeSessionId && (
                   <ForecastBand key={activeSessionId} sessionId={activeSessionId} summary={activeSession?.forecast} />
                 )}
-                <QueuedMessagesBand count={activeSession?.queued_messages} />
+                <QueuedMessagesBand
+                  count={activeSession?.queued_messages}
+                  inputMissing={activeSession?.queue_input_missing}
+                />
                 <div className={selectedFilePath ? "hidden" : "flex-1 flex flex-col min-h-0 overflow-hidden"}>
                   <BudgetFrame session={activeSession} sessions={sessions}>
                     {activeSession?.view === "structured" ? (

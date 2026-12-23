@@ -289,7 +289,8 @@ a message from you naming the item: `Re "<line>": <answer>`.
   empty. Your terminal draft is never touched. Answers arrive in the order you
   sent them. Two cards keep separate answers even when the text matches.
   While any are held, the queue says so at its top: `N message(s)
-  wait until the terminal input is empty`.
+  wait until the terminal input is empty`. After two minutes without finding
+  the prompt it says `Terminal input not found for 2 minutes` instead.
 - **A Codex session takes the answer as one delivery.** An answer to a
   Codex session goes into its native input with a delivery ID fixed by the
   item, so sending the same item's answer again, after a failure or a lost

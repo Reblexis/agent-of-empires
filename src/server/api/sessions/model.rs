@@ -94,6 +94,7 @@ impl SessionResponse {
             forecast: None,
             owner: None,
             queued_messages: 0,
+            queue_input_missing: false,
             for_you: 0,
             has_terminal: inst.terminal_info.is_some(),
             profile: row.profile.to_string(),

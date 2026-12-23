@@ -22,6 +22,7 @@ import {
 } from "../lib/api";
 import { usePastedImages, withImagePaths } from "../lib/usePastedImages";
 import { PastedImageChips } from "./PastedImageChips";
+import { MissingInputNotice } from "./QueuedMessagesBand";
 import { collectForm, reviewForm, formDraftKey, readFormDraft, saveFormDraft } from "../lib/forYouForm";
 import { answerMessage } from "../lib/forYou";
 import { clearForYouDraft, forYouDrafts, saveForYouDraft } from "../lib/forYouDrafts";
@@ -835,6 +836,7 @@ export function ForYouPane({
   sessionId,
   readOnly,
   queued,
+  inputMissing,
   sessions,
   profile,
 }: {
@@ -843,6 +845,7 @@ export function ForYouPane({
   sessionId: string | null;
   readOnly?: boolean;
   queued?: number;
+  inputMissing?: boolean;
 }) {
   const [items, setItems] = useState<GlobalForYouItem[] | null>(null);
   // Until a lane is picked, This session opens first; Global only while no session is selected.
@@ -1002,7 +1005,11 @@ export function ForYouPane({
         {agents && <ForAgentLane queues={agentQueues} now={told.now} sessionId={sessionId} />}
         {!agents && !!queued && (
           <p data-testid="for-you-held" className="pb-2 text-xs text-status-waiting">
-            {queued === 1 ? "1 message waits" : `${queued} messages wait`} until the terminal input is empty
+            {inputMissing ? (
+              <MissingInputNotice count={queued} />
+            ) : (
+              `${queued === 1 ? "1 message waits" : queued + " messages wait"} until the terminal input is empty`
+            )}
           </p>
         )}
         {!agents && failed && (

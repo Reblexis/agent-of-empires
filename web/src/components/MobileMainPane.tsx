@@ -135,7 +135,9 @@ export function MobileMainPane({
       {view === "agent" && activeSessionId && (
         <ForecastBand key={activeSessionId} sessionId={activeSessionId} summary={activeSession?.forecast} />
       )}
-      {view === "agent" && <QueuedMessagesBand count={activeSession?.queued_messages} />}
+      {view === "agent" && (
+        <QueuedMessagesBand count={activeSession?.queued_messages} inputMissing={activeSession?.queue_input_missing} />
+      )}
       <div className="relative flex-1 flex flex-col min-h-0 overflow-hidden">
         <div className={layerClass(view === "agent")} inert={view !== "agent"}>
           <BudgetFrame session={activeSession} sessions={sessions}>
@@ -285,6 +287,7 @@ export function MobileMainPane({
                 sessions={sessions}
                 sessionId={activeSessionId}
                 queued={activeSession?.queued_messages}
+                inputMissing={activeSession?.queue_input_missing}
                 readOnly={readOnly}
               />
             </div>

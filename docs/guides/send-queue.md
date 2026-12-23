@@ -60,6 +60,17 @@ A session started before its channel existed keeps the earlier rule:
   sent message does, and is recorded in the [send log](send-log.md) when it is
   typed.
 
+Claude may put the session name in the top border. It must start with
+at least three `─` characters and end with `─`. The bottom rule stays
+unlabelled. A dialog, a partial box or a draft never permits typing.
+
+After two continuous minutes without finding the input box, the terminal
+and For you say that AoE cannot find the terminal input. The deliverer
+signals limit-guard with `.input-not-found` in the session queue directory.
+It contains only the oldest waiting filename. It expires after 75 seconds
+unless refreshed and is cleared when input returns or delivery stops.
+This signal never authorizes typing.
+
 The box counts as empty when the line after Claude Code's `❯` prompt, and every
 line below it inside the box, holds nothing but Claude's dimmed placeholder
 (`Try "..."`). When the box cannot be found in the pane (a dialog or menu is

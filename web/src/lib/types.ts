@@ -65,6 +65,7 @@ export interface SessionResponse {
   /** Open items of the session's For you queue (docs/guides/session-for-you.md). */
   for_you?: number;
   queued_messages?: number;
+  queue_input_missing?: boolean;
   /** The session's entry in an outside agent's session tree; null when no
    *  owner marks it. See docs/guides/session-owners.md. */
   owner?: SessionOwner | null;

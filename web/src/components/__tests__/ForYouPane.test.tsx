@@ -297,6 +297,10 @@ it("an answer typed into a For you item reaches the session, and one held for th
   expect(screen.queryByTestId("for-you-held")).toBeNull();
   rerender(<ForYouPane sessionId="s1" queued={1} />);
   expect(screen.getByTestId("for-you-held").textContent).toBe("1 message waits until the terminal input is empty");
+  rerender(<ForYouPane sessionId="s1" queued={1} inputMissing />);
+  expect(screen.getByTestId("for-you-held").textContent).toBe(
+    "1 message waits. Terminal input not found for 2 minutes.",
+  );
 });
 
 // Viktor, 9 Dec: "also the for you should support typing into an input field there ... btw all input fields

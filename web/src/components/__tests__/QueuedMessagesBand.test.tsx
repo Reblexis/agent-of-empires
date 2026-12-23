@@ -22,4 +22,8 @@ it("says how many messages wait for his draft and hides when none do", () => {
     expect(band?.textContent ?? null, String(count)).toBe(text);
     unmount();
   }
+  render(<QueuedMessagesBand count={2} inputMissing />);
+  expect(screen.getByTestId("queued-messages-band").textContent).toBe(
+    "2 messages wait. Terminal input not found for 2 minutes.",
+  );
 });

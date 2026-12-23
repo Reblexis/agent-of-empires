@@ -1968,7 +1968,7 @@
     },
     {
       "id": "sessions.forecast-band",
-      "description": "Forecast card band on the session view and the verdict chip on the sidebar row (docs/guides/session-forecast.md).",
+      "description": "A missing terminal prompt is distinguished from a draft in For you and the terminal after two minutes. Forecast card band on the session view and the verdict chip on the sidebar row (docs/guides/session-forecast.md).",
       "kind": "vitest",
       "risk": "medium",
       "specs": [

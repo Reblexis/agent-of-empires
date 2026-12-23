@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -38,6 +39,68 @@ pub fn queue_root() -> Result<PathBuf> {
 fn session_dir(root: &Path, id: &str) -> Result<PathBuf> {
     super::validate_instance_id(id).context("invalid session id for the send queue")?;
     Ok(root.join(id))
+}
+
+const INPUT_MISSING: &str = ".input-not-found";
+
+/// Only the deliverer holding the session lock owns this signal. Its contents
+/// are a queue filename, never a message or pane capture.
+pub(crate) struct InputWatch {
+    marker: PathBuf,
+    since: Option<Instant>,
+    refreshed: Option<Instant>,
+}
+
+impl InputWatch {
+    pub(crate) fn new(dir: &Path) -> Self {
+        let marker = dir.join(INPUT_MISSING);
+        let _ = std::fs::remove_file(&marker);
+        Self {
+            marker,
+            since: None,
+            refreshed: None,
+        }
+    }
+
+    pub(crate) fn observe(&mut self, head: &Path, state: InputBox, now: Instant) {
+        if state != InputBox::NotFound {
+            self.since = None;
+            if self.refreshed.take().is_some() {
+                let _ = std::fs::remove_file(&self.marker);
+            }
+            return;
+        }
+        let since = *self.since.get_or_insert(now);
+        if now.duration_since(since) < Duration::from_secs(120)
+            || self
+                .refreshed
+                .is_some_and(|last| now.duration_since(last) < Duration::from_secs(30))
+        {
+            return;
+        }
+        if let Some(name) = head.file_name().and_then(|n| n.to_str()) {
+            if std::fs::write(&self.marker, name).is_ok() {
+                self.refreshed = Some(now);
+            }
+        }
+    }
+}
+
+impl Drop for InputWatch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.marker);
+    }
+}
+
+fn input_missing(head: &Path) -> bool {
+    let path = head.with_file_name(INPUT_MISSING);
+    let age = std::fs::metadata(&path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|m| m.elapsed().ok());
+    age.is_some_and(|age| age <= Duration::from_secs(75))
+        && std::fs::read_to_string(path)
+            .is_ok_and(|name| Some(name.as_str()) == head.file_name().and_then(|n| n.to_str()))
 }
 
 /// Queue `item` for session `id`. `None` when an identical message already
@@ -106,7 +169,7 @@ pub(crate) fn has_pending_prefix(root: &Path, id: &str, prefix: &str) -> Result<
 }
 
 /// How many messages wait per session, for the dashboard.
-pub fn counts_in(root: &Path) -> HashMap<String, usize> {
+fn summaries_in(root: &Path) -> HashMap<String, (usize, bool)> {
     let Ok(entries) = std::fs::read_dir(root) else {
         return HashMap::new();
     };
@@ -114,14 +177,14 @@ pub fn counts_in(root: &Path) -> HashMap<String, usize> {
         .flatten()
         .filter_map(|e| {
             let id = e.file_name().to_str()?.to_string();
-            let n = pending_in(root, &id).len();
-            (n > 0).then_some((id, n))
+            let pending = pending_in(root, &id);
+            Some((id, (pending.len(), input_missing(pending.first()?))))
         })
         .collect()
 }
 
-pub fn counts() -> HashMap<String, usize> {
-    queue_root().map(|r| counts_in(&r)).unwrap_or_default()
+pub fn summaries() -> HashMap<String, (usize, bool)> {
+    queue_root().map(|r| summaries_in(&r)).unwrap_or_default()
 }
 
 pub fn read(path: &Path) -> Result<Queued> {
@@ -143,22 +206,23 @@ pub(crate) fn try_lock_deliverer(
 /// below it up to the closing rule. Text drawn dim is Claude's placeholder.
 pub fn claude_input_box(capture: &str) -> InputBox {
     let lines: Vec<&str> = capture.lines().collect();
-    let is_rule = |l: &str| {
+    let is_rule = |l: &str, top: bool| {
         let t = strip_escapes(l, true);
         let t = t.trim();
-        t.chars().count() >= 3 && t.chars().all(|c| c == '─')
+        // A labelled line inside a multiline draft must never close the box.
+        t.starts_with("───") && t.ends_with('─') && (top || t.chars().all(|c| c == '─'))
     };
     let Some(start) = (1..lines.len())
         .rev()
-        .find(|&i| strip_escapes(lines[i], true).starts_with('❯') && is_rule(lines[i - 1]))
+        .find(|&i| strip_escapes(lines[i], true).starts_with('❯') && is_rule(lines[i - 1], true))
     else {
         return InputBox::NotFound;
     };
-    let Some(end) = (start + 1..lines.len()).find(|&i| is_rule(lines[i])) else {
+    let Some(end) = (start + 1..lines.len()).find(|&i| is_rule(lines[i], false)) else {
         return InputBox::NotFound;
     };
     let first = strip_escapes(lines[start], false);
-    let first = first.trim_start_matches('❯');
+    let first = first.strip_prefix('❯').unwrap_or(&first);
     let rest = lines[start + 1..end]
         .iter()
         .map(|l| strip_escapes(l, false));
@@ -390,10 +454,60 @@ mod tests {
                 "{box_lines:?}"
             );
         }
+        // Claude Code labels the upper border but keeps the closing rule plain.
+        let top = "\x1b[38;5;244m──── Session title ─\n";
+        for (body, expected) in [
+            ("❯\u{a0}\x1b[2mTry this\x1b[0m", InputBox::Empty),
+            ("❯ draft", InputBox::Draft),
+            ("❯❯", InputBox::Draft),
+            ("❯\n──── a draft ─\nmore", InputBox::Draft),
+            (" ❯ Yes", InputBox::NotFound),
+        ] {
+            assert_eq!(claude_input_box(&format!("{top}{body}\n{RULE}")), expected);
+        }
+        for top in ["── label ─", "──── incomplete"] {
+            assert_eq!(
+                claude_input_box(&format!("{top}\n❯\n{RULE}")),
+                InputBox::NotFound
+            );
+        }
         // A dialog instead of the box: nothing to type into, so wait.
         let dialog =
             format!("{RULE} Accessing workspace:\n ❯ No, exit\n   Yes, I trust this folder\n");
         assert_eq!(claude_input_box(&dialog), InputBox::NotFound);
+    }
+
+    #[test]
+    fn only_a_continuously_missing_prompt_marks_the_current_queue() {
+        let root = tempfile::tempdir().unwrap();
+        let head = root.path().join("1.json");
+        let later = root.path().join("2.json");
+        let mut watch = InputWatch::new(root.path());
+        let start = Instant::now();
+        for (seconds, state, expected) in [
+            (0, InputBox::NotFound, false),
+            (119, InputBox::Draft, false),
+            (120, InputBox::NotFound, false),
+            (239, InputBox::NotFound, false),
+            (240, InputBox::NotFound, true),
+            (241, InputBox::Empty, false),
+            (242, InputBox::NotFound, false),
+            (362, InputBox::NotFound, true),
+        ] {
+            watch.observe(&head, state, start + Duration::from_secs(seconds));
+            assert_eq!(input_missing(&head), expected, "{seconds}");
+            assert!(!input_missing(&later));
+        }
+        let stale = std::time::SystemTime::now() - Duration::from_secs(76);
+        std::fs::File::open(&watch.marker)
+            .unwrap()
+            .set_modified(stale)
+            .unwrap();
+        assert!(!input_missing(&head));
+        watch.observe(&head, InputBox::NotFound, start + Duration::from_secs(392));
+        assert!(input_missing(&head));
+        drop(watch);
+        assert!(!input_missing(&head));
     }
 
     #[test]
@@ -423,8 +537,11 @@ mod tests {
         let texts: Vec<String> = a.iter().map(|p| read(p).unwrap().message).collect();
         assert_eq!(texts, ["first", "second", "third"]);
         assert_eq!(
-            counts_in(root),
-            HashMap::from([("sessiona".into(), 3), ("sessionb".into(), 1)])
+            summaries_in(root),
+            HashMap::from([
+                ("sessiona".into(), (3, false)),
+                ("sessionb".into(), (1, false))
+            ])
         );
 
         std::fs::remove_file(&a[0]).unwrap();
@@ -450,8 +567,8 @@ mod tests {
             "one deliverer per session"
         );
         assert_eq!(
-            counts_in(root)["sessiona"],
-            2,
+            summaries_in(root)["sessiona"],
+            (2, false),
             "the lock file is not a message"
         );
     }

@@ -317,6 +317,7 @@ pub fn deliver_queued(profile: &str, args: DeliverQueuedArgs) -> Result<()> {
         return Ok(());
     };
     let storage = Storage::open_unwatched(profile)?;
+    let mut watch = send_queue::InputWatch::new(&root.join(&id));
     let mut empty_since: Option<std::time::Instant> = None;
     loop {
         // A channel that started meanwhile delivers what is left.
@@ -337,7 +338,9 @@ pub fn deliver_queued(profile: &str, args: DeliverQueuedArgs) -> Result<()> {
         if !tmux_session.exists() {
             return Ok(());
         }
-        if input_box(&tmux_session) != InputBox::Empty {
+        let state = input_box(&tmux_session);
+        watch.observe(&next, state, std::time::Instant::now());
+        if state != InputBox::Empty {
             empty_since = None;
         } else if empty_since
             .get_or_insert_with(std::time::Instant::now)
