@@ -249,6 +249,7 @@ export function TaskCardList({
         >
           #{task.number}
         </button>
+        {!owner && live.length === 0 && <span className="font-sans">No visible session</span>}
         {role && (
           <span className="inline-flex items-center gap-1 border-l border-surface-600 pl-1.5 font-sans">
             {role === "Controller" && <Network size={12} aria-hidden />}

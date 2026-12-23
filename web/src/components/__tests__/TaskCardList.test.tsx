@@ -168,6 +168,9 @@ describe("the task cards", () => {
     expect(top.map((c) => c.getAttribute("data-task"))).toEqual(["2053", "5"]);
     // The parent has no session of its own: its top is the task alone, and it speaks for what is inside.
     const goal = within(card("2053"));
+    const heading = within(goal.getByTestId("task-card-header"));
+    expect(heading.getByText("No visible session")).toBeTruthy();
+    expect(heading.queryByRole("link")).toBeNull();
     expect(goal.getAllByTestId("task-card-title")[0]!.textContent).toBe("Task 2053");
     fireEvent.click(goal.getAllByTestId("task-card-number")[0]!);
     expect(goal.getAllByTestId("task-card-standing")[0]!.textContent).toBe("1 needs you");

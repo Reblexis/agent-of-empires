@@ -189,13 +189,13 @@ for (const width of [1280, 390])
           },
         ],
       });
-      const tasks = [3182, 3210].map((number, i) => ({
+      const tasks = [3182, 3210, 3181].map((number, i) => ({
         number,
         id: "t" + number,
-        title: i ? "Block 1" : "Planning (with the Telarchy evaluation)",
+        title: ["Planning (with the Telarchy evaluation)", "Block 1", "Parent without a session"][i]!,
         type: "controller",
         status: "open",
-        parent: null,
+        parent: number === 3182 ? 3181 : null,
         description: "Test criteria",
       }));
       await page.route("**/api/planner/timeline*", (r) =>
@@ -205,6 +205,11 @@ for (const width of [1280, 390])
       if (width < 660) await openMobileSidebar(page);
       const owner = page.getByTestId("sidebar-favorites-section").getByRole("link", { name: /Daily goals/ });
       await expect(owner).toHaveAttribute("href", "/session/daily");
+      const heading = page.locator('section[data-task="3181"]').getByTestId("task-card-header").first();
+      await expect(heading.getByText("No visible session")).toBeVisible();
+      await expect(heading.getByRole("link")).toHaveCount(0);
+      await heading.getByText("Parent without a session").click();
+      await expect(page).toHaveURL(/session\/block$/);
       const parent = page.locator('section[data-task="3182"]');
       const child = parent.locator('section[data-task="3210"]');
       await expect(child).toBeVisible();

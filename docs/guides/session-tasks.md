@@ -121,8 +121,9 @@ task's name opens its main session, the one responsible for it, and its menu
 is that session's menu, **New subsession** included. The main session is the
 task's oldest session that has no parent on the same task.
 If that session is already listed at the top of the sidebar, the task name
-still links to it without repeating the session row. A task with no session
-of its own never opens a child's session instead.
+still links to it without repeating the session row. A task with no visible
+session of its own says **No visible session**. Its title is plain text
+and never opens a child's session instead.
 
 The active, explicitly assigned controller slot identifies its main session
 as **Controller**, with a branching icon even when nested. A contained controller slot takes over for its duration. Ambiguous
