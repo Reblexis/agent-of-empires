@@ -164,3 +164,68 @@ for (const width of [1280, 390, 320])
     await expect(worker).toHaveCount(1);
     expect(errors).toEqual([]);
   });
+
+for (const width of [1280, 390])
+  test(
+    "clicking a task name opens its favorited session instead of selecting text at width " + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.addInitScript(() => localStorage.setItem("aoe-sidebar-axis-v2", "task"));
+      await installSidebarMocks(page, {
+        sessions: [
+          {
+            id: "daily",
+            title: "Daily goals",
+            project_path: "/tmp/daily",
+            branch: null,
+            fields: { task: 3182, favorited: true },
+          },
+          {
+            id: "block",
+            title: "Block 1",
+            project_path: "/tmp/block",
+            branch: null,
+            fields: { task: 3210, parent_session_id: "daily" },
+          },
+        ],
+      });
+      const tasks = [3182, 3210].map((number, i) => ({
+        number,
+        id: "t" + number,
+        title: i ? "Block 1" : "Planning (with the Telarchy evaluation)",
+        type: "controller",
+        status: "open",
+        parent: null,
+        description: "Test criteria",
+      }));
+      await page.route("**/api/planner/timeline*", (r) =>
+        r.fulfill({ json: { tasks, timeZone: "UTC", fetchedAt: new Date().toISOString(), truncated: false } }),
+      );
+      await page.goto("/session/block");
+      if (width < 660) await openMobileSidebar(page);
+      const owner = page.getByTestId("sidebar-favorites-section").getByRole("link", { name: /Daily goals/ });
+      await expect(owner).toHaveAttribute("href", "/session/daily");
+      const parent = page.locator('section[data-task="3182"]');
+      const child = parent.locator('section[data-task="3210"]');
+      await expect(child).toBeVisible();
+      await expect(parent.getByTestId("sidebar-session-row")).toHaveCount(1);
+      const number = parent.getByRole("button", { name: "Task details #3182" });
+      await number.click();
+      await expect(number).toHaveAttribute("aria-pressed", "true");
+      const toggle = parent.getByTestId("task-card-toggle").first();
+      await toggle.click();
+      await expect(child).toHaveCount(0);
+      await expect(page).toHaveURL(/session\/block$/);
+      const title = parent.getByTestId("task-card-title");
+      await expect(title).toHaveText(tasks[0]!.title);
+      if (width < 660) await title.tap();
+      else await title.click();
+      await expect(page).toHaveURL(/session\/daily$/);
+      if (width < 660) await openMobileSidebar(page);
+      await expect(title).toHaveCSS("user-select", "none");
+      await expect(parent.getByRole("link", { name: tasks[0]!.title })).toHaveAttribute("href", "/session/daily");
+      await expect(parent).toHaveAttribute("data-on-path", "true");
+      await expect(owner).toHaveAttribute("aria-current", "page");
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    },
+  );

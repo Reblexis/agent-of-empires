@@ -55,6 +55,8 @@ export interface SidebarGroup {
   /** `owner@host` of the Repository's remote; repo and org groups only. */
   remoteOwnerKey: string | null;
   workspaces: SidebarWorkspaceView[];
+  /** Main session already shown above the task tree, still reachable by task name. */
+  mainAbove?: SidebarWorkspaceView;
   status: WorkspaceStatus;
   collapsed: boolean;
   capabilities: SidebarGroupCapabilities;

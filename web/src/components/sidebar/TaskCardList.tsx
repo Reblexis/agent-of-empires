@@ -75,7 +75,11 @@ function cardsOf(groups: SidebarGroup[]): Card[] {
 const liveOf = (group: SidebarGroup) => group.workspaces.filter((v) => !workspaceIsSunk(v.workspace));
 const cardShows = (card: Card): boolean => sidebarGroupShouldRender(card.group) || card.inside.some(cardShows);
 /** A card's live rows and those of the cards inside it. */
-const rowsOf = (card: Card): SidebarWorkspaceView[] => [...liveOf(card.group), ...card.inside.flatMap(rowsOf)];
+const rowsOf = (card: Card): SidebarWorkspaceView[] => [
+  ...(card.group.mainAbove ? [card.group.mainAbove] : []),
+  ...liveOf(card.group),
+  ...card.inside.flatMap(rowsOf),
+];
 
 /**
  * The by-task list as cards (docs/guides/session-tasks.md): the top of a card is the task's main session with the
@@ -105,6 +109,7 @@ export function TaskCardList({
   const selectedTree = (node: Tree): boolean => selected(node.view) || node.kids.some(selectedTree);
   const drawCard = (card: Card, cardLevel: number, parent?: SidebarGroup["task"]): ReactNode => {
     const { group } = card;
+    const { mainAbove } = group;
     const live = liveOf(group);
     const rows = rowsOf(card);
     const sessions = rows.flatMap((v) => v.subtree ?? v.workspace.sessions);
@@ -139,7 +144,9 @@ export function TaskCardList({
       task.dueDate === parent.dueDate;
     const deadline = parent && task.dueDate && task.dueDate !== parent.dueDate ? windowLabel(null, task.dueDate) : null;
     const time = taskTimeLine(task);
-    const mainTitle = live[0]?.isMain ? live[0].workspace.sessions[0]?.title : undefined;
+    const main = live[0]?.isMain ? live[0] : null;
+    const owner = main ?? mainAbove;
+    const mainTitle = owner?.workspace.sessions[0]?.title;
     const criteria = task.doneWhen ? `Done when: ${task.doneWhen}` : "";
     // Everything else the planner knows of the task, after its criteria.
     const rest = [
@@ -168,11 +175,16 @@ export function TaskCardList({
       task.timeIn <= task.windowMinutes
         ? { share: task.timeIn / task.windowMinutes, text: `${formatMinutes(task.windowMinutes - task.timeIn)} left` }
         : null;
-    const main = live[0]?.isMain ? live[0] : null;
     const under = treeOf(main ? live.slice(1) : live);
     const hasUnder = under.length > 0 || inside.length > 0;
 
-    const role = main?.role;
+    const role = owner?.role;
+    const target = mainAbove?.workspace.sessions[0];
+    const title = task.title ? (
+      <span data-testid="task-card-title">{task.title}</span>
+    ) : (
+      (mainTitle ?? `#${task.number}`)
+    );
 
     const gutter = "relative z-10 flex w-[30px] h-5 shrink-0 justify-center items-center";
     const toggle = hasUnder ? (
@@ -279,10 +291,22 @@ export function TaskCardList({
             <span className="min-w-0 flex-1">
               {meta}
               <span className="mt-0.5 block [overflow-wrap:anywhere] text-[13px] leading-[18px] font-medium min-[1440px]:text-sm max-[660px]:text-sm">
-                {task.title ? (
-                  <span data-testid="task-card-title">{task.title}</span>
+                {mainAbove && target && target.status !== "Deleting" ? (
+                  <a
+                    className="block cursor-pointer select-none rounded-sm focus-visible:ring-2 focus-visible:ring-session-active"
+                    draggable={false}
+                    href={`/session/${encodeURIComponent(target.id)}`}
+                    onClick={(event) => {
+                      if (event.button !== 0 || event.altKey) return;
+                      event.preventDefault();
+                      const { workspace, onActivate } = ctx.rowProps(mainAbove);
+                      onActivate(workspace.id, event, target.id);
+                    }}
+                  >
+                    {title}
+                  </a>
                 ) : (
-                  (mainTitle ?? `#${task.number}`)
+                  title
                 )}
               </span>
               {left && <WindowBar share={left.share} left={left.text} />}

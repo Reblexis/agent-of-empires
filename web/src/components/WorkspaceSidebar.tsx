@@ -22,7 +22,7 @@ import { useWebSettings } from "../hooks/useWebSettings";
 import { SidebarCompactContext } from "../lib/sidebarCompact";
 import { TOUR_ANCHORS, tourAnchor } from "../lib/tourSteps";
 import { useServerDown } from "../lib/connectionState";
-import type { SidebarSortMode } from "../lib/sidebarSort";
+import { type SidebarSortMode, workspaceIsSunk } from "../lib/sidebarSort";
 import { useSidebarTriage } from "../hooks/useSidebarTriage";
 import { ProjectsSection } from "./ProjectsSection";
 import { FoldChevron, PlusIcon, StrokeIcon } from "./icons";
@@ -196,7 +196,10 @@ export function WorkspaceSidebar(props: Props) {
     const workspaces = g.workspaces.filter(
       (v) => !favoriteIds.has(v.workspace.id) && !coreWorkspaceIds.has(v.workspace.id),
     );
-    return { ...g, workspaces, pinnedEmpty: !!g.pinned && workspaces.length === 0 };
+    const mainAbove = g.task
+      ? g.workspaces.find((v) => v.isMain && !workspaces.includes(v) && !workspaceIsSunk(v.workspace))
+      : undefined;
+    return { ...g, workspaces, mainAbove, pinnedEmpty: !!g.pinned && workspaces.length === 0 };
   };
   const filteredGroups = matchedGroups.map(withoutFavorites);
   const filteredNested = matchedNested.map((ng) => ({
