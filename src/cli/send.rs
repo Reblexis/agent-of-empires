@@ -349,6 +349,10 @@ pub fn deliver_queued(profile: &str, args: DeliverQueuedArgs) -> Result<()> {
         {
             let _input_lock = target.lock_for_input()?;
             if input_box(&tmux_session) == InputBox::Empty {
+                // A card answer may have arrived during the empty-box grace period.
+                let Some(next) = send_queue::delivery_order(&root, &id).into_iter().next() else {
+                    return Ok(());
+                };
                 let item = send_queue::read(&next)?;
                 // Removed first: a message typed twice is worse than one lost
                 // to a failed keystroke, which the error log still records.
@@ -390,7 +394,7 @@ pub fn run_channel() -> Result<()> {
     if let (Some(id), Some(_)) = (id.clone(), lock.as_ref()) {
         let out = Arc::clone(&out);
         std::thread::spawn(move || loop {
-            for path in send_queue::pending_in(&root, &id) {
+            for path in send_queue::delivery_order(&root, &id) {
                 let Ok(item) = send_queue::read(&path) else {
                     continue;
                 };

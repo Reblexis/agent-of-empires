@@ -246,6 +246,8 @@ pub struct SessionResponse {
     pub queued_messages: usize,
     #[serde(default)]
     pub queue_input_missing: bool,
+    #[serde(default)]
+    pub queue_overdue: bool,
     /// Open items of the session's For you queue. Overlaid in `list_sessions`.
     /// See docs/guides/session-for-you.md.
     #[serde(default)]

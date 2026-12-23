@@ -286,7 +286,7 @@ per message, and <code>aoe send</code> prints
 You keep typing. A deliverer
 (<code>aoe __deliver-queued &lt;session id&gt;</code>, started by
 <code>aoe send</code>, one per session) checks the box every second and
-types the oldest waiting message once the box has been empty for 3
+types the next waiting message once the box has been empty for 3
 seconds, so a message lands after you submit or clear your draft, never
 in the middle of it. It exits when the queue is empty, the session's
 pane is gone, or the session's channel has started (which then delivers
@@ -299,6 +299,17 @@ appears in the conversation as a prompt, as any sent message does, and
 is recorded in the <a href="send-log.md">send log</a> when it is
 typed.</li>
 </ul>
+<p>Waiting For you answers go first, oldest first within each group.
+Repeated For agent wake notices share one waiting notification. Read the
+For agent inbox for the current items. The inbox retains the individual
+notes. The status footer and background shell count below the closing
+border are outside the input box. A dim suggestion does not count as
+typed text.</p>
+<p>After five minutes, the dashboard marks the delivery attempt as
+failed and offers a way to inspect the terminal. The message remains
+queued. A timeout never forces Enter or sends another copy. At ten
+minutes the next limit-guard scan alerts the Assistant, even for a
+routine notification.</p>
 <p>Claude may put the session name in the top border. It must start with
 at least three <code>─</code> characters and end with <code>─</code>.
 The bottom rule stays unlabelled. A dialog, a partial box or a draft

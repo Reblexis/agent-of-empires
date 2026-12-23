@@ -103,16 +103,30 @@ fn input_missing(head: &Path) -> bool {
             .is_ok_and(|name| Some(name.as_str()) == head.file_name().and_then(|n| n.to_str()))
 }
 
-/// Queue `item` for session `id`. `None` when an identical message already
-/// waits there: a repeated request is kept once.
+// Only the generated wake line is replaceable. The underlying inbox owns the notes.
+fn agent_wake(item: &Queued) -> bool {
+    item.reply_to.is_none()
+        && item
+            .message
+            .strip_prefix("For agent: ")
+            .and_then(|line| line.split_once(" new item(s), top: "))
+            .is_some_and(|(count, rest)| {
+                count.parse::<usize>().is_ok() && rest.ends_with(". Read: aoe session for-agent")
+            })
+}
+
+/// Queue an item unless the same request or an inbox wake is already waiting.
 pub fn enqueue_in(root: &Path, id: &str, item: &Queued) -> Result<Option<PathBuf>> {
     let dir = session_dir(root, id)?;
     std::fs::create_dir_all(&dir)?;
     let _enqueue = super::storage::acquire_storage_flock(&dir, ENQUEUE_LOCK)?;
+    let wake = agent_wake(item);
     let waiting = pending_in(root, id)
         .iter()
         .filter_map(|p| read(p).ok())
-        .any(|q| q.reply_to == item.reply_to && q.message == item.message);
+        .any(|q| {
+            (q.reply_to == item.reply_to && q.message == item.message) || (wake && agent_wake(&q))
+        });
     if waiting {
         return Ok(None);
     }
@@ -150,6 +164,13 @@ pub fn pending_in(root: &Path, id: &str) -> Vec<PathBuf> {
     files
 }
 
+/// Keep the oldest filename for monitoring, but serve card answers first.
+pub(crate) fn delivery_order(root: &Path, id: &str) -> Vec<PathBuf> {
+    let mut files = pending_in(root, id);
+    files.sort_by_cached_key(|p| !read(p).is_ok_and(|item| item.reply_to.is_some()));
+    files
+}
+
 /// A failed scan cannot authorize a new delivery. Unlike the dashboard,
 /// callers deciding whether to enqueue need to distinguish errors from absence.
 pub(crate) fn has_pending_prefix(root: &Path, id: &str, prefix: &str) -> Result<bool> {
@@ -169,7 +190,7 @@ pub(crate) fn has_pending_prefix(root: &Path, id: &str, prefix: &str) -> Result<
 }
 
 /// How many messages wait per session, for the dashboard.
-fn summaries_in(root: &Path) -> HashMap<String, (usize, bool)> {
+fn summaries_in(root: &Path) -> HashMap<String, (usize, bool, bool)> {
     let Ok(entries) = std::fs::read_dir(root) else {
         return HashMap::new();
     };
@@ -178,12 +199,19 @@ fn summaries_in(root: &Path) -> HashMap<String, (usize, bool)> {
         .filter_map(|e| {
             let id = e.file_name().to_str()?.to_string();
             let pending = pending_in(root, &id);
-            Some((id, (pending.len(), input_missing(pending.first()?))))
+            let head = pending.first()?;
+            let overdue = head
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|age| age >= Duration::from_secs(300));
+            Some((id, (pending.len(), input_missing(head), overdue)))
         })
         .collect()
 }
 
-pub fn summaries() -> HashMap<String, (usize, bool)> {
+pub fn summaries() -> HashMap<String, (usize, bool, bool)> {
     queue_root().map(|r| summaries_in(&r)).unwrap_or_default()
 }
 
@@ -255,8 +283,19 @@ fn strip_escapes(line: &str, keep_dim: bool) -> String {
                 for p in chars.by_ref() {
                     if ('\x40'..='\x7e').contains(&p) {
                         if p == 'm' {
-                            for code in params.split(';') {
+                            let mut codes = params.split(';');
+                            while let Some(code) = codes.next() {
                                 match code {
+                                    // Palette index 2 and RGB mode 2 are not dim text.
+                                    "38" | "48" | "58" => match codes.next() {
+                                        Some("5") => {
+                                            codes.next();
+                                        }
+                                        Some("2") => {
+                                            codes.nth(2);
+                                        }
+                                        _ => {}
+                                    },
                                     "2" => dim = true,
                                     "" | "0" | "22" => dim = false,
                                     _ => {}
@@ -411,11 +450,36 @@ mod tests {
         ] {
             assert_eq!(enqueue_in(root, "owner", &item).unwrap().is_some(), added);
         }
-        let queued = pending_in(root, "owner")
+        let queued = delivery_order(root, "owner")
             .iter()
             .map(|path| read(path).unwrap().reply_to)
             .collect::<Vec<_>>();
-        assert_eq!(queued, [None, message(1).reply_to, message(2).reply_to]);
+        assert_eq!(queued, [message(1).reply_to, message(2).reply_to, None]);
+        let wake = |n| Queued {
+            message: format!(
+                "For agent: {n} new item(s), top: worker: note {n}. Read: aoe session for-agent"
+            ),
+            sender: None,
+            reply_to: None,
+        };
+        assert!(enqueue_in(root, "owner", &wake(1)).unwrap().is_some());
+        for n in 2..=6 {
+            assert!(enqueue_in(root, "owner", &wake(n)).unwrap().is_none());
+        }
+        let ordinary = Queued {
+            message: "For agent: distinct".into(),
+            ..wake(1)
+        };
+        assert!(enqueue_in(root, "owner", &ordinary).unwrap().is_some());
+        let oldest = pending_in(root, "owner")
+            .into_iter()
+            .find(|p| read(p).unwrap().message == "yes" && read(p).unwrap().reply_to.is_none())
+            .unwrap();
+        std::fs::File::open(oldest)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - Duration::from_secs(301))
+            .unwrap();
+        assert_eq!(summaries_in(root)["owner"], (5, false, true));
     }
 
     const RULE: &str = "\x1b[38;5;244m────────────────────────────────────────\n";
@@ -455,7 +519,18 @@ mod tests {
             );
         }
         // Claude Code labels the upper border but keeps the closing rule plain.
-        let top = "\x1b[38;5;244m──── Session title ─\n";
+        // Assistant 9d1a45a9, Dec 23. Footer and shell status are below the box.
+        let top = "\x1b[38;5;244m──── Daily goals task brief ─\n";
+        for (prompt, expected) in [
+            ("\x1b[38;5;246m❯\u{a0}\x1b[39m", InputBox::Empty),
+            ("\x1b[39m❯\u{a0}\x1b[2myes to both\x1b[0m", InputBox::Empty),
+            ("❯\u{a0}yes\x1b[2m to both\x1b[0m", InputBox::Draft),
+            ("❯\u{a0}\x1b[38;2;90;80;70mtyped", InputBox::Draft),
+            ("❯\u{a0}\x1b[38;5;2mtyped", InputBox::Draft),
+        ] {
+            let frame = format!("{top}{prompt}\n{RULE}  O P U S   5 . 6\n  ⏵⏵ bypass permissions on · 1 shell · esc");
+            assert_eq!(claude_input_box(&frame), expected);
+        }
         for (body, expected) in [
             ("❯\u{a0}\x1b[2mTry this\x1b[0m", InputBox::Empty),
             ("❯ draft", InputBox::Draft),
@@ -539,8 +614,8 @@ mod tests {
         assert_eq!(
             summaries_in(root),
             HashMap::from([
-                ("sessiona".into(), (3, false)),
-                ("sessionb".into(), (1, false))
+                ("sessiona".into(), (3, false, false)),
+                ("sessionb".into(), (1, false, false))
             ])
         );
 
@@ -568,7 +643,7 @@ mod tests {
         );
         assert_eq!(
             summaries_in(root)["sessiona"],
-            (2, false),
+            (2, false, false),
             "the lock file is not a message"
         );
     }

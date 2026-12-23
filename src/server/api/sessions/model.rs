@@ -95,6 +95,7 @@ impl SessionResponse {
             owner: None,
             queued_messages: 0,
             queue_input_missing: false,
+            queue_overdue: false,
             for_you: 0,
             has_terminal: inst.terminal_info.is_some(),
             profile: row.profile.to_string(),

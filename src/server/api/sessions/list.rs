@@ -177,8 +177,11 @@ pub(crate) async fn list_sessions_envelope(
     {
         let mut queued = crate::session::send_queue::summaries();
         for session in &mut sessions {
-            (session.queued_messages, session.queue_input_missing) =
-                queued.remove(&session.id).unwrap_or_default();
+            (
+                session.queued_messages,
+                session.queue_input_missing,
+                session.queue_overdue,
+            ) = queued.remove(&session.id).unwrap_or_default();
         }
         // A session's open cards decide its row (docs/guides/session-priority.md).
         let mut for_you = crate::session::for_you::summaries();
@@ -701,6 +704,7 @@ mod workspace_ordering_tests {
             owner: None,
             queued_messages: 0,
             queue_input_missing: false,
+            queue_overdue: false,
             for_you: 0,
             has_terminal: false,
             profile: "default".to_string(),

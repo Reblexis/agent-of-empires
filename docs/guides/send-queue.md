@@ -48,7 +48,7 @@ A session started before its channel existed keeps the earlier rule:
   `<app_dir>/send-queue/<session id>/`, one file per message, and `aoe send`
   prints `Queued message for '<title>' until its input is empty`. You keep
   typing. A deliverer (`aoe __deliver-queued <session id>`, started by
-  `aoe send`, one per session) checks the box every second and types the oldest
+  `aoe send`, one per session) checks the box every second and types the next
   waiting message once the box has been empty for 3 seconds, so a message lands
   after you submit or clear your draft, never in the middle of it. It exits when
   the queue is empty, the session's pane is gone, or the session's channel has
@@ -59,6 +59,17 @@ A session started before its channel existed keeps the earlier rule:
   the phone. A delivered message appears in the conversation as a prompt, as any
   sent message does, and is recorded in the [send log](send-log.md) when it is
   typed.
+
+Waiting For you answers go first, oldest first within each group. Repeated
+For agent wake notices share one waiting notification. Read the For agent
+inbox for the current items. The inbox retains the individual notes.
+The status footer and background shell count below the closing border
+are outside the input box. A dim suggestion does not count as typed text.
+
+After five minutes, the dashboard marks the delivery attempt as failed
+and offers a way to inspect the terminal. The message remains queued.
+A timeout never forces Enter or sends another copy. At ten minutes the
+next limit-guard scan alerts the Assistant, even for a routine notification.
 
 Claude may put the session name in the top border. It must start with
 at least three `─` characters and end with `─`. The bottom rule stays
