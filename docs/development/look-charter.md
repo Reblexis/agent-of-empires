@@ -65,8 +65,17 @@ token file turns those steps around (text dark, fills pale); in the evening they
 | Card body | Schibsted Grotesk, 400 | 14 / 20 | 16 / 24 |
 | Row title in the sidebar | Schibsted Grotesk, 500 (600 selected) | 14 / 18 | 16 / 21 |
 | Buttons, tabs, menus | Schibsted Grotesk, 500 | 13 or 14 / 20 | 15 / 20 |
-| Task number, role, percent, time, score | IBM Plex Mono, 400 | 12 / 18 | 13 / 18 |
-| "Needs you" heading | IBM Plex Mono, 500, capitals, 0.04em | 12 / 20 | 12 / 20 |
+| Task number, role, percent, time, score, hints | IBM Plex Mono or Schibsted Grotesk, 400 | 13 / 16 | 13 / 16 |
+| "Needs you" heading | IBM Plex Mono, 400, capitals, 0.05em | 13 / 20 | 13 / 20 |
+
+Viktor has astigmatism: thin or small type blurs, on a dark ground most of all. So:
+
+- Nothing is lighter than weight 400, and nothing that must be read is smaller than 13 px. `look.css` lifts
+  every smaller size the app uses to 13 px on the 16 px line it already has, so rows keep their height. The
+  price is width: long names in a meta line are cut a few letters earlier.
+- Text of 13 px gets weight 500 in the evening ground, and the whole terminal is 500 while its ground is dark.
+- Every text reaches 4.5:1 on its own ground, hints included. Only disabled buttons are under it.
+- Paper is the ground all day, because light type on dark is what blurs.
 
 Never set the serif under 16 px. An agent's report in the Agents lane keeps the sans at 14: its line is often a
 whole paragraph. The three new fonts are 100 KB; the letters of Czech and its neighbours (ř, ů, č) are 39 KB
@@ -124,14 +133,18 @@ Code blocks in the chat and in cards are not a terminal: they are part of the pa
 light Shiki theme (`github-light`), in the evening `github-dark`. The look chooses it (`lookSyntax` in
 `web/src/lib/look.ts`), because the server's theme would leave pale code on paper.
 
-## Evening: by the clock
+## Evening: a choice, not the default
 
-Evening runs from 19:00 to 07:00 in the device's own time. It is set at load, checked once a minute and when
-the tab becomes visible again.
+Paper is the default ground day and night. Viktor, 24 Dec 2026: "light all the time unless it hurts sleep
+clearly but i haave astigmatism so i think its imporatnt". The setting "Charter ground" offers three:
 
-It does not follow the device's dark mode: a PC that is always dark would never show Charter by day. The
-setting "Charter ground" (By the clock, Paper, Evening) can hold one of the two. The change never moves the
-scroll or the focus.
+- **Paper**, the default.
+- **By the clock:** evening from 19:00 to 07:00 in the device's own time. It is set at load, checked once a
+  minute and when the tab becomes visible again.
+- **Evening**, always.
+
+None follows the device's dark mode: a PC that is always dark would never show paper. The change never moves
+the scroll or the focus.
 
 Evening keeps type, shape and spacing. The ground is a warm brown black, the ink is cream and not white, and
 the purple turns to a pale mauve so it still reads. A raised surface is lighter than the one under it.

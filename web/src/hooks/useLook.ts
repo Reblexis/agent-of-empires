@@ -10,9 +10,9 @@ const TONE_CHECK_MS = 60_000;
 /** Keeps <html> marked with the chosen look, across theme repaints and the day/evening boundary. */
 export function useLook(): void {
   const { settings } = useWebSettings();
-  const { look, lookTone } = settings;
+  const { look, lookTone, lookTerminal } = settings;
   useEffect(() => {
-    const apply = () => applyLook(look, lookTone);
+    const apply = () => applyLook(look, lookTone, lookTerminal);
     apply();
     // A theme repaint resets color-scheme; the look owns it while active.
     const stop = listen(apply, [window, THEME_CHANGED_EVENT]);
@@ -21,5 +21,5 @@ export function useLook(): void {
       stop();
       window.clearInterval(timer);
     };
-  }, [look, lookTone]);
+  }, [look, lookTone, lookTerminal]);
 }

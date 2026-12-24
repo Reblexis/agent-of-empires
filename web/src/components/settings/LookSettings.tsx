@@ -1,5 +1,5 @@
 import { useWebSettings } from "../../hooks/useWebSettings";
-import { normalizeLook, normalizeLookTonePref } from "../../lib/look";
+import { normalizeLook, normalizeLookTerminal, normalizeLookTonePref } from "../../lib/look";
 import { SelectField } from "./FormFields";
 
 /// The dashboard look, kept per browser and synced with the other dashboard preferences.
@@ -28,6 +28,18 @@ export function LookSettings() {
             { value: "day", label: "Paper" },
             { value: "auto", label: "By the clock" },
             { value: "evening", label: "Evening" },
+          ]}
+        />
+      )}
+      {settings.look === "charter" && (
+        <SelectField
+          label="Charter terminal"
+          description="On paper, the colours agents send are darkened to stay readable. Applies on the paper ground."
+          value={settings.lookTerminal}
+          onChange={(v) => update({ lookTerminal: normalizeLookTerminal(v) })}
+          options={[
+            { value: "dark", label: "Dark" },
+            { value: "light", label: "Paper" },
           ]}
         />
       )}
