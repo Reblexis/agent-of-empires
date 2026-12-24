@@ -346,3 +346,13 @@ html[data-look="charter"][data-look-tone="evening"] {
   --look-shadow: 0 1px 3px rgba(0, 0, 0, 0.3) !important;
   --look-shadow-over: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
 }
+
+/* The paper terminal, by day only (Charter ground and terminal both light). The 16 colours and every other colour an
+   agent sends go through the rule in look.css; docs/development/look-charter.md, "Light terminal", has the ratios. */
+html[data-look="charter"][data-look-term="light"] {
+  --term-bg: #fbfbf7 !important;
+  --term-fg: #1b1b18 !important;
+  --term-cursor: #5b1d45 !important;
+  --term-selection-bg: rgba(91, 29, 69, 0.16) !important;
+  --look-term-dim: #59584f !important;
+}
