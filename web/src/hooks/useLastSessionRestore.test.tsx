@@ -11,6 +11,7 @@ type Params = {
   activeSessionId: string | null;
   sessions: readonly { id: string }[];
   sessionsLoaded: boolean;
+  firstId?: string;
   onRestore?: () => void;
 };
 
@@ -50,6 +51,12 @@ afterEach(() => {
 });
 
 describe("useLastSessionRestore", () => {
+  it("home opens the named session before the last one", async () => {
+    localStorage.setItem(LAST_SESSION_KEY, "s1");
+    const { result } = setup("/", params({ sessions: [{ id: "s1" }, { id: "assistant" }], firstId: "assistant" }));
+    await waitFor(() => expect(result.current.location.pathname).toBe("/session/assistant"));
+  });
+
   // #2907: "when i refresh it goes to daily goals instaed to hte last session". A browser tab and the installed app both resume.
   it.each([true, false])(
     "refresh landing on home goes to the last session, not the home screen (standalone=%s)",

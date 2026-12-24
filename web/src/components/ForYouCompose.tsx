@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, Check, CircleAlert, Clock, ImagePlus, X } from "lucide-react";
 import { useIsCoarsePointer } from "../hooks/useIsCoarsePointer";
 import {
-  assistantOf,
   loadWriteDraft,
   saveWriteDraft,
   type ForYouMessage,
@@ -140,7 +139,6 @@ export function ForYouCompose({
   const box = useRef<HTMLTextAreaElement>(null);
   const pasted = usePastedImages(to);
   const open = !coarse || focused || draft !== "" || pasted.images.length > 0;
-  const assistant = assistantOf(sessions);
   const title = sessions.find((s) => s.id === to)?.title ?? "this session";
   const edit = (text: string) => {
     setDraft(text);
@@ -181,13 +179,11 @@ export function ForYouCompose({
             onChange={(e) => onPick(e.target.value)}
             className="h-10 min-w-0 flex-1 cursor-pointer truncate bg-transparent font-medium text-text-primary focus:outline-none"
           >
-            {[...sessions]
-              .sort((a, b) => Number(b === assistant) - Number(a === assistant))
-              .map((s) => (
-                <option key={s.id} value={s.id} className="bg-surface-900">
-                  {s.title}
-                </option>
-              ))}
+            {sessions.map((s) => (
+              <option key={s.id} value={s.id} className="bg-surface-900">
+                {s.title}
+              </option>
+            ))}
           </select>
         </label>
       )}

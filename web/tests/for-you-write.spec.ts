@@ -1,7 +1,6 @@
 import { test, expect } from "./helpers/mockedTest";
 import { devices } from "@playwright/test";
 import { mockTerminalApis } from "./helpers/terminal-mocks";
-import { clickSidebarSession, openMobileSidebar } from "./helpers/sidebar";
 
 const { defaultBrowserType: _browser, ...pixel } = devices["Pixel 7"];
 test.use({ ...pixel, viewport: { width: 412, height: 800 } });
@@ -33,12 +32,9 @@ test("For you on a phone: write without a card, one box at a time, above the key
     return r.fulfill({ json: { sent: true, stage: "sent" } });
   });
   await page.goto("/");
-  await openMobileSidebar(page);
-  await clickSidebarSession(page, "Assistant");
-  await page
-    .locator('nav[aria-label="Workspace views"]')
-    .getByRole("button", { name: /For you/ })
-    .tap();
+  // Home on a phone is the Assistant's For you, with its name as the session picker.
+  await expect(page).toHaveURL(/\/session\/pinch-test$/);
+  await expect(page.getByLabel("Session", { exact: true })).toHaveValue("pinch-test");
 
   const box = page.getByLabel("Write to a session");
   await expect(box).toBeInViewport({ ratio: 1 });

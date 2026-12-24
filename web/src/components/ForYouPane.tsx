@@ -33,6 +33,7 @@ import {
   saveOutbox,
   saveWriteTarget,
   writeTarget,
+  writeTargets,
   type ForYouMessage,
   type OutboxMessage,
 } from "../lib/forYouMessages";
@@ -99,7 +100,7 @@ const Body = memo(function Body({ text, foldable }: { text: string; foldable: bo
         <div
           ref={ref}
           data-testid="for-you-body"
-          className={`acp-markdown acp-markdown-body break-words text-[13px] leading-relaxed text-text-secondary ${folded ? "overflow-hidden" : ""}`}
+          className={`acp-markdown acp-markdown-body break-words text-[13px] leading-relaxed text-text-secondary max-[659px]:text-base max-[659px]:leading-6 max-[659px]:text-text-primary ${folded ? "overflow-hidden" : ""}`}
           style={folded ? { maxHeight: FOLD_PX } : undefined}
         >
           <ForYouBody text={text} />
@@ -516,7 +517,7 @@ function Item({
               requestOpenSession(sessionId);
             }
           }}
-          className="truncate font-mono text-xs text-text-secondary hover:underline"
+          className={`truncate font-mono text-xs text-text-secondary hover:underline ${global ? "" : "max-[659px]:hidden"}`}
         >
           {item.session_title}
         </a>
@@ -573,12 +574,14 @@ function Item({
       {item.re && (
         <blockquote
           data-testid="for-you-re"
-          className="border-l-2 border-surface-600 pl-2.5 text-[13px] text-text-secondary"
+          className="border-l-2 border-surface-600 pl-2.5 text-[13px] text-text-secondary max-[659px]:text-[15px]"
         >
           <span className="line-clamp-3 whitespace-pre-wrap break-words">{item.re.text}</span>
         </blockquote>
       )}
-      <div className="break-words text-[14px] font-semibold leading-snug text-text-primary">{item.line}</div>
+      <div className="break-words text-[14px] font-semibold leading-snug text-text-primary max-[659px]:text-[19px]">
+        {item.line}
+      </div>
       {item.body && <Body text={item.body} foldable={!needs || !!item.html_revision} />}
       {doc}
       {answers && !readOnly && (
@@ -589,7 +592,7 @@ function Item({
               type="button"
               disabled={loading || busy || pasted.uploading}
               onClick={() => void answer(option)}
-              className="flex min-h-11 cursor-pointer items-center rounded-md border border-surface-600 bg-surface-900 px-3 py-2 text-left text-sm text-text-primary transition-colors hover:border-brand-600 hover:bg-brand-600/10 disabled:opacity-50"
+              className="flex min-h-11 cursor-pointer items-center rounded-md border border-surface-600 bg-surface-900 px-3 py-2 text-left text-sm text-text-primary transition-colors max-[659px]:text-[15px] hover:border-brand-600 hover:bg-brand-600/10 disabled:opacity-50"
             >
               <span className="min-w-0 break-words">{option}</span>
             </button>
@@ -603,26 +606,28 @@ function Item({
           >
             <div className="min-w-0 flex-1 rounded-md border border-surface-700 bg-surface-950 transition-colors duration-200 ease-out focus-within:border-brand-600">
               <PastedImageChips images={pasted.images} onRemove={pasted.remove} />
-              <textarea
-                ref={box}
-                disabled={busy}
-                aria-label="Answer"
-                onPaste={pasted.onPaste}
-                rows={1}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !coarse) {
-                    e.preventDefault();
-                    void answer(draft);
-                  }
-                }}
-                placeholder={item.options?.length ? "Or say what to change" : "Answer"}
-                style={{ fontSize: "16px" }}
-                className="block max-h-[33vh] min-h-11 w-full resize-none rounded-md bg-transparent px-3 py-2.5 leading-snug text-text-primary placeholder:text-text-dim focus:outline-none"
-              />
+              <div className="flex items-end">
+                <PictureButton onFiles={pasted.add} disabled={busy} />
+                <textarea
+                  ref={box}
+                  disabled={busy}
+                  aria-label="Answer"
+                  onPaste={pasted.onPaste}
+                  rows={1}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !coarse) {
+                      e.preventDefault();
+                      void answer(draft);
+                    }
+                  }}
+                  placeholder={item.options?.length ? "Or say what to change" : "Answer"}
+                  style={{ fontSize: "16px" }}
+                  className="block max-h-[33vh] min-h-11 min-w-0 flex-1 resize-none rounded-md bg-transparent py-2.5 pr-3 leading-snug text-text-primary placeholder:text-text-dim focus:outline-none"
+                />
+              </div>
             </div>
-            <PictureButton onFiles={pasted.add} disabled={busy} />
             <button
               type="submit"
               onPointerDown={(e) => e.preventDefault()}
@@ -924,14 +929,7 @@ export function ForYouPane({
   const [answering, setAnswering] = useState(false);
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(leaving.current), []);
-  const targets = (sessions ?? [])
-    .filter(
-      (s) =>
-        s.title &&
-        (!profile || s.profile === profile) &&
-        (s.id === sessionId || !(s.archived_at || s.trashed_at || s.hidden_at)),
-    )
-    .map((s) => ({ id: s.id, title: s.title! }));
+  const targets = writeTargets(sessions ?? [], profile, sessionId);
   const [picked, setPicked] = useState<string | null>(null);
   // On a phone one choice decides whose cards show and who the box writes to.
   const to = coarse ? sessionId : (picked ?? writeTarget(targets, sessionId));

@@ -10,9 +10,11 @@ export function useLastSessionRestore(params: {
   activeSessionId: string | null;
   sessions: readonly { id: string }[];
   sessionsLoaded: boolean;
+  /** Opens instead of the last session, when it exists. */
+  firstId?: string;
   onRestore?: () => void;
 }): void {
-  const { activeSessionId, sessions, sessionsLoaded, onRestore } = params;
+  const { activeSessionId, sessions, sessionsLoaded, firstId, onRestore } = params;
   const navigate = useNavigate();
   const location = useLocation();
   const restored = useRef(onRestore);
@@ -31,7 +33,8 @@ export function useLastSessionRestore(params: {
       return;
     }
     /* eslint-enable react-you-might-not-need-an-effect/no-event-handler */
-    const saved = safeGetItem(LAST_SESSION_KEY);
+    const saved = firstId ?? safeGetItem(LAST_SESSION_KEY);
+    // eslint-disable-next-line react-you-might-not-need-an-effect/no-event-handler
     if (!saved) return;
     // eslint-disable-next-line react-you-might-not-need-an-effect/no-pass-data-to-parent
     if (sessions.some((s) => s.id === saved)) {
@@ -40,5 +43,5 @@ export function useLastSessionRestore(params: {
     } else {
       safeRemoveItem(LAST_SESSION_KEY);
     }
-  }, [location.key, location.pathname, activeSessionId, sessionsLoaded, sessions, navigate]);
+  }, [location.key, location.pathname, activeSessionId, sessionsLoaded, sessions, firstId, navigate]);
 }

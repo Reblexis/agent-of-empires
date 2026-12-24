@@ -1,4 +1,5 @@
 import { flushSync } from "react-dom";
+import { assistantOf, writeTargets } from "./lib/forYouMessages";
 import { sidebarOpenAtStart } from "./lib/phoneLanding";
 import { focusCount, hiddenSessions, listedSessions } from "./lib/sessionFocus";
 import {
@@ -913,11 +914,18 @@ function AppContent({
   const [telemetryConsentKnown, setTelemetryConsentKnown] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(() => sidebarOpenAtStart(window.innerWidth, window.location.pathname));
   // A fresh load of home reopens the last session (#2907); a phone then shows it, not the list.
+  // On a phone home is For you on the Assistant (docs/guides/session-for-you.md).
+  const phoneHome =
+    singlePane && !serverAbout?.cityhall_mode ? assistantOf(writeTargets(sessions, undefined, null))?.id : undefined;
   useLastSessionRestore({
     activeSessionId,
     sessions,
     sessionsLoaded,
-    onRestore: () => setSidebarOpen(sidebarOpenAtStart(window.innerWidth, "/session/")),
+    firstId: phoneHome,
+    onRestore: () => {
+      setSidebarOpen(sidebarOpenAtStart(window.innerWidth, "/session/"));
+      if (phoneHome) setRightPanelView("foryou");
+    },
   });
   const keyboardProxyRef = useRef<HTMLTextAreaElement>(null);
   const [keyboardProxy, setKeyboardProxy] = useState<HTMLTextAreaElement | null>(null);
@@ -2643,6 +2651,11 @@ function AppContent({
             isDevBuild={isDebugBuild(serverAbout)}
             onOpenTips={tips.open}
             onGoDashboard={handleGoDashboard}
+            phoneSessions={
+              singlePane && !sidebarOpen && !fullPageView && rightPanelView === "foryou" && activeSession
+                ? writeTargets(sessions, activeSession.profile, activeSession.id)
+                : null
+            }
             sidebarColumnVisible={!fullPageView && sidebarOpen}
             rightColumnVisible={
               isMdUp && !overlay && !fullPageView && !!activeWorkspace && !!activeSession && !rightDockCollapsed
