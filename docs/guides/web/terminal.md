@@ -190,7 +190,10 @@ unconfirmed" with a way to Terminal when it does not. Stop is offered while the
 session is working, also when the dashboard says idle but Codex still reports an
 open turn; Send next stays unavailable meanwhile. Read-only viewers get no Stop.
 
-Changing models uses Terminal. Chat follows changes to the recorded transcript while
+Changing model or effort uses Terminal. When Chat offers it, it changes only the
+selected session (both agents' menus have that choice, the `s` key) and never the
+default for new sessions, which lives in settings all sessions share.
+Chat follows changes to the recorded transcript while
 active. An unchanged transcript does not replace the displayed history.
 
 **Queue** stages a follow-up in this tab for this session, even while a
