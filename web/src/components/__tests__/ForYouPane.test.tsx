@@ -136,6 +136,9 @@ const getForAgent = vi.fn(() => Promise.resolve({ queues }));
 const closeForYou = vi.fn((_id: string, _at: string, _how: string) => Promise.resolve(null as string | null));
 const checkForYouReceipt = vi.fn<typeof import("../../lib/api").checkForYouReceipt>(async () => "received");
 const answerForYou = vi.fn<typeof import("../../lib/api").answerForYou>(async () => ({ stage: "sent" }));
+const sendForYouMessage = vi.fn(
+  async (_to: string, _id: string, _text: string) => null as { error: string; unsure: boolean } | null,
+);
 const pasteImage = vi.fn((_id: string) => Promise.resolve("/p/shot one.png" as string | null));
 vi.mock("../../lib/api", () => ({
   checkForYouReceipt: (...args: Parameters<typeof checkForYouReceipt>) => checkForYouReceipt(...args),
@@ -143,6 +146,7 @@ vi.mock("../../lib/api", () => ({
   getForAgent: () => getForAgent(),
   closeForYou: (id: string, at: string, how: string) => closeForYou(id, at, how),
   answerForYou: (id: string, at: string, text: string) => answerForYou(id, at, text),
+  sendForYouMessage: (to: string, id: string, text: string) => sendForYouMessage(to, id, text),
   pasteImage: (id: string) => pasteImage(id),
 }));
 
@@ -156,9 +160,13 @@ afterEach(() => {
   checkForYouReceipt.mockClear();
   closeForYou.mockClear();
   answerForYou.mockClear();
+  sendForYouMessage.mockClear();
   getGlobalForYou.mockImplementation(() => Promise.resolve({ items: globalItems(items) }));
   localStorage.clear();
 });
+
+// Every card of a long queue is there after several batches, which takes over a second on a busy machine.
+const ALL_BATCHES = { timeout: 4000 };
 
 const LONG = "Build it, but keep the old order for the phone.\nAnd show the time left per task.";
 
@@ -351,9 +359,9 @@ it("keeps matching timestamps and numbers separate across owners and lanes", asy
   fireEvent.change(box, { target: { value: "remote" } });
   fireEvent.change(within(second!).getByLabelText("Answer"), { target: { value: "local" } });
   fireEvent.click(screen.getByText("This session"));
-  expect(screen.getAllByRole("textbox")).toEqual([within(second!).getByLabelText("Answer")]);
+  expect(screen.getAllByRole("textbox", { name: "Answer" })).toEqual([within(second!).getByLabelText("Answer")]);
   rerender(<ForYouPane sessionId="offline" />);
-  expect(screen.getAllByRole("textbox")).toEqual([box]);
+  expect(screen.getAllByRole("textbox", { name: "Answer" })).toEqual([box]);
   expect(within(first!).getByLabelText("Priority 3 of 10")).toBeTruthy();
   answerForYou.mockResolvedValueOnce("offline");
   fireEvent.keyDown(box, { key: "Enter" });
@@ -368,7 +376,7 @@ it("keeps matching timestamps and numbers separate across owners and lanes", asy
   await waitFor(() => expect(closeForYou).toHaveBeenCalledTimes(1));
   expect(screen.getByDisplayValue("remote")).toBeTruthy();
   fireEvent.click(within(first!).getByText("Seen"));
-  await waitFor(() => expect(screen.getAllByRole("textbox")).toHaveLength(1));
+  await waitFor(() => expect(screen.getAllByRole("textbox", { name: "Answer" })).toHaveLength(1));
   expect(closeForYou).toHaveBeenCalledWith("offline", offline.posted_at, "seen");
   expect(screen.getByDisplayValue("local")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Global 1" })).toBeTruthy();
@@ -417,7 +425,7 @@ it("opens a long queue without waiting for every card and keeps the first answer
   let initialCount = 0;
   const batches = new Set<number>();
   const observer = new MutationObserver(() => {
-    const boxes = container.querySelectorAll("textarea");
+    const boxes = container.querySelectorAll<HTMLTextAreaElement>('[aria-label="Answer"]');
     if (boxes.length) batches.add(boxes.length);
     if (boxes.length && !first) {
       initialCount = boxes.length;
@@ -427,12 +435,15 @@ it("opens a long queue without waiting for every card and keeps the first answer
   });
   observer.observe(container, { childList: true, subtree: true });
   try {
-    await waitFor(() => expect(container.querySelectorAll("textarea")).toHaveLength(rows.length));
+    await waitFor(
+      () => expect(container.querySelectorAll<HTMLTextAreaElement>('[aria-label="Answer"]')).toHaveLength(rows.length),
+      ALL_BATCHES,
+    );
     expect(initialCount).toBeGreaterThan(0);
     expect(initialCount).toBeLessThan(rows.length);
     expect(batches.size).toBeGreaterThan(2);
-    expect(container.querySelector("textarea")).toBe(first);
-    expect(container.querySelector("textarea")?.value).toBe(LONG);
+    expect(container.querySelector<HTMLTextAreaElement>('[aria-label="Answer"]')).toBe(first);
+    expect(container.querySelector<HTMLTextAreaElement>('[aria-label="Answer"]')?.value).toBe(LONG);
   } finally {
     observer.disconnect();
   }
@@ -467,19 +478,19 @@ it("opens on This session for the selected session and keeps Global one tap away
   getGlobalForYou.mockResolvedValue({ items: [other, ...globalItems([items[0]!])] });
   render(<ForYouPane sessionId="s1" />);
   await screen.findAllByTestId("for-you-item");
-  expect(screen.getAllByRole("textbox")).toHaveLength(1);
+  expect(screen.getAllByRole("textbox", { name: "Answer" })).toHaveLength(1);
   expect(screen.getByRole("button", { name: "This session 1" }).getAttribute("aria-pressed")).toBe("true");
   expect(screen.getByRole("button", { name: "Global 2" }).getAttribute("aria-pressed")).toBe("false");
   fireEvent.click(screen.getByText("Global"));
   // Global is rows with one card open; opening a row closes the other, All open opens both.
-  expect(screen.getAllByRole("textbox")).toHaveLength(1);
+  expect(screen.getAllByRole("textbox", { name: "Answer" })).toHaveLength(1);
   expect(screen.getByText("Sidebar tree built").closest("[data-compact]")).toBeNull();
   const row = screen.getByText(/Timeline tree redraw/).closest("li")!;
   expect(row.dataset.compact).toBe("true");
   fireEvent.click(within(row).getByRole("button"));
   expect(screen.getByText("Sidebar tree built").closest("[data-compact]")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "All open" }));
-  expect(screen.getAllByRole("textbox")).toHaveLength(2);
+  expect(screen.getAllByRole("textbox", { name: "Answer" })).toHaveLength(2);
 });
 
 it("mounts the selected session's cards first in a long queue", async () => {
@@ -490,10 +501,13 @@ it("mounts the selected session's cards first in a long queue", async () => {
   }));
   getGlobalForYou.mockResolvedValueOnce({ items: [...globalItems(others, "s2"), ...globalItems([items[0]!])] });
   const { container } = render(<ForYouPane sessionId="s1" />);
-  await waitFor(() => expect(container.querySelector("textarea")).toBeTruthy());
+  await waitFor(() => expect(container.querySelector<HTMLTextAreaElement>('[aria-label="Answer"]')).toBeTruthy());
   expect(screen.getByText("Build it as drawn")).toBeTruthy();
-  expect(container.querySelectorAll("textarea").length).toBeLessThan(61);
-  await waitFor(() => expect(container.querySelectorAll("textarea")).toHaveLength(61));
+  expect(container.querySelectorAll<HTMLTextAreaElement>('[aria-label="Answer"]').length).toBeLessThan(61);
+  await waitFor(
+    () => expect(container.querySelectorAll<HTMLTextAreaElement>('[aria-label="Answer"]')).toHaveLength(61),
+    ALL_BATCHES,
+  );
 });
 
 it("opens on Global while no session is selected", async () => {
@@ -681,4 +695,73 @@ it("shows what the selected session and its agents tell each other in a read-onl
   rerender(<ForYouPane sessionId={null} sessions={sessions} profile="main" />);
   fireEvent.click(await screen.findByRole("button", { name: /^Agents\s*5$/ }));
   expect(screen.getAllByTestId("for-agent-queue")).toHaveLength(4);
+});
+
+const team = [
+  { id: "s1", title: "Block", profile: "main" },
+  { id: "a1", title: "Assistant", profile: "main" },
+];
+const sentRow = (text: string) => screen.getAllByTestId("for-you-sent").find((r) => r.textContent?.includes(text))!;
+
+// Viktor, 24 Dec 2026: "enter anything not as a response to a prompt".
+it("writes to the Assistant without a card, also when nothing is open, and keeps the draft", async () => {
+  getGlobalForYou.mockImplementation(() => Promise.resolve({ items: [] }));
+  const first = render(<ForYouPane sessionId="s1" profile="main" sessions={team} />);
+  const box = () => screen.getByLabelText("Write to a session") as HTMLTextAreaElement;
+  fireEvent.change(box(), { target: { value: LONG } });
+  first.unmount();
+  render(<ForYouPane sessionId="s1" profile="main" sessions={team} />);
+  expect(box().value).toBe(LONG);
+  fireEvent.keyDown(box(), { key: "Enter", shiftKey: true });
+  expect(sendForYouMessage).not.toHaveBeenCalled();
+  fireEvent.keyDown(box(), { key: "Enter" });
+  await waitFor(() => expect(sendForYouMessage).toHaveBeenCalledWith("a1", expect.any(String), LONG));
+  expect(box().value).toBe("");
+
+  fireEvent.change(screen.getByLabelText("To"), { target: { value: "s1" } });
+  fireEvent.change(box(), { target: { value: "to the block" } });
+  fireEvent.keyDown(box(), { key: "Enter" });
+  await waitFor(() => expect(sendForYouMessage).toHaveBeenLastCalledWith("s1", expect.any(String), "to the block"));
+});
+
+it("a message that did not go out keeps its words and is tried again as the same message", async () => {
+  getGlobalForYou.mockImplementation(() => Promise.resolve({ items: [] }));
+  sendForYouMessage.mockResolvedValueOnce({ error: "session_not_ready", unsure: false });
+  render(<ForYouPane sessionId="a1" profile="main" sessions={team} />);
+  fireEvent.change(screen.getByLabelText("Write to a session"), { target: { value: "hello" } });
+  fireEvent.keyDown(screen.getByLabelText("Write to a session"), { key: "Enter" });
+  await waitFor(() => expect(sentRow("hello").textContent).toContain("Not sent"));
+  sendForYouMessage.mockResolvedValueOnce({ error: "network_error", unsure: true });
+  fireEvent.click(within(sentRow("hello")).getByText("Try again"));
+  await waitFor(() => expect(sentRow("hello").textContent).toContain("Not confirmed"));
+  const [one, two] = sendForYouMessage.mock.calls;
+  expect(two).toEqual(one);
+});
+
+it("shows where each message is, and the answer card carries his words", async () => {
+  const at = new Date().toISOString();
+  const message = (id: string, n: number, stage: string, answered: string | null = null) => ({
+    id,
+    session_id: "a1",
+    n,
+    text: id,
+    sent_at: at,
+    stage,
+    answered,
+  });
+  const messages = [message("waiting", 3, "queued"), message("there", 4, "sent"), message("replied", 5, "sent", at)];
+  const card = { ...globalItems([{ ...items[1]!, posted_at: at }], "a1")[0]!, re: { n: 5, text: "replied" } };
+  getGlobalForYou.mockImplementation(() => Promise.resolve({ items: [card], messages }) as never);
+  const scrolled = vi.fn();
+  Element.prototype.scrollIntoView = scrolled;
+  render(<ForYouPane sessionId="a1" profile="main" sessions={team} />);
+  await waitFor(() => expect(screen.getAllByTestId("for-you-sent")).toHaveLength(3));
+  expect(sentRow("waiting").textContent).toContain("Sent");
+  expect(sentRow("there").textContent).toContain("Delivered");
+  expect(sentRow("replied").textContent).toContain("Answered");
+  expect((await screen.findByTestId("for-you-re")).textContent).toBe("replied");
+  fireEvent.click(within(sentRow("replied")).getByText("Open"));
+  expect(scrolled).toHaveBeenCalled();
+  fireEvent.click(within(sentRow("there")).getByLabelText("Dismiss message"));
+  expect(screen.getAllByTestId("for-you-sent")).toHaveLength(2);
 });

@@ -327,6 +327,7 @@ pub(super) const CITYHALL_MUTATION_DENY: &[(&str, &str)] = &[
     ("POST", "/api/central"),
     ("POST", "/api/sessions/{id}/for-you/answer"),
     ("POST", "/api/sessions/{id}/for-you/close"),
+    ("POST", "/api/sessions/{id}/for-you/message"),
     ("POST", "/api/task-utility/{task}/refresh"),
     ("POST", "/api/planner/tasks/{number}/status"),
     // Terminal surface. The context recap is terminal-derived text, so it is

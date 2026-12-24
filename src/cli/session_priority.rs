@@ -1270,6 +1270,9 @@ pub enum ForYouCommands {
         /// An answer choice (repeat for each)
         #[arg(long = "option")]
         options: Vec<String>,
+        /// The message this card answers: `n` of "For you #n: ..."
+        #[arg(long, value_name = "N")]
+        re: Option<u32>,
     },
     /// List this profile's open cards in Global order as JSON (Daily goals only)
     Global,
@@ -1508,6 +1511,7 @@ pub fn run_for_you(profile: &str, args: ForYouArgs) -> Result<()> {
             body_file,
             html_file,
             options,
+            re,
         }) => {
             use crate::session::priority::SessionState;
             anyhow::ensure!(
@@ -1534,12 +1538,17 @@ pub fn run_for_you(profile: &str, args: ForYouArgs) -> Result<()> {
                 body: Some(body.unwrap_or_default()),
                 html_revision: None,
                 closed: None,
+                message: None,
+                re: None,
             };
             let added = for_you::update_in(&root, &id, |items| -> Result<Option<u32>> {
-                if !for_you::add(items, item) {
+                let n = match re {
+                    Some(message) => for_you::answer_message(items, message, item)?,
+                    None => for_you::add(items, item).then(|| items.last().map_or(0, |i| i.n)),
+                };
+                let Some(n) = n else {
                     return Ok(None);
-                }
-                let n = items.last().map(|i| i.n).unwrap_or(0);
+                };
                 if let Some(html) = html {
                     for_you::edit_html(&root, &id, items, n, &html)?;
                 }

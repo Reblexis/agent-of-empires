@@ -21,9 +21,48 @@ pub async fn get_global_for_you(State(state): State<Arc<AppState>>) -> axum::res
         .filter(|i| i.source_profile == profile && (!state.cityhall_mode || i.is_structured()))
         .cloned()
         .collect();
-    let read =
-        tokio::task::spawn_blocking(move || for_you::global_in(&for_you::root()?, &owners)).await;
-    for_you_response(read)
+    let read = tokio::task::spawn_blocking(move || {
+        let root = for_you::root()?;
+        let items = for_you::global_in(&root, &owners)?;
+        Ok((items, messages(&root, &owners)?))
+    })
+    .await;
+    match read {
+        Ok(Ok((items, messages))) => (
+            [(axum::http::header::CACHE_CONTROL, "no-store")],
+            Json(serde_json::json!({"items": items, "messages": messages})),
+        )
+            .into_response(),
+        Ok(Err(e)) => for_you_response(Ok(Err(e))),
+        Err(e) => for_you_response(Err(e)),
+    }
+}
+
+/// What the user wrote without a card, in every queue of `owners`. One the
+/// send queue no longer holds has reached its session.
+fn messages(root: &std::path::Path, owners: &[Instance]) -> anyhow::Result<Vec<serde_json::Value>> {
+    let now = chrono::Utc::now();
+    let mut rows = Vec::new();
+    for owner in owners {
+        let items = for_you::load_in(root, &owner.id)?;
+        let mut mine = for_you::messages_json(&items, &owner.id, now);
+        if mine.iter().any(|m| m["stage"] == "queued") {
+            let held: Vec<_> = send_queue::pending_in(&send_queue::queue_root()?, &owner.id)
+                .iter()
+                .filter_map(|file| send_queue::read(file).ok()?.reply_to)
+                .collect();
+            for message in mine.iter_mut().filter(|m| m["stage"] == "queued") {
+                if !held
+                    .iter()
+                    .any(|at| serde_json::json!(at) == message["sent_at"])
+                {
+                    message["stage"] = "sent".into();
+                }
+            }
+        }
+        rows.append(&mut mine);
+    }
+    Ok(rows)
 }
 
 /// Every For agent queue of the profile with open or lately handled items. Spec:
@@ -201,32 +240,23 @@ pub async fn get_for_you_receipt(
         .into_response()
 }
 
-/// Deliver an answer typed into the queue and close its item as answered if
-/// it is still open.
-pub async fn post_for_you_answer(
-    State(state): State<Arc<AppState>>,
-    Path(id): Path<String>,
-    Json(mut req): Json<AnswerRequest>,
-) -> axum::response::Response {
-    if let Some(resp) = crate::server::api::read_only_block(&state) {
-        return resp;
-    }
-    if let Some(resp) = cityhall_block_non_structured(&state, &id).await {
-        return resp;
-    }
-    crate::server::live_ws::strip_paste_escapes(&mut req.message);
-    let message = req.message.trim().to_string();
-    if message.is_empty() {
-        return api_error(
-            StatusCode::BAD_REQUEST,
-            "message_empty",
-            "An answer has text",
-        );
-    }
+/// Marks a failed delivery that may still have arrived.
+#[derive(Clone)]
+struct Unconfirmed;
+
+/// Hand `message` to the session without waiting on its terminal. Returns how
+/// far it came and, for Codex's own queue, the digest that finds it there.
+async fn deliver(
+    state: &Arc<AppState>,
+    id: &str,
+    message: String,
+    at: chrono::DateTime<chrono::Utc>,
+    delivery_id: &str,
+) -> Result<(&'static str, Option<String>), axum::response::Response> {
     let found = {
         let instances = state.instances.read().await;
         let Some(inst) = instances.iter().find(|i| i.id == id) else {
-            return session_not_found();
+            return Err(session_not_found());
         };
         let claude_terminal = inst.tool == "claude"
             && !inst.is_structured()
@@ -237,29 +267,8 @@ pub async fn post_for_you_answer(
             inst.source_profile.clone(),
         )
     };
-    let _form_claim = if let Some(revision) = req.html_revision.clone() {
-        let owner = id.clone();
-        let posted_at = req.posted_at;
-        match tokio::task::spawn_blocking(move || {
-            for_you::claim_form(&for_you::root()?, &owner, posted_at, &revision)
-        })
-        .await
-        {
-            Ok(Ok(file)) => Some(file),
-            Ok(Err(_)) => {
-                return api_error(
-                    StatusCode::CONFLICT,
-                    "form_stale",
-                    "Form unavailable or already being answered",
-                )
-            }
-            Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-        }
-    } else {
-        None
-    };
     let queued = {
-        let id = id.clone();
+        let id = id.to_string();
         let message = message.clone();
         tokio::task::spawn_blocking(move || -> anyhow::Result<AnswerRoute> {
             let (claude_terminal, title, profile) = found;
@@ -282,7 +291,7 @@ pub async fn post_for_you_answer(
                 let item = Queued {
                     message,
                     sender: None,
-                    reply_to: Some(req.posted_at),
+                    reply_to: Some(at),
                 };
                 send_queue::enqueue_in(&root, &id, &item)?;
             }
@@ -297,27 +306,26 @@ pub async fn post_for_you_answer(
         Ok(Ok(route)) => route,
         Ok(Err(e)) => {
             tracing::warn!(target: "http.api.sessions", "For you answer not queued: {e:#}");
-            return api_error(
+            return Err(api_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "not_queued",
                 "The answer could not be queued",
-            );
+            ));
         }
         Err(e) => {
             tracing::warn!(target: "http.api.sessions", "For you answer task failed: {e}");
-            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            return Err(StatusCode::INTERNAL_SERVER_ERROR.into_response());
         }
     };
     let digest = crate::session::automated_delivery::digest(message.as_bytes());
     let stage = if route == AnswerRoute::Type {
-        let delivery_id = reply_id(&id, req.posted_at);
         match send_terminal_message(
             &state.session_service,
             &state.status_tx,
-            &id,
+            id,
             message,
             true,
-            Some(&delivery_id),
+            Some(delivery_id),
         )
         .await
         {
@@ -338,11 +346,11 @@ pub async fn post_for_you_answer(
                     SendKeysError::NativeDelivery(why) => {
                         // A rejected start can follow a successful add. Only classify the add itself.
                         if why.contains("Native RPC rejected thread/queue/add") {
-                            return api_error(
+                            return Err(api_error(
                                 StatusCode::CONFLICT,
                                 "native_queue_rejected",
                                 "Codex rejected the reply. Your draft is here.",
-                            );
+                            ));
                         }
                         (StatusCode::CONFLICT, "native_delivery_held", Some(why))
                     }
@@ -352,13 +360,68 @@ pub async fn post_for_you_answer(
                     || "The answer was not delivered".to_string(),
                     |why| format!("Delivery unconfirmed: {why}"),
                 );
-                return api_error(status, code, message);
+                let mut resp = api_error(status, code, message);
+                if code == "native_delivery_held" {
+                    resp.extensions_mut().insert(Unconfirmed);
+                }
+                return Err(resp);
             }
         }
     } else {
         "queued"
     };
     let native_queue = route == AnswerRoute::Type && stage == "queued";
+    Ok((stage, native_queue.then_some(digest)))
+}
+
+/// Deliver an answer typed into the queue and close its item as answered if
+/// it is still open.
+pub async fn post_for_you_answer(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(mut req): Json<AnswerRequest>,
+) -> axum::response::Response {
+    if let Some(resp) = crate::server::api::read_only_block(&state) {
+        return resp;
+    }
+    if let Some(resp) = cityhall_block_non_structured(&state, &id).await {
+        return resp;
+    }
+    crate::server::live_ws::strip_paste_escapes(&mut req.message);
+    let message = req.message.trim().to_string();
+    if message.is_empty() {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "message_empty",
+            "An answer has text",
+        );
+    }
+    let _form_claim = if let Some(revision) = req.html_revision.clone() {
+        let owner = id.clone();
+        let posted_at = req.posted_at;
+        match tokio::task::spawn_blocking(move || {
+            for_you::claim_form(&for_you::root()?, &owner, posted_at, &revision)
+        })
+        .await
+        {
+            Ok(Ok(file)) => Some(file),
+            Ok(Err(_)) => {
+                return api_error(
+                    StatusCode::CONFLICT,
+                    "form_stale",
+                    "Form unavailable or already being answered",
+                )
+            }
+            Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        }
+    } else {
+        None
+    };
+    let delivery_id = reply_id(&id, req.posted_at);
+    let (stage, digest) = match deliver(&state, &id, message, req.posted_at, &delivery_id).await {
+        Ok(delivered) => delivered,
+        Err(resp) => return resp,
+    };
     let posted_at = req.posted_at;
     let closed = tokio::task::spawn_blocking(move || {
         let root = for_you::root()?;
@@ -382,9 +445,96 @@ pub async fn post_for_you_answer(
         "sent": true,
         "queued": stage == "queued",
         "stage": stage,
-        "digest": native_queue.then_some(digest),
+        "digest": digest,
     }))
     .into_response()
+}
+
+#[derive(serde::Deserialize)]
+pub struct MessageRequest {
+    id: String,
+    message: String,
+}
+
+/// Deliver what the user wrote without a card. A repeated `id` is the same
+/// message and is never delivered again.
+pub async fn post_for_you_message(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(mut req): Json<MessageRequest>,
+) -> axum::response::Response {
+    use crate::session::for_you::Stage;
+    if let Some(resp) = crate::server::api::read_only_block(&state) {
+        return resp;
+    }
+    if let Some(resp) = cityhall_block_non_structured(&state, &id).await {
+        return resp;
+    }
+    crate::server::live_ws::strip_paste_escapes(&mut req.message);
+    let text = req.message.trim().to_string();
+    if text.is_empty() || req.id.is_empty() || req.id.len() > 128 {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "message_empty",
+            "A message has text and an id",
+        );
+    }
+    if !state.instances.read().await.iter().any(|i| i.id == id) {
+        return session_not_found();
+    }
+    let at = chrono::Utc::now();
+    let change = |apply: Box<dyn FnOnce(&mut Vec<for_you::Item>) -> Option<u32> + Send>| {
+        let id = id.clone();
+        tokio::task::spawn_blocking(move || for_you::update_in(&for_you::root()?, &id, apply))
+    };
+    let (message_id, words) = (req.id.clone(), text.clone());
+    let kept = change(Box::new(move |items| {
+        for_you::keep_message(items, &message_id, &words, at)
+    }))
+    .await;
+    let n = match kept {
+        Ok(Ok(Some(n))) => n,
+        Ok(Ok(None)) => return Json(serde_json::json!({"repeated": true})).into_response(),
+        _ => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    let delivery_id = format!("for-you-message:{id}:{}", req.id);
+    let delivered = deliver(
+        &state,
+        &id,
+        format!("For you #{n}: {text}"),
+        at,
+        &delivery_id,
+    )
+    .await;
+    let (stage, refused) = match &delivered {
+        // Codex's own queue already belongs to the session.
+        Ok(("queued", None)) => (Stage::Queued, false),
+        Ok(("received", _)) => (Stage::Received, false),
+        Ok(("queued" | "sent", _)) => (Stage::Sent, false),
+        Ok(_) => (Stage::Unknown, false),
+        // Held by the native helper: it may have arrived, so it stays known.
+        Err(resp) => (
+            Stage::Unknown,
+            resp.extensions().get::<Unconfirmed>().is_none(),
+        ),
+    };
+    let message_id = req.id;
+    let saved = change(Box::new(move |items| {
+        if refused {
+            for_you::forget_message(items, &message_id);
+        } else if let Some(message) = for_you::message_mut(items, &message_id) {
+            message.stage = stage;
+        }
+        None
+    }))
+    .await;
+    if !matches!(saved, Ok(Ok(_))) {
+        tracing::warn!(target: "http.api.sessions", "For you message state not saved");
+    }
+    match delivered {
+        Err(resp) if refused => resp,
+        _ => Json(serde_json::json!({"n": n, "stage": stage})).into_response(),
+    }
 }
 
 /// Close one item as done or answered; `404` when no open item was posted then.
@@ -558,6 +708,8 @@ else console.log(JSON.stringify({deliveryId:p.deliveryId,textSha256:crypto.creat
                     html_revision: None,
                     global_override: None,
                     closed: None,
+                    message: None,
+                    re: None,
                 },
             )
         })

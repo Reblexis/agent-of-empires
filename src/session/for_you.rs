@@ -34,6 +34,30 @@ pub struct Closed {
     pub how: How,
 }
 
+/// How far a message the user wrote without a card has come.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Stage {
+    /// aoe has it; the session has not taken it yet.
+    Queued,
+    /// Handed to the session.
+    Sent,
+    /// Found in the session's own history.
+    Received,
+    /// It may have arrived.
+    Unknown,
+}
+
+/// What the user wrote in For you without a card. It is kept as an item that
+/// was never open, so it shares the queue's numbers and no rule for cards sees
+/// it. Spec: docs/guides/session-for-you.md, "Writing without a card".
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Message {
+    /// Chosen by the browser: the same id is the same message, sent once.
+    pub id: String,
+    pub stage: Stage,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Item {
     pub posted_at: DateTime<Utc>,
@@ -55,6 +79,12 @@ pub struct Item {
     pub html_revision: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed: Option<Closed>,
+    /// Set on a message of the user's; `line` is then its whole text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<Message>,
+    /// The number of the user's message this card answers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub re: Option<u32>,
 }
 
 impl Item {
@@ -90,6 +120,8 @@ pub fn mark_turn(items: &mut Vec<Item>, state: SessionState, score: u8, now: Dat
         body: None,
         html_revision: None,
         closed: None,
+        message: None,
+        re: None,
     });
 }
 
@@ -168,10 +200,9 @@ pub fn add(items: &mut Vec<Item>, new: Item) -> bool {
     if !worth_adding(new.state, new.score) {
         return false;
     }
-    if let Some(same) = items
-        .iter_mut()
-        .find(|i| i.is_open() && i.state == new.state && same_line(&i.line, &new.line))
-    {
+    if let Some(same) = items.iter_mut().find(|i| {
+        i.is_open() && i.re == new.re && i.state == new.state && same_line(&i.line, &new.line)
+    }) {
         same.score = new.score;
         return false;
     }
@@ -179,10 +210,115 @@ pub fn add(items: &mut Vec<Item>, new: Item) -> bool {
     let mut new = new;
     new.n = next_number(items);
     items.push(new);
-    if items.len() > MAX_ITEMS {
-        items.drain(..items.len() - MAX_ITEMS);
+    // His messages must not push cards out, so each kind has its own limit.
+    for messages in [false, true] {
+        let over = items
+            .iter()
+            .filter(|i| i.message.is_some() == messages)
+            .count()
+            .saturating_sub(MAX_ITEMS);
+        let mut left = over;
+        items.retain(|i| {
+            let drop = left > 0 && i.message.is_some() == messages;
+            left -= usize::from(drop);
+            !drop
+        });
     }
     true
+}
+
+/// Keep a message the user wrote, before it is delivered. Returns its number,
+/// or none when this id is already kept: the same message is never sent twice.
+pub fn keep_message(
+    items: &mut Vec<Item>,
+    id: &str,
+    text: &str,
+    now: DateTime<Utc>,
+) -> Option<u32> {
+    if message_mut(items, id).is_some() {
+        return None;
+    }
+    number(items);
+    let n = next_number(items);
+    items.push(Item {
+        posted_at: now,
+        n,
+        state: SessionState::Info,
+        score: 0,
+        global_override: None,
+        line: text.to_string(),
+        options: Vec::new(),
+        body: None,
+        html_revision: None,
+        closed: Some(Closed {
+            at: now,
+            how: How::Seen,
+        }),
+        message: Some(Message {
+            id: id.to_string(),
+            // Until its delivery answers, it may or may not have arrived.
+            stage: Stage::Unknown,
+        }),
+        re: None,
+    });
+    Some(n)
+}
+
+pub fn message_mut<'a>(items: &'a mut [Item], id: &str) -> Option<&'a mut Message> {
+    items
+        .iter_mut()
+        .filter_map(|i| i.message.as_mut())
+        .find(|m| m.id == id)
+}
+
+/// A message that was refused: the browser keeps its words, so the queue forgets it.
+pub fn forget_message(items: &mut Vec<Item>, id: &str) {
+    items.retain(|i| i.message.as_ref().is_none_or(|m| m.id != id));
+}
+
+/// Add the card that answers message `n`, or update it in place while it is
+/// open: a message has one answer card. Returns the card's number, or none
+/// when nothing was added.
+pub fn answer_message(items: &mut Vec<Item>, n: u32, card: Item) -> Result<Option<u32>> {
+    anyhow::ensure!(
+        items.iter().any(|i| i.n == n && i.message.is_some()),
+        "#{n} is not a message written in For you; nothing changed"
+    );
+    if let Some(open) = items.iter_mut().find(|i| i.is_open() && i.re == Some(n)) {
+        open.state = card.state;
+        open.score = card.score;
+        open.line = card.line;
+        open.options = card.options;
+        open.body = card.body;
+        return Ok(Some(open.n));
+    }
+    let card = Item {
+        re: Some(n),
+        ..card
+    };
+    Ok(add(items, card).then(|| items.last().map_or(0, |i| i.n)))
+}
+
+/// The user's messages of the last day that still have something to show: one
+/// whose answer card was closed is done.
+pub fn messages_json(items: &[Item], owner: &str, now: DateTime<Utc>) -> Vec<serde_json::Value> {
+    items
+        .iter()
+        .filter(|i| now - i.posted_at < chrono::Duration::days(1))
+        .filter_map(|i| {
+            let message = i.message.as_ref()?;
+            let answers: Vec<&Item> = items.iter().filter(|a| a.re == Some(i.n)).collect();
+            let open = answers.iter().find(|a| a.is_open());
+            if open.is_none() && !answers.is_empty() {
+                return None;
+            }
+            Some(serde_json::json!({
+                "id": message.id, "session_id": owner, "n": i.n, "text": i.line,
+                "sent_at": i.posted_at, "stage": message.stage,
+                "answered": open.map(|a| a.posted_at),
+            }))
+        })
+        .collect()
 }
 
 fn next_number(items: &[Item]) -> u32 {
@@ -575,8 +711,18 @@ pub(crate) fn global_in(root: &Path, profile: &[Instance]) -> Result<Vec<serde_j
     use std::cmp::Reverse;
     let mut seen = std::collections::HashSet::new();
     let mut rows = Vec::new();
+    // The user's own words, for the cards that answer them.
+    let mut quoted = std::collections::HashMap::new();
     for owner in profile.iter().filter(|i| seen.insert(&i.id)) {
-        for item in open_cards(root, owner)? {
+        let cards = open_cards(root, owner)?;
+        if cards.iter().any(|card| card.re.is_some()) {
+            for item in load_in(root, &owner.id)? {
+                if item.message.is_some() {
+                    quoted.insert((&owner.id, Some(item.n)), item.line);
+                }
+            }
+        }
+        for item in cards {
             let score = item.global_override.unwrap_or(item.score);
             rows.push((
                 (
@@ -595,6 +741,9 @@ pub(crate) fn global_in(root: &Path, profile: &[Instance]) -> Result<Vec<serde_j
         .into_iter()
         .map(|(_, owner, item)| {
             let mut card = item.card_json();
+            if let Some(text) = quoted.get(&(&owner.id, item.re)) {
+                card["re"] = serde_json::json!({"n": item.re, "text": text});
+            }
             card["session_id"] = owner.id.clone().into();
             card["session_title"] = owner.title.clone().into();
             card["global_score"] = item.global_override.unwrap_or(item.score).into();
@@ -683,6 +832,8 @@ mod tests {
             html_revision: None,
             global_override: None,
             closed: None,
+            message: None,
+            re: None,
             n: 0,
         }
     }
@@ -778,6 +929,48 @@ mod tests {
         settle(&mut items, |_| Some(needs.to_string()));
         assert_eq!(open_lines(&items), vec!["Merge it?"]);
         assert_eq!(items.len(), 1);
+    }
+
+    /// Viktor, 24 Dec 2026: "enter anything not as a response to a prompt".
+    #[test]
+    fn a_message_without_a_card_gets_one_answer_card_and_never_counts_as_a_card() -> Result<()> {
+        let mut items = Vec::new();
+        add(&mut items, item(0, SessionState::Info, 3, "a card"));
+        let n = keep_message(&mut items, "m1", "where are we?", t(10)).unwrap();
+        assert_eq!(n, 2, "messages and cards share one series");
+        assert_eq!(keep_message(&mut items, "m1", "where are we?", t(11)), None);
+        assert_eq!(open_lines(&items), ["a card"]);
+        message_mut(&mut items, "m1").unwrap().stage = Stage::Sent;
+        let rows = |items: &[Item]| messages_json(items, "s", t(100));
+        assert_eq!(rows(&items)[0]["stage"], "sent");
+        assert!(rows(&items)[0]["answered"].is_null());
+
+        let card = |at, line| item(at, SessionState::Info, 5, line);
+        assert!(answer_message(&mut items, 1, card(20, "no")).is_err());
+        let first = answer_message(&mut items, n, card(20, "half way"))?;
+        let again = answer_message(&mut items, n, card(30, "done"))?;
+        assert_eq!((first, again), (Some(3), Some(3)), "updated in place");
+        assert_eq!(rows(&items)[0]["answered"], serde_json::json!(t(20)));
+        assert!(close(&mut items, t(20), How::Seen, t(40)));
+        assert!(rows(&items).is_empty(), "read, so nothing is left to show");
+
+        keep_message(&mut items, "m2", "refused", t(50));
+        forget_message(&mut items, "m2");
+        keep_message(&mut items, "m3", "old", t(60));
+        assert!(messages_json(&items, "s", t(60 + 86_400)).is_empty());
+        for i in 0..60 {
+            keep_message(&mut items, &format!("x{i}"), "x", t(70));
+        }
+        add(&mut items, item(80, SessionState::Info, 3, "another card"));
+        assert!(
+            items.iter().any(|i| i.line == "a card"),
+            "his messages push no card out"
+        );
+        assert_eq!(
+            items.iter().filter(|i| i.message.is_some()).count(),
+            MAX_ITEMS
+        );
+        Ok(())
     }
 
     #[test]

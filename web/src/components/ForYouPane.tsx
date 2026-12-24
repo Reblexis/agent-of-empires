@@ -2,6 +2,7 @@ import {
   memo,
   type ReactElement,
   type RefObject,
+  useCallback,
   startTransition,
   useEffect,
   useLayoutEffect,
@@ -16,6 +17,7 @@ import {
   type ReplyReceipt,
   closeForYou,
   getGlobalForYou,
+  sendForYouMessage,
   type GlobalForYouItem,
   type ForYouItem,
   type ForAgentQueue,
@@ -25,6 +27,18 @@ import { PastedImageChips } from "./PastedImageChips";
 import { MissingInputNotice, OverdueNotice } from "./QueuedMessagesBand";
 import { collectForm, reviewForm, formDraftKey, readFormDraft, saveFormDraft } from "../lib/forYouForm";
 import { answerMessage } from "../lib/forYou";
+import { ForYouCompose, PictureButton, SentMessages } from "./ForYouCompose";
+import {
+  loadOutbox,
+  saveOutbox,
+  saveWriteTarget,
+  writeTarget,
+  type ForYouMessage,
+  type OutboxMessage,
+} from "../lib/forYouMessages";
+import { submissionId } from "../hooks/useFollowUps";
+import { useIsCoarsePointer } from "../hooks/useIsCoarsePointer";
+import { useMobileKeyboard } from "../hooks/useMobileKeyboard";
 import { clearForYouDraft, forYouDrafts, saveForYouDraft } from "../lib/forYouDrafts";
 import { requestOpenSession } from "../lib/sessionRoute";
 import { safeGetItem, safeSetItem } from "../lib/safeStorage";
@@ -37,6 +51,7 @@ const POLL_MS = 3000;
 const ALL_OPEN_KEY = "aoe.forYouAllOpen";
 // Global is hidden until this browser flag is "1". Spec: docs/guides/session-for-you.md.
 const GLOBAL_KEY = "aoe.forYouGlobal";
+const DISMISSED_KEY = "aoe.forYouSentDismissed";
 
 /** The selected session's queue and its agents' queues: children by parent, and sessions it sent an item to. */
 function scopedQueues(
@@ -367,6 +382,7 @@ function Item({
     onDraft(text);
   };
   const box = useRef<HTMLTextAreaElement>(null);
+  const coarse = useIsCoarsePointer();
   // The box grows with the answer, up to a third of the screen.
   useLayoutEffect(() => {
     const el = box.current;
@@ -486,6 +502,7 @@ function Item({
       style={{ order, display: order === undefined ? "none" : undefined }}
       data-state={item.state}
       data-gone={gone ? "true" : undefined}
+      data-card={identity(item)}
       className={`flex flex-col gap-2 rounded-lg border border-l-[3px] bg-surface-850/60 px-3.5 py-3 ${kind.border} ${needs ? "border-y-status-error/40 border-r-status-error/40" : "border-y-surface-700/60 border-r-surface-700/60"}`}
     >
       <div className="sticky top-0 z-[1] -mx-3.5 -mt-3 flex min-h-6 items-center gap-1.5 whitespace-nowrap rounded-t-lg bg-surface-850 px-3.5 pt-3 pb-1">
@@ -553,6 +570,14 @@ function Item({
           </button>
         )}
       </div>
+      {item.re && (
+        <blockquote
+          data-testid="for-you-re"
+          className="border-l-2 border-surface-600 pl-2.5 text-[13px] text-text-secondary"
+        >
+          <span className="line-clamp-3 whitespace-pre-wrap break-words">{item.re.text}</span>
+        </blockquote>
+      )}
       <div className="break-words text-[14px] font-semibold leading-snug text-text-primary">{item.line}</div>
       {item.body && <Body text={item.body} foldable={!needs || !!item.html_revision} />}
       {doc}
@@ -587,7 +612,7 @@ function Item({
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !coarse) {
                     e.preventDefault();
                     void answer(draft);
                   }
@@ -597,8 +622,10 @@ function Item({
                 className="block max-h-[33vh] min-h-11 w-full resize-none rounded-md bg-transparent px-3 py-2.5 leading-snug text-text-primary placeholder:text-text-dim focus:outline-none"
               />
             </div>
+            <PictureButton onFiles={pasted.add} disabled={busy} />
             <button
               type="submit"
+              onPointerDown={(e) => e.preventDefault()}
               disabled={loading || busy || pasted.uploading || !(form || draft.trim() || pasted.ready)}
               className="h-11 cursor-pointer rounded-md bg-brand-600 px-3 text-sm font-medium text-surface-950 disabled:opacity-50"
             >
@@ -625,6 +652,9 @@ function Item({
     </li>
   );
 }
+
+const isField = (el: EventTarget): el is HTMLElement =>
+  el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement;
 
 function identity(item: GlobalForYouItem) {
   return item.session_id + ":" + item.posted_at;
@@ -843,7 +873,15 @@ export function ForYouPane({
   profile,
 }: {
   profile?: string;
-  sessions?: readonly { id: string; profile: string; parent_session_id?: string | null }[];
+  sessions?: readonly {
+    id: string;
+    title?: string;
+    profile: string;
+    parent_session_id?: string | null;
+    archived_at?: string | null;
+    trashed_at?: string | null;
+    hidden_at?: string | null;
+  }[];
   sessionId: string | null;
   readOnly?: boolean;
   queued?: number;
@@ -869,6 +907,42 @@ export function ForYouPane({
     safeSetItem(receiptKey, JSON.stringify(rows));
     setSaved({ key: receiptKey, rows });
   };
+  const coarse = useIsCoarsePointer();
+  const { keyboardHeight, keyboardOpen } = useMobileKeyboard();
+  const [messages, setMessages] = useState<ForYouMessage[]>([]);
+  const [outbox, setOutbox] = useState(loadOutbox);
+  const outboxRef = useRef(outbox);
+  const changeOutbox = useCallback((apply: (rows: OutboxMessage[]) => OutboxMessage[]) => {
+    const rows = apply(outboxRef.current);
+    if (rows === outboxRef.current) return;
+    outboxRef.current = rows;
+    saveOutbox(rows);
+    setOutbox(rows);
+  }, []);
+  const [dismissed, setDismissed] = useState(() => new Set((safeGetItem(DISMISSED_KEY) ?? "").split(",")));
+  // While he writes in a card on a touch screen, that box is the only one.
+  const [answering, setAnswering] = useState(false);
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(leaving.current), []);
+  const targets = (sessions ?? [])
+    .filter(
+      (s) =>
+        s.title &&
+        (!profile || s.profile === profile) &&
+        (s.id === sessionId || !(s.archived_at || s.trashed_at || s.hidden_at)),
+    )
+    .map((s) => ({ id: s.id, title: s.title! }));
+  const [picked, setPicked] = useState<string | null>(null);
+  // On a phone one choice decides whose cards show and who the box writes to.
+  const to = coarse ? sessionId : (picked ?? writeTarget(targets, sessionId));
+  const deliver = async (message: OutboxMessage) => {
+    changeOutbox((rows) => [...rows.filter((r) => r.id !== message.id), { ...message, state: "sending" }]);
+    const failure = await sendForYouMessage(message.session_id, message.id, message.text);
+    const state = !failure ? "queued" : failure.unsure ? "unknown" : "failed";
+    changeOutbox((rows) => rows.map((r) => (r.id === message.id ? { ...r, state, why: failure?.error } : r)));
+    refreshNow.current();
+  };
+  const refreshNow = useRef(() => {});
   const version = useRef(0);
   const scroll = useRef<HTMLDivElement>(null);
   const offsets = useRef(new Map<string, number>());
@@ -888,17 +962,26 @@ export function ForYouPane({
         setFailed(!response);
         if (response) {
           setItems(response.items);
+          setMessages(response.messages ?? []);
+          // While a send is under way its own answer decides, not a refresh that saw it half done.
+          const known = new Set(response.messages?.map((m) => m.id));
+          const settled = (r: OutboxMessage) => known.has(r.id) && r.state !== "sending";
+          changeOutbox((rows) => (rows.some(settled) ? rows.filter((r) => !settled(r)) : rows));
           setNow(Date.now());
         }
       }
       timer = setTimeout(() => void refresh(), POLL_MS);
     }
+    refreshNow.current = () => {
+      clearTimeout(timer);
+      void refresh();
+    };
     void refresh();
     return () => {
       ctrl.abort();
       clearTimeout(timer);
     };
-  }, []);
+  }, [changeOutbox]);
 
   const local = (items ?? []).filter((i) => i.session_id === sessionId);
   const open = new Set(items?.map(identity));
@@ -942,7 +1025,22 @@ export function ForYouPane({
     setItems((rows) => rows?.filter((i) => identity(i) !== identity(item)) ?? null);
   };
   return (
-    <div data-testid="for-you" className="flex flex-col flex-1 min-h-0 min-w-0 bg-surface-900 text-left">
+    <div
+      data-testid="for-you"
+      onFocus={(e) => {
+        if (!coarse || !isField(e.target) || !e.target.closest("[data-card]")) return;
+        clearTimeout(leaving.current);
+        setAnswering(true);
+      }}
+      // The box returns after the tap that left the card, or its return would move the page under that tap.
+      onBlur={() => {
+        clearTimeout(leaving.current);
+        leaving.current = setTimeout(() => setAnswering(false), 300);
+      }}
+      // Where the keyboard covers the page instead of shrinking it, lift the boxes above it.
+      style={keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : undefined}
+      className="flex flex-col flex-1 min-h-0 min-w-0 bg-surface-900 text-left"
+    >
       <div
         role="group"
         aria-label="For you lanes"
@@ -989,15 +1087,6 @@ export function ForYouPane({
           >
             All open
           </button>
-        </div>
-      )}
-      {!readOnly && !agents && (
-        <div className="max-h-[30%] shrink-0 overflow-y-auto px-3">
-          <ReceiptList
-            key={receiptKey}
-            rows={receipts.filter((r) => global || r.owner === sessionId)}
-            change={changeReceipts}
-          />
         </div>
       )}
       <div
@@ -1103,6 +1192,60 @@ export function ForYouPane({
           )}
         </ol>
       </div>
+      {!readOnly && !agents && !answering && (
+        <div className="shrink-0 border-t border-surface-700/60 px-3 pt-2 pb-2">
+          {/* The words he is writing need the room the keyboard leaves. */}
+          <div className="max-h-[30vh] overflow-y-auto" hidden={keyboardOpen}>
+            <ReceiptList
+              key={receiptKey}
+              rows={receipts.filter((r) => global || r.owner === sessionId)}
+              change={changeReceipts}
+            />
+            <SentMessages
+              messages={messages.filter(
+                (m) => m.session_id === to && !dismissed.has(m.id) && !outbox.some((o) => o.id === m.id),
+              )}
+              outbox={outbox.filter((m) => m.session_id === to)}
+              onOpen={(postedAt) => {
+                if (to && to !== sessionId) return requestOpenSession(to);
+                const key = to + ":" + postedAt;
+                const card = [...(scroll.current?.querySelectorAll<HTMLElement>("[data-card]") ?? [])].find(
+                  (el) => el.dataset.card === key,
+                );
+                card?.scrollIntoView({ block: "start", behavior: "smooth" });
+              }}
+              onRetry={(message) => void deliver(message)}
+              onDismiss={(id) => {
+                changeOutbox((rows) => (rows.some((r) => r.id === id) ? rows.filter((r) => r.id !== id) : rows));
+                const next = new Set([...dismissed, id].slice(-100));
+                safeSetItem(DISMISSED_KEY, [...next].join(","));
+                setDismissed(next);
+              }}
+            />
+          </div>
+          {to && (
+            <ForYouCompose
+              key={to}
+              to={to}
+              sessions={targets}
+              onPick={(id) => {
+                if (coarse) return requestOpenSession(id);
+                saveWriteTarget(id);
+                setPicked(id);
+              }}
+              onSend={(text) =>
+                void deliver({
+                  id: submissionId(),
+                  session_id: to,
+                  text,
+                  sent_at: new Date().toISOString(),
+                  state: "sending",
+                })
+              }
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }

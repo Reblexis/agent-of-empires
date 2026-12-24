@@ -219,7 +219,9 @@ for (const phone of [false, true])
       const pane = page.getByTestId("for-you");
       const box = pane.getByLabel("Answer", { exact: true });
       await box.fill("One reply");
-      await box.press("Enter");
+      // On a phone Enter is a new line.
+      if (phone) await pane.getByRole("button", { name: "Send", exact: true }).tap();
+      else await box.press("Enter");
       await expect(pane.getByText("Queued", { exact: true })).toBeVisible();
       await expect(pane.getByText("Delivery unknown")).toBeVisible();
       await open();
@@ -459,7 +461,8 @@ for (const phone of [false, true])
       item.html_revision = "missing";
       await expect(card.locator("iframe")).toHaveCount(0, { timeout: 8000 });
       await expect(card).toContainText("Plain fallback");
-      await box.press("Enter");
+      if (phone) await card.getByRole("button", { name: "Send", exact: true }).tap();
+      else await box.press("Enter");
       await expect.poll(() => answer).toBe('/api/sessions/pinch-test/for-you/answer Re "Compare": Saved reply');
       expect(leaks).toEqual([]);
     });

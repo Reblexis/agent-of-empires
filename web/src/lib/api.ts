@@ -2382,9 +2382,13 @@ export interface GlobalForYouItem extends ForYouItem {
   session_title: string;
   n: number;
   global_score: number;
+  /** His message this card answers. */
+  re?: { n: number; text: string } | null;
 }
 
-export function getGlobalForYou(signal?: AbortSignal): Promise<{ items: GlobalForYouItem[] } | null> {
+export function getGlobalForYou(
+  signal?: AbortSignal,
+): Promise<{ items: GlobalForYouItem[]; messages?: import("./forYouMessages").ForYouMessage[] } | null> {
   return fetchJson("/api/for-you", { signal, cache: "no-store" });
 }
 
@@ -2484,6 +2488,28 @@ export async function answerForYou(
 }
 
 /** Close one For you item as done or answered. Null on success, else the error. */
+/**
+ * Send what he wrote without a card. `id` makes a repeat the same message, so trying again never delivers it twice.
+ * `unsure` means it may have arrived.
+ */
+export async function sendForYouMessage(
+  sessionId: string,
+  id: string,
+  message: string,
+): Promise<{ error: string; unsure: boolean } | null> {
+  try {
+    const reply = await send(
+      `/api/sessions/${encodeURIComponent(sessionId)}/for-you/message`,
+      jsonInit("POST", { id, message }),
+    );
+    if (reply.ok) return null;
+    const error = stringField(reply.payload, "error") ?? `HTTP ${reply.status}`;
+    return { error, unsure: error === "native_delivery_held" || reply.status >= 502 };
+  } catch {
+    return { error: "network_error", unsure: true };
+  }
+}
+
 export async function closeForYou(
   id: string,
   postedAt: string,

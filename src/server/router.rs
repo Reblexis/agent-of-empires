@@ -181,6 +181,10 @@ pub(super) fn build_router(state: Arc<AppState>) -> Router {
             post(api::post_for_you_answer),
         )
         .route(
+            "/api/sessions/{id}/for-you/message",
+            post(api::post_for_you_message),
+        )
+        .route(
             "/api/sessions/{id}/for-you/close",
             post(api::post_for_you_close),
         )

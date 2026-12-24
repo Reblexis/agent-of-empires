@@ -412,6 +412,15 @@ The [Inbox](session-inbox.md) keeps its own rules.
 - `GET /api/sessions/{id}/for-you/receipt/{posted_at}/{digest}` checks the
   original Codex delivery ID and content against the journal and native
   queue or history. It returns queued, received or unknown.
+- `POST /api/sessions/{id}/for-you/message` with `{"id", "message"}`:
+  delivers what you wrote without a card, as an answer is delivered, and
+  returns its number and stage. A repeated `id` is never delivered again. A
+  refused message is not kept and returns the error.
+- `GET /api/for-you` also returns `messages`: those of the last day that no
+  closed card answers, each with `id`, `session_id`, `n`, `text`, `sent_at`,
+  `stage` (`queued`, `sent`, `received` or `unknown`) and `answered`, the
+  posting time of its open answer card. A card that answers one carries
+  `re: {n, text}`.
 - `POST /api/sessions/{id}/for-you/close` with `{"posted_at", "how": "seen" |
   "done" | "answered"}`: closes that item; `400` for anything else, `404` for
   an unknown item.
