@@ -1097,7 +1097,7 @@ export function ForYouPane({
         {!agents && !!queued && (
           <p data-testid="for-you-held" className="pb-2 text-xs text-status-waiting">
             {overdue ? (
-              <OverdueNotice count={queued} onInspectQueue={onInspectQueue} />
+              <OverdueNotice inputMissing={inputMissing} count={queued} onInspectQueue={onInspectQueue} />
             ) : inputMissing ? (
               <MissingInputNotice count={queued} />
             ) : (

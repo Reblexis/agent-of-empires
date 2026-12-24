@@ -17,6 +17,8 @@ use nix::unistd::Pid;
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+pub(crate) use linux::claude::Handoff;
 
 #[cfg(target_os = "macos")]
 mod macos;

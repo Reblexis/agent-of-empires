@@ -94,6 +94,40 @@ fn continued_in(path: &Path, tail: u64) -> Option<PathBuf> {
     None
 }
 
+/// A history lookup can follow a hint. Changing identity requires positive
+/// evidence in both files, including a complete latest event.
+#[cfg(target_os = "linux")]
+pub(super) fn verified_continuation(path: &Path, old: &str, next: &str) -> bool {
+    fn latest(path: &Path) -> Option<Value> {
+        let mut file = std::fs::File::open(path).ok()?;
+        let start = file.metadata().ok()?.len().saturating_sub(256 * 1024);
+        file.seek(SeekFrom::Start(start)).ok()?;
+        let mut bytes = Vec::new();
+        file.take(256 * 1024 + 1).read_to_end(&mut bytes).ok()?;
+        if bytes.len() > 256 * 1024 {
+            return None;
+        }
+        for line in bytes.rsplit(|b| *b == b'\n').filter(|l| !l.is_empty()) {
+            let event: Value = serde_json::from_slice(line).ok()?;
+            if matches!(
+                event["type"].as_str(),
+                Some("user" | "assistant" | "continued-in")
+            ) {
+                return Some(event);
+            }
+        }
+        None
+    }
+    old != next
+        && latest(path).is_some_and(|e| {
+            e["type"] == "continued-in"
+                && e["sessionId"] == old
+                && e["continuedInSessionId"] == next
+        })
+        && latest(&path.with_file_name(format!("{next}.jsonl")))
+            .is_some_and(|e| e["type"] != "continued-in" && e["sessionId"] == next)
+}
+
 /// How many messages a reading returns unless asked for more.
 pub const DEFAULT_MESSAGES: usize = 60;
 /// The most a reading returns, however many are asked for.
@@ -818,6 +852,20 @@ mod tests {
         let said = json!({"type":"user","message":{"content":"hi"}});
         std::fs::write(file("a"), lines(&[said.clone(), moved.clone()])).unwrap();
         std::fs::write(file("b"), lines(std::slice::from_ref(&said))).unwrap();
+        #[cfg(target_os = "linux")]
+        {
+            // A history hint without a source ID cannot rebind the session.
+            assert!(!verified_continuation(&file("a"), "a", "b"));
+            let handoff = json!({"type":"continued-in","sessionId":"a","continuedInSessionId":"b"});
+            let reply = json!({"type":"assistant","sessionId":"b"});
+            std::fs::write(file("a"), handoff.to_string()).unwrap();
+            assert!(!verified_continuation(&file("a"), "a", "b"));
+            std::fs::write(file("b"), reply.to_string()).unwrap();
+            assert!(verified_continuation(&file("a"), "a", "b"));
+            std::fs::write(file("a"), lines(&[handoff, said.clone()])).unwrap();
+            assert!(!verified_continuation(&file("a"), "a", "b"));
+            std::fs::write(file("a"), moved.to_string()).unwrap();
+        }
         // Still talking after the move, and moves that lead nowhere or outside.
         std::fs::write(file("c"), lines(&[moved, said])).unwrap();
         for (id, target) in [("d", "missing"), ("e", "../b"), ("f", "f")] {

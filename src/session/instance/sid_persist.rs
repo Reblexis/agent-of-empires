@@ -152,6 +152,20 @@ pub(super) fn persist_session_with_storage(
         {
             return Ok(SidWrite::Skipped);
         }
+        #[cfg(target_os = "linux")]
+        if let SessionIdGuard::ClaudeContinuation { generation, .. } = &observation.guard {
+            if generation.checked_add(1) != Some(instance.lifecycle_generation)
+                || instance.is_archived()
+                || instance.is_trashed()
+                || instances.iter().any(|peer| {
+                    peer.id != instance_id && peer.agent_session_id.as_deref() == Some(session_id)
+                })
+                || crate::hooks::read_hook_session_id_any_age(instance_id).as_deref()
+                    != Some(session_id)
+            {
+                return Ok(SidWrite::Skipped);
+            }
+        }
         match &observation.guard {
             SessionIdGuard::OmpGeneration(generation)
                 if instance.omp_capture_generation.as_ref() != Some(generation) =>

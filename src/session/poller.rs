@@ -297,6 +297,12 @@ impl AdaptiveInterval {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum SessionIdGuard {
+    #[cfg(target_os = "linux")]
+    ClaudeContinuation {
+        generation: u64,
+        pane: u32,
+        pid: u32,
+    },
     Unguarded,
     /// Pre-launch-marker compat path: OMP sessions captured before the launch marker generation
     /// existed carry no generation to CAS against, so they persist unguarded.
@@ -393,7 +399,13 @@ impl SessionIdObservation {
         }
     }
     pub(crate) fn conversation_binding(&self) -> Option<crate::session::ConversationBinding> {
-        self.execution.as_ref()?;
+        #[cfg(target_os = "linux")]
+        let continuation = matches!(self.guard, SessionIdGuard::ClaudeContinuation { .. });
+        #[cfg(not(target_os = "linux"))]
+        let continuation = false;
+        if !continuation {
+            self.execution.as_ref()?;
+        }
         self.source()
             .map(|source| crate::session::ConversationBinding {
                 session_id: self.sid.clone(),

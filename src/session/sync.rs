@@ -123,6 +123,10 @@ fn drain_and_persist_session_ids_inner(
             if lifecycle_already_locked {
                 return None;
             }
+            #[cfg(target_os = "linux")]
+            if let Some(handoff) = super::wrapper_continuation::observe(inst, &live) {
+                return Some(handoff);
+            }
             inst.deferred_codex_observation(&live)
         }) else {
             continue;
@@ -340,6 +344,29 @@ fn drain_and_persist_session_ids_inner(
             (|| {
                 let storage = Storage::new(&update.profile, file_watch.clone())?;
                 let lifecycle_lock = storage.acquire_instance_lifecycle_lock(&update.id)?;
+                #[cfg(target_os = "linux")]
+                if matches!(
+                    update.observation.guard,
+                    SessionIdGuard::ClaudeContinuation { .. }
+                ) {
+                    // Re-probe the live pane under the lifecycle lock, outside the storage lock.
+                    let rows = storage.load_instances_readonly()?;
+                    anyhow::ensure!(
+                        !rows.iter().any(|peer| peer.id != update.id
+                            && peer.agent_session_id.as_deref() == Some(update.sid.as_str())),
+                        "Claude successor already has an owner"
+                    );
+                    let observed = rows.iter().find(|row| row.id == update.id).and_then(|row| {
+                        super::wrapper_continuation::observe(
+                            row,
+                            &crate::tmux::LiveSessionSnapshot::new(),
+                        )
+                    });
+                    anyhow::ensure!(
+                        observed.as_ref() == Some(&update.observation),
+                        "Claude continuation changed"
+                    );
+                }
                 let generation = storage.update(|instances, _groups| {
                     let Some(instance) = instances
                         .iter_mut()
