@@ -31,7 +31,10 @@ it("says how many messages wait for his draft and hides when none do", () => {
 it("offers inspection when a queue passes five minutes, even with no heartbeat", () => {
   const inspect = vi.fn();
   render(<QueuedMessagesBand count={8} overdue onInspectQueue={inspect} />);
-  expect(screen.getByTestId("queued-messages-band").textContent).toMatch(/failed.*5 minutes/i);
+  const status = screen.getByRole("status");
+  expect(status.textContent).toContain("8 messages queued. Oldest waiting 5+ minutes.");
+  expect(status.textContent).not.toMatch(/failed/i);
+  expect(status.className).not.toContain("text-status-error");
   fireEvent.click(screen.getByRole("button", { name: "Open Terminal" }));
   expect(inspect).toHaveBeenCalledTimes(1);
 });

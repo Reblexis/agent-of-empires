@@ -66,10 +66,12 @@ inbox for the current items. The inbox retains the individual notes.
 The status footer and background shell count below the closing border
 are outside the input box. A dim suggestion does not count as typed text.
 
-After five minutes, the dashboard marks the delivery attempt as failed
-and offers a way to inspect the terminal. The message remains queued.
-A timeout never forces Enter or sends another copy. At ten minutes the
-next limit-guard scan alerts the Assistant, even for a routine notification.
+After five minutes, the dashboard shows the pending count and how long
+the oldest message has waited. Age alone does not establish a delivery
+failure. Open Terminal lets you inspect the session. A missing input
+warning remains visible. A timeout never forces Enter or sends another
+copy. At ten minutes the next limit-guard scan alerts the Assistant,
+even for a routine notification.
 
 Claude may put the session name in the top border. It must start with
 at least three `─` characters and end with `─`. The bottom rule stays

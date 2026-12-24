@@ -5,11 +5,26 @@ export function MissingInputNotice({ count }: { count: number }) {
   return `${count === 1 ? "1 message waits" : count + " messages wait"}. Terminal input not found for 2 minutes.`;
 }
 
-export function OverdueNotice({ count, onInspectQueue }: { count: number; onInspectQueue?: () => void }) {
+export function OverdueNotice({
+  count,
+  inputMissing,
+  onInspectQueue,
+}: {
+  count: number;
+  inputMissing?: boolean;
+  onInspectQueue?: () => void;
+}) {
   return (
-    <span role="alert" className="flex items-center gap-2 text-xs text-status-error">
+    <span role="status" className="flex items-center gap-2 text-xs text-status-waiting">
       <span>
-        Delivery failed after 5 minutes. {count === 1 ? "1 message still queued" : count + " messages still queued"}.
+        {inputMissing ? (
+          <MissingInputNotice count={count} />
+        ) : count === 1 ? (
+          "1 message queued."
+        ) : (
+          count + " messages queued."
+        )}{" "}
+        Oldest waiting 5+ minutes.
       </span>
       {onInspectQueue && (
         <button type="button" className="ml-auto min-h-8 shrink-0 text-text-primary" onClick={onInspectQueue}>
@@ -38,7 +53,7 @@ export function QueuedMessagesBand({
       className="shrink-0 px-3 py-1 text-xs text-left text-text-secondary bg-surface-850 border-b border-surface-700"
     >
       {overdue ? (
-        <OverdueNotice count={count} onInspectQueue={onInspectQueue} />
+        <OverdueNotice inputMissing={inputMissing} count={count} onInspectQueue={onInspectQueue} />
       ) : inputMissing ? (
         <MissingInputNotice count={count} />
       ) : (

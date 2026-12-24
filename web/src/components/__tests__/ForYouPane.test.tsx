@@ -304,7 +304,9 @@ it("an answer typed into a For you item reaches the session, and one held for th
   const inspect = vi.fn();
   rerender(<ForYouPane sessionId="s1" queued={8} inputMissing overdue onInspectQueue={inspect} />);
   const held = screen.getByTestId("for-you-held");
-  expect(held.textContent).toMatch(/failed.*5 minutes/i);
+  expect(held.textContent).toContain("8 messages wait. Terminal input not found for 2 minutes.");
+  expect(held.textContent).toContain("Oldest waiting 5+ minutes.");
+  expect(held.textContent).not.toMatch(/failed/i);
   fireEvent.click(within(held).getByRole("button", { name: "Open Terminal" }));
   expect(inspect).toHaveBeenCalledTimes(1);
   rerender(<ForYouPane sessionId="s1" queued={0} />);
