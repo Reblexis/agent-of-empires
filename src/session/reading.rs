@@ -366,7 +366,13 @@ impl ChatInfo {
                     .map(str::to_owned);
             }
             if self.tokens.is_none() {
-                self.tokens = msg["usage"]["input_tokens"].as_u64();
+                // Input alone leaves out the cached part, nearly all of a long conversation.
+                self.tokens = msg["usage"]["input_tokens"].as_u64().map(|input| {
+                    ["cache_read_input_tokens", "cache_creation_input_tokens"]
+                        .iter()
+                        .filter_map(|part| msg["usage"][*part].as_u64())
+                        .fold(input, u64::saturating_add)
+                });
                 if self.tokens.is_some() {
                     self.measured_at = at();
                 }
@@ -1210,7 +1216,7 @@ mod tests {
                 "claude",
                 vec![
                     json!({"type":"user","message":{"content":"edit"}}),
-                    json!({"type":"assistant","timestamp":"2026-01-01T00:00:00Z","message":{"model":"demo","usage":{"input_tokens":25},"content":[{"type":"tool_use","id":"c","name":"Edit","input":{"new_string":"unverified"}}]}}),
+                    json!({"type":"assistant","timestamp":"2026-01-01T00:00:00Z","message":{"model":"demo","usage":{"input_tokens":2,"cache_read_input_tokens":20,"cache_creation_input_tokens":3},"content":[{"type":"tool_use","id":"c","name":"Edit","input":{"new_string":"unverified"}}]}}),
                     json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c","content":"ok"}]},"toolUseResult":{"filePath":"app.rs","structuredPatch":[{"oldStart":1,"newStart":1,"lines":["-old","+new"]}]}}),
                     json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Agent"}]}}),
                     json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"ok"}]},"toolUseResult":{"agentId":"child1","status":"completed"}}),
