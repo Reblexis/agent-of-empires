@@ -57,6 +57,10 @@ fn working(tool: &str, capture: &str, reported_running: bool) -> bool {
                 return false;
             };
             let status = status.trim_start();
+            // An open menu keeps the box on screen; Escape would only close the menu.
+            if status.contains("Esc to cancel") {
+                return false;
+            }
             let over = status.starts_with('⎿') && status.contains("Interrupted")
                 || status.starts_with(['·', '✢', '✳', '✶', '✻', '✽', '*'])
                     && !status.contains('…')
@@ -222,6 +226,13 @@ mod tests {
             // The report lags behind a finished or interrupted turn.
             ("claude", claude("✻ Sautéed for 15s · done 2:23 AM", "draft", quiet), true, false),
             ("claude", claude("  ⎿  Interrupted · What should Claude do instead?", "", quiet), true, false),
+            // The model menu, open during a turn.
+            (
+                "claude",
+                claude("  s to use this session only · Enter to save · Esc to cancel", "", hint),
+                true,
+                false,
+            ),
             // A dialog has no input box.
             ("claude", " ❯ No, exit\n   Yes, I trust this folder\n".into(), true, false),
             ("codex", format!("• Working (6s • esc to interrupt)\n{RULE}\n› my draft\n{RULE}\n"), false, true),
