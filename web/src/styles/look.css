@@ -371,12 +371,12 @@ html[data-look="charter"] {
   /* ---- Chat ---- */
 
   [data-testid="reading-user"],
-  .focus-within\:border-text-dim.bg-surface-800\/60 {
+  .bg-surface-800\/60.focus-within\:border-text-dim {
     border-color: var(--look-rule);
     background-color: var(--look-page);
   }
 
-  .focus-within\:border-text-dim.bg-surface-800\/60 {
+  .bg-surface-800\/60.focus-within\:border-text-dim {
     border-color: var(--look-control);
 
     &:focus-within {
