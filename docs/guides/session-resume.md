@@ -102,6 +102,17 @@ Every write except the user's is guarded; a refused write leaves the pointer unc
 - **Never a one-shot.** A conversation whose first user message is one of AoE's own one-shot prompts (smart-rename title, context recap, conversation summary) is refused. One-shots also run in an isolated scratch directory (`<AoE config dir>/oneshot` on the host, `/tmp` in a sandbox), never the project directory.
 - **Never another tab's conversation.** An ID held by another non-archived tab is refused.
 
+On Linux a live Claude wrapper without launch metadata can report a
+continuation of its own observed conversation. The session hook must name
+the one successor in the original host store. The previous transcript
+must end in that handoff, and the new transcript and Claude registry must
+agree with the process running below the original launcher in this tab's
+own pane. The profile, project, owner and store must match. A stale hook
+alone, conflicting owners, a changed generation, an explicit resume
+intent or ambiguous processes leave the record untouched. Capture checks
+again under the lifecycle lock and uses the ordinary journalled write.
+It neither launches the wrapper nor changes the default store.
+
 Trackability:
 
 - **Pointer journal.** Every change and every refusal is appended to `<AoE config dir>/pointer-journal.jsonl`, one JSON object per line: `ts`, `instance_id`, `title`, `old`, `new`, `source` (`launch`, `hook`, `user`, `repair`), and `refused` with the reason. Append-only, never rotated.

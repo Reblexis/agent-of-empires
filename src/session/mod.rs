@@ -61,6 +61,8 @@ pub(crate) mod test_support;
 pub mod trash;
 pub mod worktree_edit;
 pub mod worktree_reconcile;
+#[cfg(target_os = "linux")]
+mod wrapper_continuation;
 
 pub use crate::sound::SoundConfig;
 pub use crate::status_hooks::StatusHookConfig;

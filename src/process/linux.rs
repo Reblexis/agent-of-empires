@@ -1,4 +1,5 @@
 //! Linux-specific process utilities.
+pub(crate) mod claude;
 
 pub(crate) const HAS_CODEX_MANAGED_PREFERENCES: bool = false;
 use anyhow::Context as _;

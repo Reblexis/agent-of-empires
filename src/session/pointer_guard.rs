@@ -281,6 +281,8 @@ pub(crate) fn observation_source(
     observation: &crate::session::poller::SessionIdObservation,
 ) -> Source {
     match observation.guard {
+        #[cfg(target_os = "linux")]
+        crate::session::poller::SessionIdGuard::ClaudeContinuation { .. } => Source::Hook,
         crate::session::poller::SessionIdGuard::InstanceSidecar { .. } => Source::Hook,
         _ => Source::Scan,
     }
