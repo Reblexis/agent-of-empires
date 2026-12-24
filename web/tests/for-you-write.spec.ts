@@ -39,6 +39,10 @@ test("For you on a phone: write without a card, one box at a time, above the key
   const box = page.getByLabel("Write to a session");
   await expect(box).toBeInViewport({ ratio: 1 });
   await expect(box).toHaveAttribute("placeholder", "Write to Assistant");
+  // A tap on a button of the folded box lands on that button.
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Add picture" }).last().tap();
+  await chooser;
   await expect(page.getByRole("button", { name: "Send", exact: true })).toHaveCount(1);
   await box.tap();
   await page.setViewportSize({ width: 412, height: 490 });

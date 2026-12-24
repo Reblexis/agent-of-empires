@@ -164,7 +164,10 @@ export function ForYouCompose({
         e.preventDefault();
         send();
       }}
-      onFocus={() => setFocused(true)}
+      // Only the text opens the box: opening on a button's focus would move that button from under the tap.
+      onFocus={(e) => {
+        if ((e.target as EventTarget) instanceof HTMLTextAreaElement) setFocused(true);
+      }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
       }}
