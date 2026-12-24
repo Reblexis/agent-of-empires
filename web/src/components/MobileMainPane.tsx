@@ -30,6 +30,7 @@ interface Props {
   view: RightPanelView;
   pluginPanes: PluginPane[];
   onBackToAgent: () => void;
+  onInspectQueue?: () => void;
   onOpenAgentsPane: () => void;
   pairedMounted: boolean;
   activeSession: SessionResponse | null;
@@ -73,6 +74,7 @@ export function MobileMainPane({
   view,
   pluginPanes,
   onBackToAgent,
+  onInspectQueue,
   onOpenAgentsPane,
   pairedMounted,
   activeSession,
@@ -136,7 +138,12 @@ export function MobileMainPane({
         <ForecastBand key={activeSessionId} sessionId={activeSessionId} summary={activeSession?.forecast} />
       )}
       {view === "agent" && (
-        <QueuedMessagesBand count={activeSession?.queued_messages} inputMissing={activeSession?.queue_input_missing} />
+        <QueuedMessagesBand
+          count={activeSession?.queued_messages}
+          overdue={activeSession?.queue_overdue}
+          onInspectQueue={onInspectQueue}
+          inputMissing={activeSession?.queue_input_missing}
+        />
       )}
       <div className="relative flex-1 flex flex-col min-h-0 overflow-hidden">
         <div className={layerClass(view === "agent")} inert={view !== "agent"}>
@@ -287,6 +294,8 @@ export function MobileMainPane({
                 sessions={sessions}
                 sessionId={activeSessionId}
                 queued={activeSession?.queued_messages}
+                overdue={activeSession?.queue_overdue}
+                onInspectQueue={onInspectQueue}
                 inputMissing={activeSession?.queue_input_missing}
                 readOnly={readOnly}
               />

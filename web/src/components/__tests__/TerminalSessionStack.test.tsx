@@ -2,16 +2,27 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import type { SessionResponse } from "../../lib/types";
 import { makeSession as baseSession } from "./fixtures";
 
-vi.mock("../TerminalView", () => ({
-  TerminalView: ({ session, active }: { session: SessionResponse; active: boolean }) => (
-    <div data-testid={`terminal-${session.id}`} data-active={String(active)}>
-      {session.title}
-    </div>
-  ),
-}));
+const choose = vi.hoisted(() => vi.fn());
+
+vi.mock("../TerminalView", async () => {
+  const { useImperativeHandle } = await import("react");
+  return {
+    TerminalView({
+      session,
+      active,
+      chooseView,
+    }: import("react").ComponentProps<typeof import("../TerminalView").TerminalView>) {
+      useImperativeHandle(chooseView, () => (read: boolean) => choose(session.id, read));
+      return (
+        <div data-testid={`terminal-${session.id}`} data-active={String(active)}>
+          {session.title}
+        </div>
+      );
+    },
+  };
+});
 
 import { normalizePersistentTerminalLimit } from "../../lib/persistentTerminals";
 import { TerminalSessionStack } from "../TerminalSessionStack";
@@ -60,6 +71,15 @@ describe("TerminalSessionStack", () => {
 
     expect(screen.queryByTestId("terminal-s1")).toBeNull();
     expect(screen.getByTestId("terminal-s2").dataset.active).toBe("true");
+  });
+
+  it("opens only the active terminal for a matching queue inspection", async () => {
+    await mountThreeKeepingTwo();
+    const inspect = (detail: string) => window.dispatchEvent(new CustomEvent("aoe:inspect-queue", { detail }));
+    inspect("s1");
+    expect(choose).not.toHaveBeenCalled();
+    inspect("s2");
+    expect(choose).toHaveBeenCalledExactlyOnceWith("s2", false);
   });
 
   it("evicts older inactive sessions beyond the configured limit", async () => {

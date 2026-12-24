@@ -1968,16 +1968,19 @@
     },
     {
       "id": "sessions.forecast-band",
-      "description": "A missing terminal prompt is distinguished from a draft in For you and the terminal after two minutes. Forecast card band on the session view and the verdict chip on the sidebar row (docs/guides/session-forecast.md).",
+      "description": "After five minutes a stalled send queue shows a failure and Open Terminal for inspection without resending. A missing terminal prompt is distinguished from a draft in For you and the terminal after two minutes. Forecast card band on the session view and the verdict chip on the sidebar row (docs/guides/session-forecast.md).",
       "kind": "vitest",
       "risk": "medium",
       "specs": [
         "src/components/__tests__/QueuedMessagesBand.test.tsx",
+        "src/components/__tests__/TerminalSessionStack.test.tsx",
+        "src/components/__tests__/ForYouPane.test.tsx",
         "src/components/__tests__/ForecastBand.test.tsx",
         "src/components/__tests__/SessionRowTriage.test.tsx"
       ],
       "components": [
         "web/src/components/QueuedMessagesBand.tsx",
+        "web/src/components/ForYouPane.tsx",
         "web/src/components/ForecastBand.tsx",
         "web/src/components/sidebar/RowBadges.tsx"
       ]

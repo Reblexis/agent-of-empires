@@ -1675,6 +1675,15 @@ function AppContent({
     [activeSessionId, transitionKeyboardProxy],
   );
 
+  const inspectQueue = useCallback(() => {
+    if (!activeSessionId) return;
+    flushSync(() => {
+      if (singlePane) handlePickView("agent");
+      setSelectedFile(null);
+    });
+    window.dispatchEvent(new CustomEvent("aoe:inspect-queue", { detail: activeSessionId }));
+  }, [activeSessionId, singlePane, handlePickView]);
+
   const handleSelectFile = useCallback((path: string, repoName?: string, line?: number) => {
     setSelectedFile({ path, repoName, line });
   }, []);
@@ -2050,6 +2059,8 @@ function AppContent({
             sessionId={activeSessionId}
             readOnly={!!serverAbout?.read_only}
             queued={sessions.find((x) => x.id === activeSessionId)?.queued_messages}
+            overdue={sessions.find((x) => x.id === activeSessionId)?.queue_overdue}
+            onInspectQueue={inspectQueue}
             inputMissing={sessions.find((x) => x.id === activeSessionId)?.queue_input_missing}
           />
         );
@@ -2109,6 +2120,8 @@ function AppContent({
                 )}
                 <QueuedMessagesBand
                   count={activeSession?.queued_messages}
+                  overdue={activeSession?.queue_overdue}
+                  onInspectQueue={inspectQueue}
                   inputMissing={activeSession?.queue_input_missing}
                 />
                 <div className={selectedFilePath ? "hidden" : "flex-1 flex flex-col min-h-0 overflow-hidden"}>
@@ -2360,6 +2373,7 @@ function AppContent({
           view={rightPanelView}
           pluginPanes={pluginPanes}
           onBackToAgent={() => handlePickView("agent")}
+          onInspectQueue={inspectQueue}
           onOpenAgentsPane={() => handlePickView("agents")}
           pairedMounted={pairedMounted}
           activeSession={activeSession ?? null}

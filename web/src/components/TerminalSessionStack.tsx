@@ -57,6 +57,17 @@ export function TerminalSessionStack({
     };
   }, [activeSessionId, limit, persistent, sessionsById]);
 
+  useEffect(() => {
+    if (!active) return;
+    const inspect = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== activeSessionId) return;
+      chooseView.current?.(false);
+      setQueue(false);
+    };
+    window.addEventListener("aoe:inspect-queue", inspect);
+    return () => window.removeEventListener("aoe:inspect-queue", inspect);
+  }, [active, activeSessionId]);
+
   if (!activeSession) return null;
 
   const leave = (read: boolean) => {
@@ -81,6 +92,8 @@ export function TerminalSessionStack({
         sessionId={activeSessionId}
         readOnly={readOnly}
         queued={activeSession.queued_messages}
+        overdue={activeSession.queue_overdue}
+        onInspectQueue={() => leave(false)}
         inputMissing={activeSession.queue_input_missing}
       />
     </div>
