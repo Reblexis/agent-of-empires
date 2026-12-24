@@ -172,16 +172,20 @@ context window. Narrow composers keep the percentage inside Usage. Claude
 reports no window size, so Chat shows how many tokens its last reply had in
 context, cached ones included, and no share.
 Each reply and each code block has a copy button: a reply copies as the text
-the agent wrote, a code block as its code alone. 
+the agent wrote, a code block as its code alone.
 
 **Stop** works for Claude and Codex: it presses Escape once in the session's
 own terminal, as you would there. Under the session's input lock it first reads
-the screen again and presses nothing unless that screen shows the agent
-working, so an idle agent, an open prompt or a stopped session never receives
-the key. It never presses twice, because a second Escape can clear or edit
+the screen again and presses nothing unless the agent is working, so an idle
+agent, an open prompt or menu, or a stopped session never receives the key.
+Codex always shows its work on the screen. Claude shows none while it writes
+with a draft in its box, so its own running report counts as well, unless the
+line above the box says the turn was interrupted or finished: that report can
+stay on running after an interruption. With Codex's question view open, Chat
+leaves the view first, because Escape there would only close it. It never presses twice, because a second Escape can clear or edit
 text. A draft in the terminal's input box and the draft in Chat both stay, and
 a message already waiting in the agent stays with the agent. Chat then waits up
-to three seconds for the screen to stop showing work, and says "Stop
+to three seconds for the screen to show the interruption or no more work, and says "Stop
 unconfirmed" with a way to Terminal when it does not. Stop is offered while the
 session is working, also when the dashboard says idle but Codex still reports an
 open turn; Send next stays unavailable meanwhile. Read-only viewers get no Stop.
