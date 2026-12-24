@@ -25,6 +25,7 @@ import {
   type ReadingMessage,
 } from "../lib/api";
 import { fuzzyFilter, useFilesIndex } from "./acp/useFilesIndex";
+import { useMobileKeyboard } from "../hooks/useMobileKeyboard";
 import { imagesOf, usePastedImages, withImagePaths } from "../lib/usePastedImages";
 import { PastedImageChips } from "./PastedImageChips";
 import { readingBoxOf, type ReadingBox } from "../lib/readingBox";
@@ -234,6 +235,10 @@ export function ReadingPane({
   const [messages, setMessages] = useState<ReadingMessage[] | null>(null);
   const draftKey = "aoe.chat." + sessionId;
   const [draft, setDraft] = useState(() => savedText(draftKey));
+  const draftRef = useRef(draft);
+  useLayoutEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
   const recall = useRef<{ prompts: string[]; index: number; original: string } | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const skill = tool === "codex" ? /(?:^|\s)\$([^\s$]*)$/.exec(draft)?.[1] : undefined;
@@ -255,6 +260,7 @@ export function ReadingPane({
   );
   const [busy, setBusy] = useState<"send" | null>(null);
   const pasted = usePastedImages(sessionId);
+  const { keyboardHeight } = useMobileKeyboard();
   const [error, setError] = useState<string | null>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<string | null>(null);
@@ -407,6 +413,17 @@ export function ReadingPane({
     } else if (pinnedRef.current) el.scrollTop = el.scrollHeight;
   }, [messages, active, pending]);
 
+  // The soft keyboard, a banner or a growing draft shortens the list; a reader at its end stays there.
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (pinnedRef.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   // Scrolled to the top with earlier messages left: load them above, keeping what is on screen in place.
   const loadEarlier = (el: HTMLDivElement) => {
     if (!more || keepFromBottomRef.current != null || el.scrollTop > NEAR_TOP_PX) return;
@@ -424,6 +441,7 @@ export function ReadingPane({
     pasted.clear();
   };
   const send = async (item?: FollowUp) => {
+    const written = draft;
     const text = item?.text ?? withImagePaths(draft, pasted.images);
     if (!item && queue.items[0]?.after != null && queue.items[0].text === text) return;
     if (!text || busy || readOnly || waiting || pasted.uploading || !active || text.startsWith("/")) return;
@@ -455,13 +473,17 @@ export function ReadingPane({
     setPending((list) => [...list, { text, status: result.status, after }]);
     if (item) queue.update(queue.items.slice(1));
     else {
-      edit("");
+      // The box stays open while the message is on its way; keep what was added to it since.
+      const now = draftRef.current;
+      edit(now.startsWith(written) ? now.slice(written.length).trimStart() : now);
       pasted.clear();
     }
     pinnedRef.current = true;
     refresh((n) => n + 1);
   };
 
+  // A press must not take focus from the box, which would close the soft keyboard.
+  const keepKeyboard = (e: React.PointerEvent) => e.preventDefault();
   const width = "mx-auto w-full max-w-[46rem] px-[clamp(18px,2.1vw,34px)] max-[660px]:px-3.5";
   return (
     <div
@@ -474,6 +496,8 @@ export function ReadingPane({
         if (active && !blocked && !busy) pasted.add(imagesOf(e.dataTransfer));
       }}
       data-testid="reading-pane"
+      // Where the keyboard covers the page instead of shrinking it, lift the box above it.
+      style={keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : undefined}
       className="flex h-full min-h-0 flex-col bg-surface-900 text-text-primary"
     >
       <div
@@ -614,7 +638,7 @@ export function ReadingPane({
           />
         )}
         <fieldset
-          disabled={!!busy || readOnly}
+          disabled={readOnly}
           onKeyDown={(e) => {
             if (e.key === "Escape") setMenu(null);
           }}
@@ -658,8 +682,8 @@ export function ReadingPane({
               setMenu(null);
               edit(e.target.value);
             }}
-            onPaste={pasted.onPaste}
-            disabled={!!busy || readOnly}
+            onPaste={busy ? undefined : pasted.onPaste}
+            disabled={readOnly}
             placeholder={readOnly ? "Read only" : waiting ? "Draft a follow-up…" : "Ask anything"}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
@@ -720,6 +744,7 @@ export function ReadingPane({
               aria-label="Add picture, file or quote"
               title="Add to prompt"
               aria-expanded={menu !== null}
+              disabled={!!busy}
               onPointerDown={captureQuote}
               data-testid="reading-picture"
               className="grid size-8 place-items-center rounded-md hover:bg-surface-700"
@@ -828,7 +853,9 @@ export function ReadingPane({
             <button
               type="button"
               className="min-h-8 rounded-md bg-surface-700 px-2 text-xs disabled:opacity-40"
+              onPointerDown={keepKeyboard}
               disabled={
+                !!busy ||
                 pasted.uploading ||
                 !(draft.trim() || pasted.ready) ||
                 draft.trimStart().startsWith("/") ||
@@ -844,6 +871,7 @@ export function ReadingPane({
               data-testid="reading-send"
               disabled={!!blocked || !!busy || pasted.uploading || !(draft.trim() || pasted.ready)}
               className="grid size-8 place-items-center rounded-full bg-text-primary text-surface-950 disabled:opacity-40"
+              onPointerDown={keepKeyboard}
               onClick={() => void send()}
             >
               <ArrowUp size={18} />

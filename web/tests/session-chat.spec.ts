@@ -234,10 +234,12 @@ for (const phone of [false, true])
             });
             viewport.dispatchEvent(new Event("resize"));
           }, px);
+        // The bottom bar of views makes room while the keyboard is open.
+        const bar = (await page.getByRole("navigation", { name: "Workspace views" }).boundingBox())!.height;
         await inset(320);
         const raised = await position();
         const lostHeight = before.height - raised.height;
-        expect(lostHeight).toBeGreaterThanOrEqual(320);
+        expect(lostHeight).toBeGreaterThanOrEqual(320 - bar);
         expect(raised.line).toBe(before.line - lostHeight);
         expect(raised.cursor).toBe(before.cursor - lostHeight);
         await inset(0);

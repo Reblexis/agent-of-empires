@@ -1,3 +1,4 @@
+import { safeGetItem } from "./safeStorage";
 import type { SessionResponse, SessionStatus } from "./types";
 
 /** Freshness window for Stop-hooked Idle sessions; 0 (off) mirrors the Rust `theme.idle_decay_minutes` default. */
@@ -122,6 +123,11 @@ export function isSessionActive(
     isFreshIdle(session, windowMs)
   );
 }
+
+export const PHONE_VIEW_KEY = "aoe-phone-session-view";
+
+/** Whether the session opens in Chat, as the reader last chose, rather than in Terminal. */
+export const opensInChat = (session: SessionResponse) => canChat(session) && safeGetItem(PHONE_VIEW_KEY) !== "terminal";
 
 export function canChat(session: SessionResponse) {
   return !session.is_sandboxed && ["claude", "codex"].includes(session.tool);

@@ -11,6 +11,7 @@ import {
 } from "./mobileKeyboardProxy";
 
 afterEach(() => {
+  vi.restoreAllMocks();
   clearMobileKeyboardProxyInput();
   document.body.innerHTML = "";
 });
@@ -60,6 +61,26 @@ describe("bindHiddenInput", () => {
     expect(deliver).not.toHaveBeenCalled();
     ta.dispatchEvent(new CompositionEvent("compositionend", { data: "android" }));
     expect(deliver.mock.calls).toEqual([[edit("android")]]);
+  });
+
+  it("sends a composition as it is written on Android, where the keyboard composes every word", () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 16; Pixel 8)");
+    const { ta, deliver, apply } = bound();
+    ta.dispatchEvent(new CompositionEvent("compositionstart"));
+    apply(S + "he", { isComposing: true });
+    apply(S + "h", { isComposing: true });
+    apply(S + "hi", { isComposing: true });
+    ta.dispatchEvent(new CompositionEvent("compositionend", { data: "hi" }));
+    expect(deliver.mock.calls.map(([i]) => i)).toEqual([edit("he"), edit("", 1), edit("i")]);
+  });
+
+  it("sends a word still being composed before out-of-band input resets the field", () => {
+    const { ta, deliver, apply } = bound();
+    ta.dispatchEvent(new CompositionEvent("compositionstart"));
+    apply(S + "word", { isComposing: true });
+    invalidateRetainedImeContext(ta);
+    expect(deliver.mock.calls).toEqual([[edit("word")]]);
+    expect(ta.value).toBe(S);
   });
 
   it("resets a refused edit so the textarea never shadows unsent text", () => {

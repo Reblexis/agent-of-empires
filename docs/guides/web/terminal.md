@@ -115,6 +115,8 @@ The phone renders the same live view, tuned for touch:
 - **Scrolling** is the browser's own, over the pane's real scrollback. For a full-screen agent, whose scrollback lives inside the app, a drag is forwarded as wheel input, one line at a time and paced to the app's redraws.
 - **Selection** is native: long-press to select and copy.
 - **Typing** goes back over the same WebSocket. A paste of any length arrives whole: it is split across several `send-keys` calls of at most 512 bytes each, because tmux 3.7 rejects a command with more than 1000 arguments ("command too long") and each byte is one argument. Tapping the terminal opens the soft keyboard, except in a full-screen app with mouse support, where a tap is a click; the keyboard button toggles it either way. The keyboard button and optional joystick sit alongside the terminal keys, clear of the terminal text at every font size. When the controls wrap or return to one row, the live view stays at the bottom and a reader in history keeps their place. The key row adds Esc, Tab, a `Ctrl` toggle, paste, and compose by default, and ends with Enter while the soft keyboard is closed if the row has room; pick and order its keys under Settings > Terminal. Toolbar key sequences consume the one-shot Ctrl modifier, including Enter, Ctrl+C, and held repeats. Drag the joystick for arrow keys. A tap anywhere on the pad, including its edge, leaves the terminal and nearby controls unchanged. Compose opens a text box for dictation, autocorrect, and long-press paste, and sends the text as one paste. Its **Picture** button attaches a screenshot or photo from the phone: each chosen image is uploaded exactly like an image pasted on a desktop (the session's `.aoe-pasted-images/`), an image over 4 MB is first scaled down to fit, and its path is added to the message, so the agent reads it as an image. An image that cannot be uploaded adds nothing and says so. Opening the keyboard never resizes the agent's pane.
+- **What you type shows as you type it.** On Android, each letter reaches the pane while the keyboard is still composing the word, and a correction by the keyboard replaces the word there. Pressing a key in the key row, pasting or leaving the field in the middle of a word sends the word first; no letters are lost.
+- **While the soft keyboard is open** the bottom bar of views and the update notice are hidden, in Chat and in Terminal, so the text above the box keeps the room. They return when the keyboard closes.
 - **Pinch** adjusts the font size, resizing the pane once the gesture ends.
 
 ### Chat
@@ -132,6 +134,10 @@ its navigation is visible. Opening For you also keeps the chat draft.
 The mobile Chat shortcut returns from Terminal to the selected conversation.
 
 Chat keeps unsent text per session in this tab across navigation and reload.
+On a phone, opening the keyboard keeps the newest message in view when you were
+at the end, and the box stays above the keyboard. Send and Queue leave the
+keyboard open. Text typed while a message is being sent stays in the box.
+Opening a session in Chat never opens the keyboard by itself.
 Up and Down at the boundaries of a draft recall previous prompts and restore
 the draft. Typing `@` at the end of the draft offers workspace files.
 Dropping an image attaches it like a paste.

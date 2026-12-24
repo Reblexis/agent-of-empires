@@ -1,4 +1,4 @@
-import { canChat } from "../lib/session";
+import { canChat, PHONE_VIEW_KEY } from "../lib/session";
 import { type Ref, useEffect, useCallback, useImperativeHandle, useState } from "react";
 import { useIsCoarsePointer } from "../hooks/useIsCoarsePointer";
 import { safeGetItem, safeSetItem } from "../lib/safeStorage";
@@ -15,8 +15,6 @@ interface Props {
   chooseView?: Ref<(read: boolean) => void>;
   onShowForYou?: () => void;
 }
-
-export const PHONE_VIEW_KEY = "aoe-phone-session-view";
 
 export function TerminalView({ session, active = true, readOnly, workspaceForYou, onShowForYou, chooseView }: Props) {
   const coarse = useIsCoarsePointer();

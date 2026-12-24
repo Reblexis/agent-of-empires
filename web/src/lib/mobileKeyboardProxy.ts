@@ -18,6 +18,15 @@ let pending: MobileKeyboardProxyInput[] = [];
 /** What each hidden input's pane is believed to hold from it, sentinel included. */
 const baselines = new WeakMap<HTMLTextAreaElement, string>();
 
+/** Sends what each bound hidden input still holds back, such as a word being composed. */
+const flushes = new WeakMap<HTMLTextAreaElement, () => void>();
+
+/**
+ * Android keyboards compose every word, so waiting for `compositionend` would hide each word until it is finished.
+ * Elsewhere a composition is a CJK candidate the pane should not see before it is chosen.
+ */
+const sendsWhileComposing = () => /Android/.test(navigator.userAgent);
+
 /** Drops the textarea's tracked text; the pane keeps it, but later edits no longer rewrite it. */
 export function resetHiddenInput(ta: HTMLTextAreaElement) {
   ta.value = HIDDEN_INPUT_SENTINEL;
@@ -38,8 +47,8 @@ function syncHiddenInput(ta: HTMLTextAreaElement, deliver: Receiver, label: stri
 }
 
 /**
- * Forwards a hidden textarea's edits by diffing its value against the baseline on `input`, and at
- * `compositionend` for a real IME composition (iOS Korean fires none, WebKit bug 274700, and syncs per edit).
+ * Forwards a hidden textarea's edits by diffing its value against the baseline on `input`, and, except on Android,
+ * at `compositionend` for a real IME composition (iOS Korean fires none, WebKit bug 274700, and syncs per edit).
  * Line breaks and pastes are cancelled and reported as such.
  */
 export function bindHiddenInput(ta: HTMLTextAreaElement, deliver: Receiver, label: string): () => void {
@@ -62,7 +71,7 @@ export function bindHiddenInput(ta: HTMLTextAreaElement, deliver: Receiver, labe
     }
   };
   const onInput = (ev: Event) => {
-    if (!composing && !(ev as InputEvent).isComposing) sync();
+    if (sendsWhileComposing() || (!composing && !(ev as InputEvent).isComposing)) sync();
   };
   // The pane cursor stays at the end of the tracked text, so a caret moved away (the iOS spacebar trackpad)
   // returns there before the next key edits. Edits landing elsewhere still diff correctly, by retyping the tail.
@@ -88,7 +97,9 @@ export function bindHiddenInput(ta: HTMLTextAreaElement, deliver: Receiver, labe
     ["compositionend", onCompositionEnd],
   ];
   for (const [type, fn] of listeners) ta.addEventListener(type, fn);
+  flushes.set(ta, sync);
   return () => {
+    if (flushes.get(ta) === sync) flushes.delete(ta);
     for (const [type, fn] of listeners) ta.removeEventListener(type, fn);
   };
 }
@@ -123,9 +134,15 @@ export function clearMobileKeyboardProxyInput() {
   if (proxy) resetHiddenInput(proxy);
 }
 
-/** Out-of-band input changed the pane line, so reset both hidden inputs' baselines (either may hold focus). */
+/**
+ * Out-of-band input is about to change the pane line: send a word still being composed ahead of it, then reset both
+ * hidden inputs' baselines (either may hold focus).
+ */
 export function invalidateRetainedImeContext(target?: HTMLTextAreaElement | null) {
-  if (target) resetHiddenInput(target);
   const proxy = document.querySelector<HTMLTextAreaElement>(PROXY_SELECTOR);
-  if (proxy) resetHiddenInput(proxy);
+  for (const ta of new Set([target, proxy])) {
+    if (!ta) continue;
+    flushes.get(ta)?.();
+    resetHiddenInput(ta);
+  }
 }

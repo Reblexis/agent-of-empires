@@ -14,7 +14,8 @@ import {
 } from "react";
 import { Puzzle } from "lucide-react";
 import { useLocation, useMatch, useNavigate, useSearchParams } from "react-router-dom";
-import { IDLE_DECAY_WINDOW_MS } from "./lib/session";
+import { IDLE_DECAY_WINDOW_MS, opensInChat } from "./lib/session";
+import { useMobileKeyboard } from "./hooks/useMobileKeyboard";
 import { diffSelectionStale } from "./lib/diffSelection";
 import { useSessions } from "./hooks/useSessions";
 import { useAttentionCounts } from "./hooks/useAttentionCounts";
@@ -114,6 +115,7 @@ import { parseSessionColorsEnabled, SessionColorsContext } from "./lib/sessionCo
 import { onSettingsChanged } from "./lib/settingsEvents";
 import { parseSystemHealthEnabled, SystemHealthEnabledContext } from "./lib/systemHealth";
 import { toastBus, reportError } from "./lib/toastBus";
+import { reportError as logClientEvent } from "./lib/logger";
 import { startPendingCreates } from "./lib/pendingCreates";
 import { isAbsolutePath, resolveToRepoRelative, type FileRef } from "./lib/fileRef";
 import { NAVIGATE_EVENT, OPEN_SESSION_EVENT, type TaskVisit } from "./lib/sessionRoute";
@@ -836,6 +838,23 @@ function AppContent({
   // pane shows one of agent / diff / paired, chosen via the picker (#1452).
   const isMdUp = useIsWideViewport();
   const singlePane = !isMdUp;
+  const { keyboardOpen } = useMobileKeyboard();
+  // Once per page load: whether this browser shrinks the page, only the visible part, or both for the soft keyboard.
+  const keyboardReported = useRef(false);
+  useEffect(() => {
+    if (!keyboardOpen || keyboardReported.current) return;
+    keyboardReported.current = true;
+    const timer = setTimeout(() => {
+      const vv = window.visualViewport;
+      logClientEvent(
+        `soft keyboard opened: screen ${window.screen.height}, page ${window.innerHeight}, ` +
+          `visible ${Math.round(vv?.height ?? 0)} from ${Math.round(vv?.offsetTop ?? 0)}, ` +
+          `webview ${/; wv\)/.test(navigator.userAgent)}`,
+        { level: "warn", target: "soft-keyboard" },
+      );
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [keyboardOpen]);
   const [rightPanelView, setRightPanelView] = useState<RightPanelView>(() => {
     const saved = currentPane(safeGetItem("aoe-mobile-panel") ?? "");
     return saved &&
@@ -1134,7 +1153,7 @@ function AppContent({
           // input on iOS (#3285). Start it as a monitoring view until that
           // separate transport race is fixed; other terminal agents remain
           // safe to auto-open.
-          if (picked?.tool === "claude" && picked.view !== "structured") {
+          if (picked && picked.view !== "structured" && (picked.tool === "claude" || opensInChat(picked))) {
             closeKeyboardProxy();
           } else if (webSettings.autoOpenKeyboard) {
             focusKeyboardProxy();
@@ -1176,7 +1195,7 @@ function AppContent({
         // See handleSelectSession: keep focus on the persistent keyboard input
         // until the selected surface can receive it.
         if (isCoarse) {
-          if (picked.tool === "claude" && picked.view !== "structured") {
+          if (picked.view !== "structured" && (picked.tool === "claude" || opensInChat(picked))) {
             closeKeyboardProxy();
           } else if (webSettings.autoOpenKeyboard) {
             focusKeyboardProxy();
@@ -2629,7 +2648,7 @@ function AppContent({
           />
         </CollapsibleRegion>
 
-        <BannerStack />
+        <BannerStack typing={keyboardOpen} />
 
         {/* Below the banners, not directly under the bar: the handle is
             absolutely positioned at the top-right, and hanging it off the bar
@@ -2704,7 +2723,7 @@ function AppContent({
           <div className="flex-1 flex flex-col min-h-0 min-w-0">{renderContent()}</div>
         </div>
 
-        {singlePane && !fullPageView && activeSession && activeWorkspace && (
+        {singlePane && !keyboardOpen && !fullPageView && activeSession && activeWorkspace && (
           <WorkspaceViews
             active={sidebarOpen ? "sessions" : rightPanelView}
             available={mobilePaneIds}

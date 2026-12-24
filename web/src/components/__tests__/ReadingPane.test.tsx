@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 import { ReadingPane } from "../ReadingPane";
-import { PHONE_VIEW_KEY, TerminalView } from "../TerminalView";
+import { PHONE_VIEW_KEY } from "../../lib/session";
+import { TerminalView } from "../TerminalView";
 import type { SessionResponse } from "../../lib/types";
 
 vi.mock("../LiveTerminalView", () => ({ LiveTerminalView: () => <div data-testid="live-terminal" /> }));

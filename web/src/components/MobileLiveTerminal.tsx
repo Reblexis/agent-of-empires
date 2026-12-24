@@ -720,7 +720,8 @@ export function MobileLiveTerminal({
       if (widthChanged) {
         latch.width = width;
         latch.maxHeight = height;
-      } else if (height > latch.maxHeight) {
+      } else if (height > latch.maxHeight && !keyboardOpen) {
+        // With the keyboard up the bottom bar is hidden, and that room must not resize the agent's pane.
         latch.maxHeight = height;
       }
       const rows = Math.floor(latch.maxHeight / rowLineH);
