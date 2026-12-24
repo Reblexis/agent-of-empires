@@ -21,8 +21,77 @@ pub(crate) fn transcript_of(inst: &super::Instance) -> Option<PathBuf> {
     if id.is_empty() {
         return None;
     }
-    let home = dirs::home_dir()?;
-    crate::session::handoff::locate_transcript(&inst.tool, id, &inst.project_path, &home)
+    // An account of its own keeps its conversations outside `~/.claude`, where
+    // an older copy under the same id may still lie.
+    let recorded = inst
+        .agent_session_binding
+        .as_ref()
+        .and_then(|binding| binding.execution.as_ref())
+        .filter(|run| run.agent == "claude" && run.filesystem == "host")
+        .and_then(|run| claude_transcript_in(&run.stores, &inst.project_path, id));
+    let path = recorded.or_else(|| {
+        let home = dirs::home_dir()?;
+        crate::session::handoff::locate_transcript(&inst.tool, id, &inst.project_path, &home)
+    })?;
+    Some(if inst.tool == "claude" {
+        continued(path)
+    } else {
+        path
+    })
+}
+
+fn claude_transcript_in(stores: &[PathBuf], cwd: &str, id: &str) -> Option<PathBuf> {
+    stores
+        .iter()
+        .map(|store| {
+            store
+                .join("projects")
+                .join(crate::session::capture::encode_claude_project_path(cwd))
+                .join(format!("{id}.jsonl"))
+        })
+        .find(|path| path.is_file())
+}
+
+/// Claude moves a conversation it puts in the background to a new id and ends
+/// the old transcript with a `continued-in` line. Follow it to the newest one.
+fn continued(mut path: PathBuf) -> PathBuf {
+    const TAIL_BYTES: u64 = 64 * 1024;
+    const MAX_MOVES: usize = 8;
+    for _ in 0..MAX_MOVES {
+        let Some(next) = continued_in(&path, TAIL_BYTES) else {
+            break;
+        };
+        path = next;
+    }
+    path
+}
+
+fn continued_in(path: &Path, tail: u64) -> Option<PathBuf> {
+    let mut file = std::fs::File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    file.seek(SeekFrom::Start(len.saturating_sub(tail))).ok()?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    for line in text.lines().rev() {
+        let Ok(entry) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        match entry["type"].as_str() {
+            // He went on in this one after the move.
+            Some("user" | "assistant") => return None,
+            Some("continued-in") => {
+                let id = entry["continuedInSessionId"].as_str()?;
+                if !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+                    return None;
+                }
+                let next = path.with_file_name(format!("{id}.jsonl"));
+                return (next != path && next.is_file()).then_some(next);
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// How many messages a reading returns unless asked for more.
@@ -735,6 +804,37 @@ mod tests {
             .map(Value::to_string)
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    #[test]
+    fn a_claude_transcript_is_read_from_its_own_store_and_followed_when_it_moves() {
+        let dir = tempfile::tempdir().unwrap();
+        let (old, own) = (dir.path().join("old"), dir.path().join("own"));
+        let cwd = "/work/repo";
+        let projects = own.join("projects").join("-work-repo");
+        std::fs::create_dir_all(&projects).unwrap();
+        let file = |id: &str| projects.join(format!("{id}.jsonl"));
+        let moved = json!({"type":"continued-in","continuedInSessionId":"b"});
+        let said = json!({"type":"user","message":{"content":"hi"}});
+        std::fs::write(file("a"), lines(&[said.clone(), moved.clone()])).unwrap();
+        std::fs::write(file("b"), lines(std::slice::from_ref(&said))).unwrap();
+        // Still talking after the move, and moves that lead nowhere or outside.
+        std::fs::write(file("c"), lines(&[moved, said])).unwrap();
+        for (id, target) in [("d", "missing"), ("e", "../b"), ("f", "f")] {
+            let entry = json!({"type":"continued-in","continuedInSessionId":target});
+            std::fs::write(file(id), lines(&[entry])).unwrap();
+        }
+
+        let stores = [old, own];
+        assert_eq!(
+            claude_transcript_in(&stores, cwd, "a"),
+            Some(file("a")),
+            "the store that has it"
+        );
+        assert_eq!(claude_transcript_in(&stores, cwd, "missing"), None);
+        for (from, to) in [("a", "b"), ("c", "c"), ("d", "d"), ("e", "e"), ("f", "f")] {
+            assert_eq!(continued(file(from)), file(to), "{from}");
+        }
     }
 
     #[test]
