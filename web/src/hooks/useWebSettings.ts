@@ -1,6 +1,15 @@
 import { useCallback, useSyncExternalStore } from "react";
 
 import { DEFAULT_CONVERSATION_FONT_SIZE, normalizeConversationFontSize } from "../lib/conversationFontSize";
+import {
+  DEFAULT_LOOK_TONE,
+  normalizeLook,
+  normalizeLookTerminal,
+  normalizeLookTonePref,
+  type Look,
+  type LookTerminal,
+  type LookTonePref,
+} from "../lib/look";
 import { DEFAULT_PERSISTENT_TERMINALS, normalizePersistentTerminalLimit } from "../lib/persistentTerminals";
 import { safeGetItem, safeSetItem } from "../lib/safeStorage";
 import { DEFAULT_TOOLBAR_KEYS, normalizeToolbarKeys, type ToolbarKeyId } from "../lib/terminalToolbarKeys";
@@ -30,6 +39,12 @@ export interface WebSettings {
   /** Ordered key row above the soft keyboard in the live terminal. */
   mobileToolbarKeys: ToolbarKeyId[];
   showArrowJoystick: boolean;
+  /** Web-only restyle over the theme; "today" is the unchanged look. */
+  look: Look;
+  /** Charter's ground: paper (default), warm dark, or by the clock. */
+  lookTone: LookTonePref;
+  /** Charter by day: the live terminal on its own dark ground, or on paper. */
+  lookTerminal: LookTerminal;
 }
 
 function getDefaults(): WebSettings {
@@ -54,6 +69,9 @@ function getDefaults(): WebSettings {
     autoOpenPluginPanes: false,
     mobileToolbarKeys: [...DEFAULT_TOOLBAR_KEYS],
     showArrowJoystick: true,
+    look: "today",
+    lookTone: DEFAULT_LOOK_TONE,
+    lookTerminal: "dark",
   };
 }
 
@@ -76,6 +94,9 @@ function normalizeSnapshot(settings: WebSettings & { paneDefaultsVersion?: numbe
     autoOpenPluginPanes: normalizeBool(settings.autoOpenPluginPanes, defaults.autoOpenPluginPanes),
     mobileToolbarKeys: normalizeToolbarKeys(settings.mobileToolbarKeys),
     showArrowJoystick: normalizeBool(settings.showArrowJoystick, defaults.showArrowJoystick),
+    look: normalizeLook(settings.look),
+    lookTone: normalizeLookTonePref(settings.lookTone),
+    lookTerminal: normalizeLookTerminal(settings.lookTerminal),
     markdownPreview:
       settings.markdownPreview === "rendered" || settings.markdownPreview === "raw"
         ? settings.markdownPreview

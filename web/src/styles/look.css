@@ -1,0 +1,609 @@
+/* Structural rules a look needs beyond re-valued tokens. Every rule is keyed on html[data-look], so today's look
+   is untouched. Values come from charter-tokens.css, the reasons from docs/development/look-charter.md.
+   These rules are unlayered on purpose: they win over Tailwind's utilities without !important, which is left for
+   the places where a component writes an inline style. */
+
+/* A headline set in the look's display face; a no-op in today's look. */
+html[data-look] .look-display {
+  font-family: var(--font-display, var(--font-sans));
+}
+
+html[data-look="charter"] {
+  /* The action button. In the evening brand-600 sits between white and dark text, so its fill goes one step
+     down and carries white. */
+  --look-action: var(--color-brand-600);
+  --look-action-hover: var(--color-brand-700);
+  --look-on-action: #fdfdfa;
+  --look-scrim: rgba(27, 27, 24, 0.4);
+  --look-focus: var(--color-brand-600);
+
+  &[data-look-tone="evening"] {
+    --look-action: #9d4f82;
+    --look-action-hover: #8a4472;
+    --look-on-action: #ffffff;
+    --look-scrim: rgba(0, 0, 0, 0.6);
+    --look-focus: var(--color-brand-500);
+  }
+
+  /* ---- Small text ---- */
+
+  /* He has astigmatism: thin or small type blurs, on a dark ground most of all. Nothing is set under 13 px, and
+     13 px gets weight 500 on a dark ground. The line keeps the 16 px it has today, so rows keep their height. */
+  --text-xs: 0.8125rem !important;
+  --text-xs--line-height: calc(1 / 0.8125) !important;
+
+  .text-\[9px\],
+  .text-\[9\.5px\],
+  .text-\[10px\],
+  .text-\[10\.5px\],
+  .text-\[11px\],
+  .text-\[11\.5px\],
+  .text-\[12px\],
+  .text-\[12\.5px\],
+  [cmdk-group-heading] {
+    font-size: 13px;
+  }
+
+  /* Six labelled buttons in a row: a short session name would leave them too narrow for their words. */
+  .fixed.shadow-lg:has([data-testid="sidebar-context-menu-notify-off"]) {
+    min-width: min(380px, 100vw - 16px);
+  }
+
+  @media (max-width: 660px) {
+    [data-testid="topbar-handoff"] {
+      padding-inline: 4px;
+    }
+  }
+
+  /* Makes room for the larger count beside the word "Trash". */
+  [data-testid="sidebar-trash-count"] {
+    padding-inline: 4px;
+  }
+
+  .acp-markdown :is(code, th, td) {
+    font-size: max(13px, 0.86em);
+  }
+
+  .acp-markdown pre code {
+    font-size: inherit;
+  }
+
+  /* Glyphs have the same width at 400 and 500, so the terminal keeps its columns. */
+  [data-live-terminal] {
+    font-weight: 500;
+  }
+
+  &[data-look-tone="evening"]
+    :is(
+      .text-xs,
+      .text-\[9px\],
+      .text-\[9\.5px\],
+      .text-\[10px\],
+      .text-\[10\.5px\],
+      .text-\[11px\],
+      .text-\[11\.5px\],
+      .text-\[12px\],
+      .text-\[12\.5px\],
+      .text-\[13px\],
+      [cmdk-group-heading]
+    ):not(.font-semibold, .font-bold) {
+    font-weight: 500;
+  }
+
+  /* ---- Titles in the serif ---- */
+
+  [data-testid="sidebar-axis-heading"],
+  [role="dialog"] h2,
+  h2.text-lg,
+  h1:where(:not(.acp-markdown h1)) {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 18px;
+    line-height: 20px;
+  }
+
+  header[data-tour="topbar"] button[aria-label="Go to dashboard"] .font-mono {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 18px;
+    line-height: 20px;
+    color: var(--color-text-primary);
+  }
+
+  /* The mark: an E whose middle bar is drawn out to a blade. The browser tab and the installed app keep theirs. */
+  --look-mark: url("/icon-charter.svg");
+
+  &[data-look-tone="evening"] {
+    --look-mark: url("/icon-charter-evening.svg");
+  }
+
+  img[src="/icon-192.png"] {
+    content: var(--look-mark);
+  }
+
+  /* The start page draws today's mark as inline shapes. */
+  svg:has(> defs > #home-win-back) {
+    background: var(--look-mark) center / contain no-repeat;
+
+    > * {
+      display: none;
+    }
+  }
+
+  /* The name on the start page: ink at its own size, without the glow written inline. */
+  h1.text-3xl {
+    font-size: 40px;
+    line-height: 44px;
+    color: var(--color-text-primary);
+    text-shadow: none !important;
+  }
+
+  /* The phone's top bar has no room for a wider name. */
+  @media (max-width: 660px) {
+    header[data-tour="topbar"] button[aria-label="Go to dashboard"] .font-mono {
+      font-size: 16px;
+      letter-spacing: -0.02em;
+    }
+  }
+
+  /* The open session: its title stands left of the Chat / Terminal switch. */
+  div:has(> [role="group"][aria-label="View"]) {
+    border-bottom-color: var(--look-rule-strong);
+
+    > span[title] {
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: 19px;
+      line-height: 26px;
+    }
+  }
+
+  h1.text-xl {
+    font-size: 24px;
+    line-height: 28px;
+  }
+
+  a[href^="#task-"] .font-semibold {
+    font-family: var(--font-display);
+    font-size: 16px;
+    line-height: 20px;
+  }
+
+  /* ---- Toggles and tabs: purple words, a line under the open one, no pill ---- */
+
+  button[aria-pressed="true"]:is([class*=" bg-surface-"], [class*="aria-pressed:bg-"]),
+  [role="tab"][aria-selected="true"] {
+    background-color: transparent;
+    box-shadow: none;
+    color: var(--color-brand-400);
+    font-weight: 600;
+  }
+
+  [role="group"][aria-label="View"] button,
+  [role="group"][aria-label="For you lanes"] button,
+  [aria-label="Session activity view"] button,
+  [data-testid="activity-bar"] button,
+  [aria-label="Result categories"] [role="tab"] {
+    border-radius: 0;
+
+    &:is([aria-pressed="true"], [aria-selected="true"]) {
+      box-shadow: inset 0 -2px 0 var(--color-brand-400);
+    }
+
+    &:not([aria-pressed="true"], [aria-selected="true"]):hover {
+      background-color: transparent;
+      color: var(--color-text-primary);
+    }
+  }
+
+  [role="group"][aria-label="For you lanes"] {
+    padding: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: inset 0 -1px 0 var(--look-rule);
+  }
+
+  /* The dock's strip: its tabs reach the rule below, so the open tab's line lies on it. */
+  [data-pane-dock] > [role="tablist"] {
+    padding-block: 0;
+    background-color: var(--color-surface-900);
+
+    div:has(> [role="tab"]) {
+      border-radius: 0;
+      background-color: transparent;
+    }
+
+    div:has(> [role="tab"][aria-selected="true"]) {
+      box-shadow: inset 0 -2px 0 var(--color-brand-400);
+    }
+
+    [role="tab"] ~ button {
+      background-color: var(--color-surface-900);
+    }
+  }
+
+  /* Settings: the open section. */
+  nav button.border-r-2.border-brand-500 {
+    background-color: transparent;
+    color: var(--color-brand-400);
+    font-weight: 600;
+  }
+
+  /* ---- Top bar and sidebar ---- */
+
+  header[data-tour="topbar"],
+  nav[aria-label="Workspace views"] {
+    background-color: var(--look-desk);
+  }
+
+  [data-testid="topbar-unread-badge"] {
+    background-color: var(--color-status-unread) !important;
+    color: var(--color-surface-950) !important;
+  }
+
+  /* What is typed into lies on the page with an outline that reads as a control. */
+  :is(input, select, textarea).border:not([type="checkbox"], [type="radio"], .bg-transparent) {
+    background-color: var(--color-surface-950);
+    border-color: var(--look-control);
+  }
+
+  /* The open row is a page lying on the desk. */
+  [data-testid="sidebar-session-row"][data-active-session-row] {
+    background-color: var(--look-page);
+    box-shadow:
+      inset 0 0 0 1px var(--color-session-active),
+      var(--look-shadow);
+
+    &:focus-visible {
+      box-shadow: inset 0 0 0 2px var(--look-focus);
+    }
+
+    [data-testid="task-card-row"] .font-medium,
+    [data-testid="sidebar-session-card-title"],
+    [data-testid="sidebar-session-name"] {
+      font-weight: 600;
+    }
+  }
+
+  /* The signal's color is written inline for a dark ground, its shade standing for the priority. On paper the
+     light shades vanish; the number beside the dot already tells the priority. */
+  [data-testid="sidebar-session-signal"] {
+    &[data-signal="answer"],
+    &[data-signal="answer"] ~ div [data-testid="sidebar-session-priority"] {
+      color: var(--color-status-error) !important;
+    }
+
+    &[data-signal="info"],
+    &[data-signal="info"] ~ div [data-testid="sidebar-session-priority"] {
+      color: var(--color-status-running) !important;
+    }
+
+    &[data-signal="waiting"],
+    &[data-signal="waiting"] ~ div [data-testid="sidebar-session-priority"] {
+      color: var(--color-status-waiting) !important;
+    }
+
+    &[data-signal="unset"] {
+      color: var(--color-status-fresh-idle) !important;
+    }
+  }
+
+  /* The empty part of a progress ring still reads as a ring. */
+  circle.stroke-surface-700 {
+    stroke: var(--color-surface-600);
+  }
+
+  [data-testid="sidebar-session-name"][data-tone="unset"] {
+    color: var(--color-status-fresh-idle);
+  }
+
+  /* ---- Cards: a page under a colored rule ---- */
+
+  [data-testid="for-you-item"],
+  [data-testid="for-agent-item"] {
+    border: 1px solid var(--look-rule);
+    border-top: 2px solid var(--color-status-idle);
+    border-radius: 3px;
+    background-color: var(--look-page);
+    box-shadow: var(--look-shadow);
+
+    &[data-state="answer"] {
+      border-top-color: var(--color-status-error);
+    }
+
+    &[data-state="info"] {
+      border-top-color: var(--color-status-running);
+    }
+
+    &[data-state="done"] {
+      box-shadow: none;
+    }
+
+    .bg-surface-850 {
+      background-color: var(--look-page);
+    }
+
+    .from-surface-850 {
+      --tw-gradient-from: var(--look-page);
+    }
+
+    &[data-testid="for-you-item"] > .text-text-primary.font-semibold {
+      font-family: var(--font-display);
+      font-size: 20px;
+      line-height: 23px;
+    }
+
+    &[data-state="done"] > .text-text-primary.font-semibold {
+      color: var(--color-text-dim);
+    }
+
+    button.border-surface-600,
+    button.border-surface-700,
+    div:has(> textarea) {
+      border-color: var(--look-control);
+    }
+
+    div:has(> textarea:focus) {
+      border-color: var(--look-focus);
+    }
+
+    button.min-h-11.border-surface-600 {
+      background-color: transparent;
+
+      &:hover {
+        border-color: var(--look-focus);
+        background-color: color-mix(in srgb, var(--color-brand-600) 6%, transparent);
+      }
+
+      &:active {
+        background-color: var(--look-action);
+        color: var(--look-on-action);
+      }
+    }
+  }
+
+  [data-testid="for-you-item"]:not([data-compact]) > .sticky {
+    padding-bottom: 8px;
+    box-shadow: inset 0 -1px 0 var(--look-rule);
+    border-radius: 0;
+  }
+
+  /* ---- Chat ---- */
+
+  [data-testid="reading-user"],
+  .focus-within\:border-text-dim.bg-surface-800\/60 {
+    border-color: var(--look-rule);
+    background-color: var(--look-page);
+  }
+
+  .focus-within\:border-text-dim.bg-surface-800\/60 {
+    border-color: var(--look-control);
+
+    &:focus-within {
+      border-color: var(--look-focus);
+    }
+  }
+
+  [data-testid="reading-send"] {
+    border-radius: 3px;
+    background-color: var(--look-action);
+    color: var(--look-on-action);
+  }
+
+  /* ---- Timeline: a ruled list on one page ---- */
+
+  a[href^="#task-"].min-h-11 {
+    padding-inline: 0;
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+
+    &:hover .font-semibold {
+      color: var(--color-brand-400);
+    }
+  }
+
+  li[data-testid^="timeline-task-"] {
+    border-top: 1px solid var(--look-rule);
+  }
+
+  [data-testid^="timeline-task-"] > .bg-brand-400\/10,
+  [data-testid^="timeline-task-"] > .bg-surface-800 {
+    background-color: transparent;
+  }
+
+  /* ---- Terminal ---- */
+
+  /* Flush with the pane and in today's font, so switching the look never changes its size or its columns. */
+  [data-term] {
+    --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", monospace;
+  }
+
+  [data-term] [role="status"][aria-label="Loading session"] {
+    color: var(--look-term-dim);
+
+    > span {
+      border-color: color-mix(in srgb, var(--look-term-dim) 30%, transparent);
+      border-top-color: var(--term-cursor);
+    }
+  }
+
+  [data-term] > :is(.bg-status-waiting\/15, .bg-status-error\/10) {
+    border-bottom-color: var(--look-rule);
+    background-color: var(--color-surface-900);
+  }
+
+  /* ---- Buttons ---- */
+
+  .bg-brand-600 {
+    background-color: var(--look-action);
+    color: var(--look-on-action);
+  }
+
+  button.bg-brand-600:hover:not(:disabled) {
+    background-color: var(--look-action-hover);
+  }
+
+  .bg-status-error.text-white,
+  .bg-status-error\/90.text-white,
+  .bg-rose-700 {
+    background-color: var(--look-danger);
+  }
+
+  button:is(.bg-status-error, .bg-status-error\/90).text-white:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--look-danger) 88%, black);
+  }
+
+  /* ---- What lies over the page ---- */
+
+  .shadow-lg,
+  .shadow-xl,
+  .shadow-2xl {
+    --tw-shadow: var(--look-shadow-over);
+  }
+
+  .shadow-sm {
+    --tw-shadow: 0 0 #0000;
+  }
+
+  .fixed:is(.bg-black\/40, .bg-black\/50, .bg-black\/60, .bg-black\/80) {
+    background-color: var(--look-scrim);
+  }
+
+  .fixed.shadow-lg button:hover:not(:disabled),
+  [role="menu"] :is(button, a, [role^="menuitem"]):hover:not(:disabled),
+  [cmdk-item][data-selected="true"] {
+    background-color: var(--look-page);
+  }
+
+  .fixed > :is([role="alert"], [role="status"]).shadow-lg {
+    border-color: var(--look-rule);
+    background-color: var(--look-page);
+    color: var(--color-text-primary);
+  }
+
+  .fixed > [role="alert"].shadow-lg {
+    border-top: 2px solid var(--color-status-error);
+  }
+
+  /* ---- Focus ---- */
+
+  :is(button, a, select, [role="button"]):focus-visible {
+    outline-color: var(--look-focus);
+  }
+
+  input:focus-visible {
+    outline: 1px solid var(--look-focus);
+    outline-offset: -1px;
+  }
+
+  /* A bare input inside a frame: the frame or the caret shows the focus. */
+  input.bg-transparent:focus-visible {
+    outline: none;
+  }
+
+  /* ---- Phone ---- */
+
+  @media (max-width: 660px) {
+    [data-testid="sidebar-axis-heading"],
+    [role="dialog"] h2 {
+      font-size: 20px;
+      line-height: 24px;
+    }
+
+    [data-testid="for-you-item"][data-state] > .text-text-primary.font-semibold {
+      font-size: 24px;
+      line-height: 28px;
+    }
+
+    a[href^="#task-"] .font-semibold {
+      font-size: 17px;
+      line-height: 22px;
+    }
+  }
+
+  /* ---- Motion ---- */
+
+  .animate-pulse {
+    animation: look-breathe 2.4s ease-in-out infinite;
+  }
+
+  [data-testid="for-you-item"] {
+    animation: look-settle var(--look-dur-base) var(--look-ease);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-pulse,
+    [data-testid="for-you-item"] {
+      animation: none;
+    }
+  }
+}
+
+@keyframes look-breathe {
+  50% {
+    opacity: 0.6;
+  }
+}
+
+@keyframes look-settle {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* The live terminal paints the 16 basic colours through --look-ansi-<i> (lib/ansi.ts). Only on the terminal's
+   own dark ground: tool output elsewhere keeps the standard colours. */
+html[data-look="charter"] [data-live-terminal] {
+  --look-ansi-0: var(--term-color-0);
+  --look-ansi-1: var(--term-color-1);
+  --look-ansi-2: var(--term-color-2);
+  --look-ansi-3: var(--term-color-3);
+  --look-ansi-4: var(--term-color-4);
+  --look-ansi-5: var(--term-color-5);
+  --look-ansi-6: var(--term-color-6);
+  --look-ansi-7: var(--term-color-7);
+  --look-ansi-8: var(--term-color-8);
+  --look-ansi-9: var(--term-color-9);
+  --look-ansi-10: var(--term-color-10);
+  --look-ansi-11: var(--term-color-11);
+  --look-ansi-12: var(--term-color-12);
+  --look-ansi-13: var(--term-color-13);
+  --look-ansi-14: var(--term-color-14);
+  --look-ansi-15: var(--term-color-15);
+}
+
+/* The session name in the phone's top row (#3352 marks it look-display look-name). */
+@media (max-width: 660px) {
+  html[data-look="charter"] .look-display.look-name {
+    font-size: 22px;
+    line-height: 28px;
+  }
+}
+
+/* The paper terminal (data-look-term="light", set only where relative colours work). Every colour an agent chose is
+   repeated as --tfg / --tbg on its span (TermRow) and re-valued here: text keeps its hue and turns to ink, at least
+   6.6:1 on the paper and 4.5:1 on the darkest tint; a ground becomes a pale tint of its hue. The numbers are
+   explained in docs/development/look-charter.md, "Light terminal". */
+html[data-look="charter"][data-look-term="light"] [data-live-terminal] {
+  --look-term-dim-opacity: 1;
+
+  font-weight: 400;
+
+  span[style*="--tfg"] {
+    color: oklch(
+      from var(--tfg) min(0.43, l, calc(0.43 - 0.6 * max(0, l - 0.6) * max(0, 1 - c / 0.1))) min(c, 0.14) h
+    ) !important;
+  }
+  span[style*="--tbg"] {
+    background-color: oklch(from var(--tbg) calc(0.985 - 0.12 * l) min(0.085, c * l) h) !important;
+  }
+  /* Dim text: a greyer ink, never a see-through one. */
+  span[style*="look-term-dim-opacity"]:not([data-live-cursor]) {
+    color: var(--look-term-dim) !important;
+  }
+  span[style*="look-term-dim-opacity"][style*="--tfg"] {
+    color: oklch(from var(--tfg) 0.45 min(c * 0.5, 0.06) h) !important;
+  }
+}

@@ -1,0 +1,358 @@
+/* Charter, the look picked in #3357. Tokens only; the reasons are in docs/development/look-charter.md.
+   !important because applyResolvedTheme (lib/theme.ts) writes the theme as inline variables on <html>. */
+@font-face {
+  font-family: "Brygada 1918";
+  src: url("/fonts/Brygada1918-Variable.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("/fonts/SchibstedGrotesk-Variable.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/IBMPlexMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/IBMPlexMono-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+/* Czech and its neighbours (Latin Extended-A), fetched only when a page shows one of these letters. */
+@font-face {
+  font-family: "Brygada 1918";
+  src: url("/fonts/Brygada1918-Variable-ext.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-017F, U+0218-021B;
+}
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("/fonts/SchibstedGrotesk-Variable-ext.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-017F, U+0218-021B;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/IBMPlexMono-Regular-ext.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-017F, U+0218-021B;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/IBMPlexMono-Medium-ext.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-017F, U+0218-021B;
+}
+
+html[data-look="charter"] {
+  color-scheme: light !important;
+
+  --color-brand-100: #2c0b21 !important;
+  --color-brand-200: #3a0f2c !important;
+  --color-brand-300: #481536 !important;
+  --color-brand-400: #531a3f !important;
+  --color-brand-500: #5b1d45 !important;
+  --color-brand-600: #5b1d45 !important;
+  --color-brand-700: #74345c !important;
+  --color-brand-800: #b58fa6 !important;
+  --color-brand-900: #dccbd6 !important;
+  --color-text-on-brand: #fdfdfa !important;
+  --color-accent-500: #1f6460 !important;
+  --color-accent-600: #195652 !important;
+  --color-accent-700: #134743 !important;
+  --color-surface-500: #8b8a7e !important;
+  --color-surface-600: #a9a89c !important;
+  --color-surface-700: #d2d2c8 !important;
+  --color-surface-800: #e8e8e1 !important;
+  --color-surface-850: #fafaf6 !important;
+  --color-surface-900: #f4f4ef !important;
+  --color-surface-950: #fdfdfa !important;
+  --color-text-primary: #1b1b18 !important;
+  --color-text-secondary: #45443e !important;
+  --color-text-muted: #504f48 !important;
+  --color-text-dim: #59584f !important;
+  --color-text-subtle: #55544c !important;
+  --color-text-bright: #0f0f0d !important;
+  --color-status-running: #1a6b3d !important;
+  --color-status-waiting: #944000 !important;
+  --color-status-warning: #944000 !important;
+  --color-status-fresh-idle: #7c5200 !important;
+  --color-status-idle: #67665d !important;
+  --color-status-unread: #1a5f82 !important;
+  --color-status-error: #b0261b !important;
+  --color-status-error-text: #a02117 !important;
+  --color-status-starting: #7f4a12 !important;
+  --color-status-stopped: #7c7b70 !important;
+  --color-status-dormant: #75663f !important;
+  --color-selection: #dfd3da !important;
+  --color-session-selection: #eadfe6 !important;
+  --color-session-active: #5b1d45 !important;
+  --color-terminal-active: #1f6460 !important;
+  --color-branch: #1f6460 !important;
+  --color-sandbox: #4c5a6b !important;
+  --color-favorite: #5a45a8 !important;
+  --color-diff-add: #1a6b3d !important;
+  --color-diff-delete: #b0261b !important;
+  --color-diff-modified: #7c5200 !important;
+  --color-diff-header: #1a5f82 !important;
+
+  --term-bg: #23201d !important;
+  --term-fg: #e6dfd2 !important;
+  --term-cursor: #d9a9c6 !important;
+  --term-selection-bg: rgba(217, 169, 198, 0.3) !important;
+  --term-color-0: #14120f !important;
+  --term-color-1: #ec8474 !important;
+  --term-color-2: #86c497 !important;
+  --term-color-3: #e6b363 !important;
+  --term-color-4: #8fb8dc !important;
+  --term-color-5: #d6a0c0 !important;
+  --term-color-6: #86c0b8 !important;
+  --term-color-7: #d6cebf !important;
+  --term-color-8: #a0978a !important;
+  --term-color-9: #f49c8d !important;
+  --term-color-10: #9dd4ac !important;
+  --term-color-11: #f2c67e !important;
+  --term-color-12: #a9cbe8 !important;
+  --term-color-13: #e4b9d2 !important;
+  --term-color-14: #9fd2ca !important;
+  --term-color-15: #fbf6ea !important;
+
+  /* Fixed palette classes (text-amber-300, bg-sky-950/30 and so on) are drawn for a dark ground. */
+  --color-amber-100: #432600 !important;
+  --color-amber-200: #532f00 !important;
+  --color-amber-300: #683c00 !important;
+  --color-amber-400: #704100 !important;
+  --color-amber-500: #a96c10 !important;
+  --color-amber-600: #b67c22 !important;
+  --color-amber-700: #c4934a !important;
+  --color-amber-800: #d9b67d !important;
+  --color-amber-900: #e6cc9f !important;
+  --color-amber-950: #f1e2c4 !important;
+  --color-red-300: #841a11 !important;
+  --color-red-400: #96201a !important;
+  --color-red-500: #b0261b !important;
+  --color-red-700: #cf8178 !important;
+  --color-red-900: #e9beb8 !important;
+  --color-sky-200: #0f445f !important;
+  --color-sky-300: #14516f !important;
+  --color-sky-400: #1a5f82 !important;
+  --color-sky-700: #88b3c9 !important;
+  --color-sky-900: #b0cedd !important;
+  --color-sky-950: #cfe2ec !important;
+  --color-green-500: #1a6b3d !important;
+  --color-violet-200: #3d2c7d !important;
+  --color-violet-300: #4a3792 !important;
+  --color-rose-100: #5c100b !important;
+  --color-rose-200: #70150e !important;
+  --color-rose-300: #841a11 !important;
+  --color-rose-400: #96201a !important;
+  --color-rose-500: #b0261b !important;
+  --color-rose-600: #b0261b !important;
+  --color-rose-700: #cf8178 !important;
+  --color-rose-800: #dba39c !important;
+  --color-rose-900: #e9beb8 !important;
+  --color-rose-950: #f3d9d5 !important;
+  --color-emerald-200: #124d2c !important;
+  --color-emerald-300: #165c34 !important;
+  --color-emerald-400: #1a6b3d !important;
+  --color-teal-300: #195652 !important;
+  --color-teal-500: #1f6460 !important;
+  --color-teal-700: #8dbdb8 !important;
+  --color-cyan-300: #195652 !important;
+  --color-cyan-700: #8dbdb8 !important;
+  --color-cyan-800: #a9cfca !important;
+  --color-cyan-950: #cfe5e2 !important;
+  --color-orange-300: #6e3300 !important;
+  --color-orange-700: #d39a6c !important;
+  --color-orange-950: #f3dcc8 !important;
+
+  --font-sans: "Schibsted Grotesk", "Geist Sans", system-ui, sans-serif !important;
+  --font-mono: "IBM Plex Mono", "Geist Mono", ui-monospace, monospace !important;
+  --font-display: "Brygada 1918", Georgia, "Times New Roman", serif !important;
+
+  --radius-sm: 2px !important;
+  --radius-md: 3px !important;
+  --radius-lg: 3px !important;
+  --radius-xl: 4px !important;
+  --radius-2xl: 4px !important;
+  --look-radius-sm: 2px !important;
+  --look-radius-md: 3px !important;
+  --look-radius-lg: 3px !important;
+
+  --look-rule: #d2d2c8 !important;
+  --look-rule-strong: #1b1b18 !important;
+  --look-control: #8b8a7e !important;
+  --look-page: #fdfdfa !important;
+  --look-desk: #e8e8e1 !important;
+  --look-danger: #b0261b !important;
+  --look-term-dim: #b2a897 !important;
+  --look-shadow: 0 1px 3px rgba(27, 27, 24, 0.08) !important;
+  --look-shadow-over: 0 8px 24px rgba(27, 27, 24, 0.16) !important;
+
+  --look-ease: cubic-bezier(0.2, 0, 0, 1) !important;
+  --look-dur-fast: 100ms !important;
+  --look-dur-base: 240ms !important;
+  --default-transition-duration: 100ms !important;
+  --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1) !important;
+}
+
+html[data-look="charter"][data-look-tone="evening"] {
+  color-scheme: dark !important;
+
+  --color-brand-100: #f7e8f1 !important;
+  --color-brand-200: #eed5e4 !important;
+  --color-brand-300: #e4bfd5 !important;
+  --color-brand-400: #dcadc9 !important;
+  --color-brand-500: #d09abb !important;
+  --color-brand-600: #ab5d8f !important;
+  --color-brand-700: #934c79 !important;
+  --color-brand-800: #6a3657 !important;
+  --color-brand-900: #4b283e !important;
+  --color-text-on-brand: #0b0907 !important;
+  --color-accent-500: #86c0b8 !important;
+  --color-accent-600: #74aea6 !important;
+  --color-accent-700: #5f978f !important;
+  --color-surface-500: #7a7165 !important;
+  --color-surface-600: #5e564b !important;
+  --color-surface-700: #433d35 !important;
+  --color-surface-800: #2d2924 !important;
+  --color-surface-850: #272320 !important;
+  --color-surface-900: #1f1c19 !important;
+  --color-surface-950: #0b0907 !important;
+  --color-text-primary: #ece5d8 !important;
+  --color-text-secondary: #cac1b1 !important;
+  --color-text-muted: #b8ae9d !important;
+  --color-text-dim: #b2a897 !important;
+  --color-text-subtle: #b6ac9b !important;
+  --color-text-bright: #fbf6ea !important;
+  --color-status-running: #82c497 !important;
+  --color-status-waiting: #f5b65c !important;
+  --color-status-warning: #f5b65c !important;
+  --color-status-fresh-idle: #d59d4e !important;
+  --color-status-idle: #9a9183 !important;
+  --color-status-unread: #8fc3e0 !important;
+  --color-status-error: #f0806f !important;
+  --color-status-error-text: #f49384 !important;
+  --color-status-starting: #cda257 !important;
+  --color-status-stopped: #827a6d !important;
+  --color-status-dormant: #ab8f62 !important;
+  --color-selection: #4a3642 !important;
+  --color-session-selection: #3b2d36 !important;
+  --color-session-active: #d09abb !important;
+  --color-terminal-active: #86c0b8 !important;
+  --color-branch: #86c0b8 !important;
+  --color-sandbox: #a9b5c4 !important;
+  --color-favorite: #b9a9ef !important;
+  --color-diff-add: #82c497 !important;
+  --color-diff-delete: #f0806f !important;
+  --color-diff-modified: #d59d4e !important;
+  --color-diff-header: #8fc3e0 !important;
+
+  --term-bg: #171411 !important;
+  --term-fg: #e6dfd2 !important;
+  --term-cursor: #d9a9c6 !important;
+  --term-selection-bg: rgba(217, 169, 198, 0.28) !important;
+  --term-color-0: #0b0907 !important;
+  --term-color-1: #ec8474 !important;
+  --term-color-2: #86c497 !important;
+  --term-color-3: #e6b363 !important;
+  --term-color-4: #8fb8dc !important;
+  --term-color-5: #d6a0c0 !important;
+  --term-color-6: #86c0b8 !important;
+  --term-color-7: #d6cebf !important;
+  --term-color-8: #a0978a !important;
+  --term-color-9: #f49c8d !important;
+  --term-color-10: #9dd4ac !important;
+  --term-color-11: #f2c67e !important;
+  --term-color-12: #a9cbe8 !important;
+  --term-color-13: #e4b9d2 !important;
+  --term-color-14: #9fd2ca !important;
+  --term-color-15: #fbf6ea !important;
+
+  /* Back to Tailwind's own values, which suit a dark ground. */
+  --color-amber-100: oklch(96.2% 0.059 95.617) !important;
+  --color-amber-200: oklch(92.4% 0.12 95.746) !important;
+  --color-amber-300: oklch(87.9% 0.169 91.605) !important;
+  --color-amber-400: oklch(82.8% 0.189 84.429) !important;
+  --color-amber-500: oklch(76.9% 0.188 70.08) !important;
+  --color-amber-600: oklch(66.6% 0.179 58.318) !important;
+  --color-amber-700: oklch(55.5% 0.163 48.998) !important;
+  --color-amber-800: oklch(47.3% 0.137 46.201) !important;
+  --color-amber-900: oklch(41.4% 0.112 45.904) !important;
+  --color-amber-950: oklch(27.9% 0.077 45.635) !important;
+  --color-red-300: oklch(80.8% 0.114 19.571) !important;
+  --color-red-400: oklch(70.4% 0.191 22.216) !important;
+  --color-red-500: oklch(63.7% 0.237 25.331) !important;
+  --color-red-700: oklch(50.5% 0.213 27.518) !important;
+  --color-red-900: oklch(39.6% 0.141 25.723) !important;
+  --color-sky-200: oklch(90.1% 0.058 230.902) !important;
+  --color-sky-300: oklch(82.8% 0.111 230.318) !important;
+  --color-sky-400: oklch(74.6% 0.16 232.661) !important;
+  --color-sky-700: oklch(50% 0.134 242.749) !important;
+  --color-sky-900: oklch(39.1% 0.09 240.876) !important;
+  --color-sky-950: oklch(29.3% 0.066 243.157) !important;
+  --color-green-500: oklch(72.3% 0.219 149.579) !important;
+  --color-violet-200: oklch(89.4% 0.057 293.283) !important;
+  --color-violet-300: oklch(81.1% 0.111 293.571) !important;
+  --color-rose-100: oklch(94.1% 0.03 12.58) !important;
+  --color-rose-200: oklch(89.2% 0.058 10.001) !important;
+  --color-rose-300: oklch(81% 0.117 11.638) !important;
+  --color-rose-400: oklch(71.2% 0.194 13.428) !important;
+  --color-rose-500: oklch(64.5% 0.246 16.439) !important;
+  --color-rose-600: oklch(58.6% 0.253 17.585) !important;
+  --color-rose-700: oklch(51.4% 0.222 16.935) !important;
+  --color-rose-800: oklch(45.5% 0.188 13.697) !important;
+  --color-rose-900: oklch(41% 0.159 10.272) !important;
+  --color-rose-950: oklch(27.1% 0.105 12.094) !important;
+  --color-emerald-200: oklch(90.5% 0.093 164.15) !important;
+  --color-emerald-300: oklch(84.5% 0.143 164.978) !important;
+  --color-emerald-400: oklch(76.5% 0.177 163.223) !important;
+  --color-teal-300: oklch(85.5% 0.138 181.071) !important;
+  --color-teal-500: oklch(70.4% 0.14 182.503) !important;
+  --color-teal-700: oklch(51.1% 0.096 186.391) !important;
+  --color-cyan-300: oklch(86.5% 0.127 207.078) !important;
+  --color-cyan-700: oklch(52% 0.105 223.128) !important;
+  --color-cyan-800: oklch(45% 0.085 224.283) !important;
+  --color-cyan-950: oklch(30.2% 0.056 229.695) !important;
+  --color-orange-300: oklch(83.7% 0.128 66.29) !important;
+  --color-orange-700: oklch(55.3% 0.195 38.402) !important;
+  --color-orange-950: oklch(26.6% 0.079 36.259) !important;
+
+  --look-rule: #433d35 !important;
+  --look-rule-strong: #cac1b1 !important;
+  --look-control: #7a7165 !important;
+  --look-page: #272320 !important;
+  --look-desk: #2d2924 !important;
+  --look-danger: #b0352a !important;
+  --look-term-dim: #b2a897 !important;
+  --look-shadow: 0 1px 3px rgba(0, 0, 0, 0.3) !important;
+  --look-shadow-over: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+}
+
+/* The paper terminal, by day only (Charter ground and terminal both light). The 16 colours and every other colour an
+   agent sends go through the rule in look.css; docs/development/look-charter.md, "Light terminal", has the ratios. */
+html[data-look="charter"][data-look-term="light"] {
+  --term-bg: #fbfbf7 !important;
+  --term-fg: #1b1b18 !important;
+  --term-cursor: #5b1d45 !important;
+  --term-selection-bg: rgba(91, 29, 69, 0.16) !important;
+  --look-term-dim: #59584f !important;
+}

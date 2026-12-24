@@ -2898,6 +2898,19 @@
       ]
     },
     {
+      "id": "settings.look",
+      "kind": "vitest",
+      "risk": "low",
+      "specs": ["src/lib/look.test.ts", "src/components/settings/__tests__/preferencePanels.test.tsx"],
+      "components": [
+        "web/src/components/settings/LookSettings.tsx",
+        "web/src/components/SettingsView.tsx",
+        "web/src/lib/look.ts",
+        "web/src/hooks/useLook.ts"
+      ],
+      "notes": "The web-only look (Today or Charter) and Charter's day or evening ground: default, storage, the marks on <html> and the syntax theme it forces."
+    },
+    {
       "id": "devices",
       "kind": "live-playwright",
       "risk": "medium",
