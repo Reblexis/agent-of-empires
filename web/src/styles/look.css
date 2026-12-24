@@ -45,6 +45,26 @@ html[data-look="charter"] {
     color: var(--color-text-primary);
   }
 
+  /* The mark: an E whose middle bar is drawn out to a blade. The browser tab and the installed app keep theirs. */
+  --look-mark: url("/icon-charter.svg");
+
+  &[data-look-tone="evening"] {
+    --look-mark: url("/icon-charter-evening.svg");
+  }
+
+  img[src="/icon-192.png"] {
+    content: var(--look-mark);
+  }
+
+  /* The start page draws today's mark as inline shapes. */
+  svg:has(> defs > #home-win-back) {
+    background: var(--look-mark) center / contain no-repeat;
+
+    > * {
+      display: none;
+    }
+  }
+
   /* The name on the start page: ink at its own size, without the glow written inline. */
   h1.text-3xl {
     font-size: 40px;
@@ -327,25 +347,11 @@ html[data-look="charter"] {
     background-color: transparent;
   }
 
-  /* ---- Terminal: a dark sheet in the page ---- */
+  /* ---- Terminal ---- */
 
-  /* The inset is a border, the same width day and evening, so the clock never changes the pane's columns. In
-     the evening it takes the terminal's own color and the step disappears. */
-  [data-term] > .bg-\[var\(--term-bg\)\] {
-    border: 12px solid var(--color-surface-900);
-    border-radius: 15px;
-  }
-
-  &[data-look-tone="evening"] [data-term] > .bg-\[var\(--term-bg\)\] {
-    border-color: var(--term-bg);
-    border-radius: 0;
-  }
-
-  @media (max-width: 660px) {
-    [data-term] > .bg-\[var\(--term-bg\)\] {
-      border: 0;
-      border-radius: 0;
-    }
+  /* Flush with the pane and in today's font, so switching the look never changes its size or its columns. */
+  [data-term] {
+    --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", monospace;
   }
 
   [data-term] [role="status"][aria-label="Loading session"] {

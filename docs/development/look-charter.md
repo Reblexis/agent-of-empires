@@ -72,6 +72,12 @@ Never set the serif under 16 px. An agent's report in the Agents lane keeps the 
 whole paragraph. The three new fonts are 100 KB; the letters of Czech and its neighbours (ř, ů, č) are 39 KB
 more in their own files, fetched only when a page shows one.
 
+## Mark
+
+A serif E whose middle bar is drawn out to a blade. `web/public/icon-charter.svg` by day (`#5b1d45`),
+`icon-charter-evening.svg` in the evening (`#dcadc9`). `look.css` puts it wherever a page shows the icon: the
+top bar, the start page, About, and the sign-in pages. The browser tab and the installed app keep today's icon.
+
 ## Spacing, radius, rules, motion
 
 | What | Value |
@@ -89,15 +95,15 @@ more in their own files, fetched only when a page shows one.
 | Status dots | breathe slowly, opacity 1 to 0.6, 2.4 s, ease in and out |
 | Reduced motion | no movement and no breathing |
 
-## Terminal: a dark inset, day and evening
+## Terminal: dark, day and evening
 
 The terminal stays dark. Agents paint their terminal output in fixed colours chosen for a dark ground, and
 a light ground would wash out exactly the text he reads most. Changing the 16 colours does not reach those.
 
 To make the step from paper to dark easy on the eyes, the ground is a soft warm charcoal and not black
-(foreground 12:1, not 17:1). On the PC by day it lies as a sheet in the page: 12 px inset, 3 px radius. In the
-evening the inset stays but takes the terminal's own colour, so the pane keeps its columns when the clock
-changes the ground. On the phone there is no inset: the columns are worth more than the margin.
+(foreground 12:1, not 17:1). It lies flush with the pane, without margin or radius, and keeps today's font,
+Geist Mono: switching the look, or the clock changing the ground, never changes the terminal's size or its
+columns.
 
 | Index | Name | Value | On day ground | On evening ground |
 | --- | --- | --- | --- | --- |
