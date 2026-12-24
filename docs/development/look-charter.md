@@ -4,8 +4,8 @@ A desk in daylight. What agents bring reads like a document: a For you card is a
 headline. Paper, ink, ruled lines and one deep purple. Picked by Viktor on 24 Dec 2026 (#3357).
 
 Charter changes colour, type, radius, rules and timing. It moves nothing, adds no element and changes no
-wording. The values live in `web/src/styles/charter-tokens.css` under `html[data-look="charter"]`; evening
-adds `data-look-tone="evening"`.
+wording. The values live in `web/src/styles/charter-tokens.css` under `html[data-look="charter"]`, the rules
+that a value alone cannot express in `web/src/styles/look.css`; evening adds `data-look-tone="evening"`.
 
 ## Rules
 
@@ -36,18 +36,18 @@ In the evening the page inside a card is `surface-850`; `surface-950` is the gro
 
 | Button | Day | Evening |
 | --- | --- | --- |
-| Action: `brand-600` with near-white text | 12.1 | 4.47 (white), 4.44 (`surface-950`) |
+| Action: `--look-action` with `--look-on-action` text | 12.1 | 5.4 |
+| Action, hover | 8.6 | 6.7 |
 | Destructive: `--look-danger` with white text | 6.7 | 6.2 |
 
-Three things the tokens cannot settle, because one token serves two jobs:
+Three places where one token serves two jobs, settled in `look.css`:
 
-- **Evening action button.** The app puts both white and `surface-950` text on `brand-600`. The evening
-  purple sits exactly between, so both miss 4.5:1 by a hair. Setting one text colour for every action
-  button would fix it.
-- **Evening destructive button.** `status-error` is light there so that it reads as text; white on it is only
-  2.6:1. Destructive buttons and red counts need `--look-danger` as their fill.
-- **Text on the terminal by day.** "Reconnecting" and the spinner sit on the dark terminal but use
-  `text-dim`, which is dark by day. They need `--look-term-dim`.
+- **Evening action button.** The app puts both white and `surface-950` text on `brand-600`, which sits exactly
+  between them in the evening. Every `bg-brand-600` therefore gets one fill and one text colour.
+- **Evening destructive button.** `status-error` is light there so that it reads as text. Destructive buttons
+  and red counts take `--look-danger` as their fill.
+- **Spinner on the terminal by day.** It uses `text-dim`, which is dark by day, and takes `--look-term-dim`.
+  The "Reconnecting" strip lies on the sheet above the terminal, so its amber keeps its contrast.
 
 Fixed palette classes such as `text-amber-300` or `bg-sky-950/30` are drawn for a dark ground. By day the
 token file turns those steps around (text dark, fills pale); in the evening they are Tailwind's own again.
@@ -58,8 +58,8 @@ token file turns those steps around (text dark, fills pale); in the evening they
 | --- | --- | --- | --- |
 | Card line | Brygada 1918, 600 | 20 / 23 | 24 / 28 |
 | Title in Task info | Brygada 1918, 600 | 24 / 28 | 24 / 28 |
-| Title of the open session | Brygada 1918, 600 | 19 / 26 | 22 / 28 |
-| "Sessions", dialog title | Brygada 1918, 600 | 18 / 20 | 20 / 24 |
+| Title of the open session | Brygada 1918, 600 | 19 / 26 | 19 / 26, 22 / 28 in the head of #3352 |
+| "Sessions", dialog title, "Excalibur" in the top bar (16 on the phone) | Brygada 1918, 600 | 18 / 20 | 20 / 24 |
 | Task title in Timeline | Brygada 1918, 600 | 16 / 20 | 17 / 22 |
 | Chat | Schibsted Grotesk, 400 | the user's font size, 1.55 line | same |
 | Card body | Schibsted Grotesk, 400 | 14 / 20 | 16 / 24 |
@@ -68,9 +68,9 @@ token file turns those steps around (text dark, fills pale); in the evening they
 | Task number, role, percent, time, score | IBM Plex Mono, 400 | 12 / 18 | 13 / 18 |
 | "Needs you" heading | IBM Plex Mono, 500, capitals, 0.04em | 12 / 20 | 12 / 20 |
 
-Never set the serif under 16 px. The three new fonts are latin only, 100 KB together. Czech letters
-outside that set (ř, ů, č) come from the fallback: Geist in the sans and mono, Georgia in the serif. If that
-shows in titles, add the latin-ext files.
+Never set the serif under 16 px. An agent's report in the Agents lane keeps the sans at 14: its line is often a
+whole paragraph. The three new fonts are 100 KB; the letters of Czech and its neighbours (ř, ů, č) are 39 KB
+more in their own files, fetched only when a page shows one.
 
 ## Spacing, radius, rules, motion
 
@@ -95,8 +95,9 @@ The terminal stays dark. Agents paint their terminal output in fixed colours cho
 a light ground would wash out exactly the text he reads most. Changing the 16 colours does not reach those.
 
 To make the step from paper to dark easy on the eyes, the ground is a soft warm charcoal and not black
-(foreground 12:1, not 17:1). By day it lies as a sheet in the page: 12 px margin, 3 px radius. In the
-evening it is one shade under the page and the step almost disappears.
+(foreground 12:1, not 17:1). On the PC by day it lies as a sheet in the page: 12 px inset, 3 px radius. In the
+evening the inset stays but takes the terminal's own colour, so the pane keeps its columns when the clock
+changes the ground. On the phone there is no inset: the columns are worth more than the margin.
 
 | Index | Name | Value | On day ground | On evening ground |
 | --- | --- | --- | --- | --- |
@@ -132,7 +133,8 @@ the purple turns to a pale mauve so it still reads. A raised surface is lighter 
 ## Session states
 
 The mark is the dot or ring the row already has. State never depends on colour alone: the ring, its corner
-dot and the spoken label stay.
+dot and the spoken label stay. The sidebar's red, green and amber dots do not shade by priority as they do in
+today's look: light shades vanish on paper, and the number beside the dot says it.
 
 | State | Day | Evening | How it shows, and why |
 | --- | --- | --- | --- |
@@ -144,6 +146,7 @@ dot and the spoken label stay.
 | Error, needs you | `#b0261b` | `#f0806f` | Red. The one colour that pulls the eye across the page |
 | Starting | `#7f4a12` | `#cda257` | Brown amber with the existing spinner: about to be running |
 | Stopped | `#7c7b70` | `#827a6d` | Lightest grey, still. He ended it. A mark only, 3:1, so its word uses `text-dim` |
+| No state set by the agent | `#7c5200` | `#d59d4e` | Ochre dot and title instead of the bright yellow, which vanishes on paper |
 | Dormant | `#75663f` | `#ab8f62` | Faded ochre, still: parked, can be resumed |
 
 | Row | How it shows, and why |

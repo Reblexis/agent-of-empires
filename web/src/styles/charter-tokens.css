@@ -28,6 +28,39 @@
   font-style: normal;
   font-display: swap;
 }
+/* Czech and its neighbours (Latin Extended-A), fetched only when a page shows one of these letters. */
+@font-face {
+  font-family: "Brygada 1918";
+  src: url("/fonts/Brygada1918-Variable-ext.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-017F, U+0218-021B;
+}
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("/fonts/SchibstedGrotesk-Variable-ext.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-017F, U+0218-021B;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/IBMPlexMono-Regular-ext.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-017F, U+0218-021B;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/IBMPlexMono-Medium-ext.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-017F, U+0218-021B;
+}
 
 html[data-look="charter"] {
   color-scheme: light !important;
@@ -127,6 +160,29 @@ html[data-look="charter"] {
   --color-green-500: #1a6b3d !important;
   --color-violet-200: #3d2c7d !important;
   --color-violet-300: #4a3792 !important;
+  --color-rose-100: #5c100b !important;
+  --color-rose-200: #70150e !important;
+  --color-rose-300: #841a11 !important;
+  --color-rose-400: #96201a !important;
+  --color-rose-500: #b0261b !important;
+  --color-rose-600: #b0261b !important;
+  --color-rose-700: #cf8178 !important;
+  --color-rose-800: #dba39c !important;
+  --color-rose-900: #e9beb8 !important;
+  --color-rose-950: #f3d9d5 !important;
+  --color-emerald-200: #124d2c !important;
+  --color-emerald-300: #165c34 !important;
+  --color-emerald-400: #1a6b3d !important;
+  --color-teal-300: #195652 !important;
+  --color-teal-500: #1f6460 !important;
+  --color-teal-700: #8dbdb8 !important;
+  --color-cyan-300: #195652 !important;
+  --color-cyan-700: #8dbdb8 !important;
+  --color-cyan-800: #a9cfca !important;
+  --color-cyan-950: #cfe5e2 !important;
+  --color-orange-300: #6e3300 !important;
+  --color-orange-700: #d39a6c !important;
+  --color-orange-950: #f3dcc8 !important;
 
   --font-sans: "Schibsted Grotesk", "Geist Sans", system-ui, sans-serif !important;
   --font-mono: "IBM Plex Mono", "Geist Mono", ui-monospace, monospace !important;
@@ -256,6 +312,29 @@ html[data-look="charter"][data-look-tone="evening"] {
   --color-green-500: oklch(72.3% 0.219 149.579) !important;
   --color-violet-200: oklch(89.4% 0.057 293.283) !important;
   --color-violet-300: oklch(81.1% 0.111 293.571) !important;
+  --color-rose-100: oklch(94.1% 0.03 12.58) !important;
+  --color-rose-200: oklch(89.2% 0.058 10.001) !important;
+  --color-rose-300: oklch(81% 0.117 11.638) !important;
+  --color-rose-400: oklch(71.2% 0.194 13.428) !important;
+  --color-rose-500: oklch(64.5% 0.246 16.439) !important;
+  --color-rose-600: oklch(58.6% 0.253 17.585) !important;
+  --color-rose-700: oklch(51.4% 0.222 16.935) !important;
+  --color-rose-800: oklch(45.5% 0.188 13.697) !important;
+  --color-rose-900: oklch(41% 0.159 10.272) !important;
+  --color-rose-950: oklch(27.1% 0.105 12.094) !important;
+  --color-emerald-200: oklch(90.5% 0.093 164.15) !important;
+  --color-emerald-300: oklch(84.5% 0.143 164.978) !important;
+  --color-emerald-400: oklch(76.5% 0.177 163.223) !important;
+  --color-teal-300: oklch(85.5% 0.138 181.071) !important;
+  --color-teal-500: oklch(70.4% 0.14 182.503) !important;
+  --color-teal-700: oklch(51.1% 0.096 186.391) !important;
+  --color-cyan-300: oklch(86.5% 0.127 207.078) !important;
+  --color-cyan-700: oklch(52% 0.105 223.128) !important;
+  --color-cyan-800: oklch(45% 0.085 224.283) !important;
+  --color-cyan-950: oklch(30.2% 0.056 229.695) !important;
+  --color-orange-300: oklch(83.7% 0.128 66.29) !important;
+  --color-orange-700: oklch(55.3% 0.195 38.402) !important;
+  --color-orange-950: oklch(26.6% 0.079 36.259) !important;
 
   --look-rule: #433d35 !important;
   --look-rule-strong: #cac1b1 !important;
