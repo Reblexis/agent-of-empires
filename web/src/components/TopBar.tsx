@@ -206,7 +206,7 @@ export function TopBar({
 
         {picker && (
           <label className="relative flex h-11 min-w-0 items-center gap-1 text-text-primary">
-            <span aria-hidden className="look-display truncate text-[17px] font-semibold">
+            <span aria-hidden className="look-display look-name truncate text-[17px] font-semibold">
               {activeSession.title}
             </span>
             <ChevronDown size={16} aria-hidden className="shrink-0 text-text-secondary" />
