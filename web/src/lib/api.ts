@@ -2309,17 +2309,31 @@ export async function getAskPage(id: string): Promise<string | null> {
   }
 }
 
-export async function interruptChatTurn(id: string, turnId: string): Promise<boolean> {
+async function pressChatKeys(id: string, action: string, body: object): Promise<"done" | "unconfirmed" | "refused"> {
   try {
-    const result = await send(
-      `/api/sessions/${encodeURIComponent(id)}/interrupt-turn`,
-      jsonInit("POST", { turn_id: turnId }),
-    );
-    return result.ok && result.payload?.interrupted === turnId;
+    const result = await send(`/api/sessions/${encodeURIComponent(id)}/${action}`, jsonInit("POST", body));
+    if (!result.ok) return "refused";
+    return result.payload?.confirmed === true ? "done" : "unconfirmed";
   } catch {
-    return false;
+    return "unconfirmed";
   }
 }
+
+/** Chat's Stop: one Escape in the session's terminal. */
+export const stopChatTurn = (id: string) => pressChatKeys(id, "interrupt-turn", {});
+
+export interface ChatQuestion {
+  call_id: string;
+  index: number;
+  title: string;
+  options: string[];
+  /** Codex's turn is still open, so its question view takes the answer. */
+  live: boolean;
+}
+
+export const answerChatQuestion = (id: string, question: ChatQuestion, choice: { option: number } | { text: string }) =>
+  pressChatKeys(id, "answer-question", { call_id: question.call_id, index: question.index, ...choice });
+
 export interface ChatInfo {
   turn_id?: string | null;
   model?: string | null;
@@ -2334,7 +2348,7 @@ export interface ChatInfo {
 export interface ReadingMessage {
   offset?: number;
   timestamp?: number | null;
-  tools?: { name: string; result?: string | null; diff?: string; child?: string; status?: string }[];
+  tools?: { name: string; about?: string; result?: string | null; diff?: string; child?: string; status?: string }[];
   role: "user" | "assistant";
   text: string;
 }
@@ -2347,7 +2361,10 @@ export function getSessionReading(
   after?: string,
 ): Promise<{
   available: boolean;
+  /** Nothing is recorded yet, though this kind of session can be read. */
+  fresh?: boolean;
   messages: ReadingMessage[];
+  questions?: ChatQuestion[];
   more?: boolean;
   info?: ChatInfo;
   revision?: string;
