@@ -23,6 +23,7 @@ import type { ProfileInfo, SettingsFieldDescriptor } from "../lib/types";
 import { SchemaSection } from "./settings/SchemaSection";
 import { SelectField } from "./settings/FormFields";
 import { DiffSettings } from "./settings/DiffSettings";
+import { LookSettings } from "./settings/LookSettings";
 import { PanelsSettings } from "./settings/PanelsSettings";
 import { TelemetrySettings } from "./settings/TelemetrySettings";
 import { CityHallSettings } from "./settings/CityHallSettings";
@@ -551,14 +552,17 @@ export function SettingsView({
 
       case "theme":
         return (
-          <SchemaSection
-            section="theme"
-            schema={schema}
-            focusRequest={focusRequest}
-            values={settings?.theme ?? {}}
-            onSaveField={saveThemeField}
-            hideFields={cityhall ? CITYHALL_THEME_HIDDEN : undefined}
-          />
+          <>
+            <LookSettings />
+            <SchemaSection
+              section="theme"
+              schema={schema}
+              focusRequest={focusRequest}
+              values={settings?.theme ?? {}}
+              onSaveField={saveThemeField}
+              hideFields={cityhall ? CITYHALL_THEME_HIDDEN : undefined}
+            />
+          </>
         );
       case "diff":
         return <DiffSettings />;
