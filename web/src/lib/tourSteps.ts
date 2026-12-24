@@ -1,3 +1,4 @@
+import { APP_NAME } from "./brand";
 // Engine-independent tour steps. Attach anchors only via `tourAnchor()` so the drift guard in tourSteps.test.ts catches renames.
 
 import type { ShortcutId } from "./shortcuts";
@@ -80,7 +81,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     anchor: TOUR_ANCHORS.dashboardNewSession,
     scopes: ["dashboard"],
     title: "Start a session",
-    body: "Pick a project and an agent, and it gets to work. A scratch session skips the project and gets its own directory that AoE creates, which you can keep when you delete it.",
+    body: `Pick a project and an agent, and it gets to work. A scratch session skips the project and gets its own directory that ${APP_NAME} creates, which you can keep when you delete it.`,
     shortcutHints: [
       { id: "new", verb: "opens the wizard" },
       { id: "newScratch", verb: "starts a scratch session" },
@@ -112,7 +113,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     settingsTab: "plugins",
     scopes: ["dashboard"],
     desktopOnly: true,
-    title: "Extend AoE with plugins",
+    title: `Extend ${APP_NAME} with plugins`,
     body: "Browse and manage plugins here. Marketplace searches the aoe-plugin GitHub topic; click Install on a result to add it (you confirm its capabilities first). A featured badge means the maintainers reviewed and pinned that release; unvetted means a matching repo nobody has audited, so install at your own risk.",
   },
   {

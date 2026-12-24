@@ -1037,7 +1037,7 @@
       "kind": "vitest",
       "risk": "medium",
       "specs": ["src/__tests__/sw.test.ts"],
-      "components": ["web/public/sw.js"]
+      "components": ["web/sw.js"]
     },
     {
       "id": "notifications.push-subscription",
@@ -3946,6 +3946,7 @@
     },
     {
       "id": "story.topbar-go-to-dashboard",
+      "description": "The page title, dashboard button, iOS title and installed app labels share the display name. Upstream About links stay intact.",
       "kind": "mocked-playwright",
       "risk": "low",
       "specs": ["tests/top-bar.spec.ts"],

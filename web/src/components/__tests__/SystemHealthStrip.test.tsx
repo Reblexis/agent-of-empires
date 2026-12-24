@@ -119,7 +119,7 @@ describe("SystemHealthStrip", () => {
 
     render(<Strip health={health({ agent_count: 0, proc_count: 0 })} />);
     fireEvent.click(screen.getByTitle("System health"));
-    expect(screen.getByText("No running AoE agents")).toBeTruthy();
+    expect(screen.getByText("No running Excalibur agents")).toBeTruthy();
   });
 });
 

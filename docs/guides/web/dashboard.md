@@ -4,6 +4,8 @@ The dashboard is the home screen of the web app: a workspace sidebar on the left
 
 ![The dashboard with the workspace sidebar, session summary, and status glyphs](../../assets/web/dashboard.png)
 
+The private dashboard uses `APP_NAME` in `web/src/lib/brand.ts` for the page title, header, sign-in screens, installed app label and dashboard copy. The icon, commands, paths, session links, upstream credits and form protocol keep their original names.
+
 ## Layout
 
 - **Workspace sidebar** starts at 276px. Search sits above Active, All and grouping. On phones, Sessions opens the full list and a phone without an open session starts there.

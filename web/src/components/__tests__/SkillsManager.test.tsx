@@ -110,9 +110,9 @@ describe("SkillsManager", () => {
     await screen.findByText("Available to adopt (1)");
     fireEvent.click(skillButton("review"));
     expect(await screen.findByText(/External skills are read-only/)).toBeTruthy();
-    fireEvent.click(screen.getByText("Adopt into AoE"));
+    fireEvent.click(screen.getByText("Adopt into Excalibur"));
     await waitFor(() => expect(adoptSkill).toHaveBeenCalledWith("claude-user", "review", undefined));
-    expect(await screen.findByText("Skill adopted into AoE's managed store.")).toBeTruthy();
+    expect(await screen.findByText("Skill adopted into Excalibur's managed store.")).toBeTruthy();
 
     // The adopted copy is now managed; the original external listing is
     // hidden by the "hide already managed" default.
@@ -292,10 +292,10 @@ describe("SkillsManager", () => {
     expect((screen.getByLabelText("SKILL.md content") as HTMLTextAreaElement).readOnly).toBe(true);
 
     // Selection still works, and switching to an external (non-writable)
-    // skill shows a disabled "Adopt into AoE" instead of Save/Delete.
+    // skill shows a disabled "Adopt into Excalibur" instead of Save/Delete.
     fireEvent.click(skillButton("review"));
-    expect(await screen.findByText("Adopt into AoE")).toBeTruthy();
-    expect((screen.getByText("Adopt into AoE").closest("button") as HTMLButtonElement).disabled).toBe(true);
+    expect(await screen.findByText("Adopt into Excalibur")).toBeTruthy();
+    expect((screen.getByText("Adopt into Excalibur").closest("button") as HTMLButtonElement).disabled).toBe(true);
 
     // Raw/Preview toggling still works; Preview renders the body as markdown.
     fireEvent.click(screen.getByText("Preview"));
@@ -309,7 +309,7 @@ describe("SkillsManager", () => {
     render(<SkillsManager />);
 
     await screen.findByText("Managed (1)");
-    // AoE's own skills are tinted so they stand out in a mixed list.
+    // Excalibur's own skills are tinted so they stand out in a mixed list.
     const toneFor = (directory: string) =>
       skillButton(directory).querySelector("[data-tone]")?.getAttribute("data-tone");
     expect(toneFor("mine")).toBe("primary");

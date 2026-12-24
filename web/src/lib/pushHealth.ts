@@ -1,3 +1,4 @@
+import { APP_NAME } from "./brand";
 // Web Push health: whether a device that asked for notifications still gets them.
 
 import { isIOS } from "./platform";
@@ -79,7 +80,7 @@ export function needsAttention(health: PushHealth): boolean {
 /** Blocked-permission guidance; a page cannot re-prompt once permission is denied. */
 export function deniedGuidance(): string {
   return isIOS()
-    ? "Notifications are blocked. Turn them on in iOS Settings > Notifications > Agent of Empires."
+    ? `Notifications are blocked. Turn them on in iOS Settings > Notifications > ${APP_NAME}.`
     : "Notifications are blocked. Allow them in this site's browser settings.";
 }
 

@@ -38,7 +38,10 @@ test.describe("MCP servers", () => {
   });
 });
 
-test("MCP panel adds, edits, and deletes an AoE-owned server and never shows secrets", async ({ page, spawnServe }) => {
+test("MCP panel adds, edits, and deletes an Excalibur-owned server and never shows secrets", async ({
+  page,
+  spawnServe,
+}) => {
   // #3045
   const serve = await spawnServe({
     seedFn: ({ home }) =>
@@ -60,7 +63,7 @@ test("MCP panel adds, edits, and deletes an AoE-owned server and never shows sec
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
 
-  // Persisted: a fresh load still lists it as AoE-owned, with the secret name only.
+  // Persisted: a fresh load still lists it as Excalibur-owned, with the secret name only.
   await page.reload();
   const row = panel.getByText("fs", { exact: true });
   await expect(row).toBeVisible();
@@ -117,7 +120,7 @@ test("skills panel adopts, edits, creates, and deletes skills", async ({ page, s
   await expect(page.getByText("claude-user").first()).toBeVisible();
   await expect(content).toHaveAttribute("readonly", "");
 
-  await page.getByRole("button", { name: "Adopt into AoE" }).click();
+  await page.getByRole("button", { name: "Adopt into Excalibur" }).click();
   await expect(notice("adopted")).toBeVisible();
   await expect(content).not.toHaveAttribute("readonly");
   expect(readFileSync(join(serve.home, ".claude", "skills", "review", "SKILL.md"), "utf8")).toBe(original);

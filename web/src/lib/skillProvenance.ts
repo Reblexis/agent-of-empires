@@ -1,3 +1,4 @@
+import { APP_NAME } from "./brand";
 // Skill provenance shared by the skills manager, slash-command picker, and skill tool card.
 
 import type { SkillProvenance, SkillRoot, SkillsResponse } from "./api";
@@ -5,7 +6,7 @@ import type { SkillProvenance, SkillRoot, SkillsResponse } from "./api";
 /** "multiple" when a name is backed by more than one distinct source. */
 export type SkillSource = { kind: "single"; label: string; managed: boolean } | { kind: "multiple" };
 
-export const AOE_MANAGED_LABEL = "AoE";
+export const AOE_MANAGED_LABEL = APP_NAME;
 
 /** External skills use their root's label, falling back to the root id so a badge is never dropped. */
 export function labelForProvenance(provenance: SkillProvenance, roots: SkillRoot[]): string {

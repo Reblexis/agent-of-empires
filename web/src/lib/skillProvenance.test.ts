@@ -75,11 +75,11 @@ const index = buildSkillIndex(response);
 describe("resolveSkillSource", () => {
   it("resolves a command name to its provenance across single/ambiguous/unknown cases", () => {
     const cases: [string, ReturnType<typeof resolveSkillSource>][] = [
-      ["aoe-review", { kind: "single", label: "AoE", managed: true }],
+      ["aoe-review", { kind: "single", label: "Excalibur", managed: true }],
       ["review-dir", { kind: "single", label: "Claude", managed: false }],
       ["diverge-name", { kind: "single", label: "Claude", managed: false }],
       ["shared", { kind: "multiple" }],
-      ["dupkey", { kind: "single", label: "AoE", managed: true }],
+      ["dupkey", { kind: "single", label: "Excalibur", managed: true }],
       ["does-not-exist", null],
     ];
     for (const [name, expected] of cases) {
@@ -96,10 +96,14 @@ describe("resolveSkillSource", () => {
     const cases: Array<[string, unknown, string | null]> = [
       ["skills missing", {}, null],
       ["skills not an array", { skills: null, roots }, null],
-      ["roots missing", { skills: response.skills }, "AoE"],
-      ["roots not an array", { skills: response.skills, roots: "nope" }, "AoE"],
-      ["null member", { skills: [null, ...response.skills], roots }, "AoE"],
-      ["member without provenance", { skills: [{ directory: "x", name: "x" }, ...response.skills], roots }, "AoE"],
+      ["roots missing", { skills: response.skills }, "Excalibur"],
+      ["roots not an array", { skills: response.skills, roots: "nope" }, "Excalibur"],
+      ["null member", { skills: [null, ...response.skills], roots }, "Excalibur"],
+      [
+        "member without provenance",
+        { skills: [{ directory: "x", name: "x" }, ...response.skills], roots },
+        "Excalibur",
+      ],
     ];
     for (const [label, body, expected] of cases) {
       const built = buildSkillIndex(body as SkillsResponse);
@@ -109,9 +113,9 @@ describe("resolveSkillSource", () => {
 });
 
 describe("labelForProvenance", () => {
-  it("maps aoe-managed to 'AoE', a known root to its label, and an unknown root to the raw id", () => {
+  it("maps aoe-managed to 'Excalibur', a known root to its label, and an unknown root to the raw id", () => {
     const cases: [SkillProvenance, string][] = [
-      [{ kind: "aoe-managed" }, "AoE"],
+      [{ kind: "aoe-managed" }, "Excalibur"],
       [{ kind: "external", root: "claude-user" }, "Claude"],
       [{ kind: "external", root: "mystery-root" }, "mystery-root"],
     ];
@@ -122,7 +126,7 @@ describe("labelForProvenance", () => {
 });
 
 describe("badgeTone", () => {
-  it("brands only an unambiguously AoE-managed source", () => {
+  it("brands only an unambiguously Excalibur-managed source", () => {
     const cases: Array<[string, "neutral" | "primary"]> = [
       ["aoe-review", "primary"],
       ["review-dir", "neutral"],

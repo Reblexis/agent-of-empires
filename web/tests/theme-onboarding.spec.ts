@@ -121,7 +121,7 @@ test("theme onboarding: pick, persist, hand off to tour", async ({ page }) => {
   await page.goto("/");
 
   // The welcome modal appears first, with the available themes as options.
-  await expect(page.getByRole("heading", { name: "Welcome to Agent of Empires" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome to Excalibur" })).toBeVisible();
   // Desktop viewport (>= lg): the composer and diff preview panels flank the
   // picker so the user sees the chosen theme on representative surfaces.
   await expect(page.getByText("Composer")).toBeVisible();
@@ -137,7 +137,7 @@ test("theme onboarding: pick, persist, hand off to tour", async ({ page }) => {
 
   // Continue dismisses the modal and hands off to the tour.
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("heading", { name: "Welcome to Agent of Empires" })).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Welcome to Excalibur" })).toBeHidden();
   await expect(page.getByRole("alertdialog", { name: "Search and commands", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Skip tour", exact: true }).click();
   await expect.poll(() => handle.tourSeen).toBe(true);
@@ -148,7 +148,7 @@ test("theme onboarding: pick, persist, hand off to tour", async ({ page }) => {
   await page.reload();
   await expect(page.getByRole("button", { name: "Go to dashboard" })).toBeVisible();
   await expect.poll(() => datasetTheme(page)).toBe("dracula");
-  await expect(page.getByRole("heading", { name: "Welcome to Agent of Empires" })).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Welcome to Excalibur" })).toBeHidden();
   await expect(page.getByRole("alertdialog", { name: "Search and commands", exact: true })).toBeHidden();
 });
 
@@ -159,7 +159,7 @@ test("theme onboarding: Escape on the welcome skips the tour too", async ({ page
   });
   await page.goto("/");
 
-  const welcome = page.getByRole("heading", { name: "Welcome to Agent of Empires" });
+  const welcome = page.getByRole("heading", { name: "Welcome to Excalibur" });
   await expect(welcome).toBeVisible();
   await expect(page.getByText("Next: a short tour · Esc skips")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -178,5 +178,5 @@ test("theme onboarding: suppressed in automated sessions", async ({ page }) => {
   // modal must never appear and the dashboard must be reachable.
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Go to dashboard" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Welcome to Agent of Empires" })).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Welcome to Excalibur" })).toBeHidden();
 });

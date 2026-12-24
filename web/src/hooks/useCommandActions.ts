@@ -1,3 +1,4 @@
+import { APP_NAME } from "../lib/brand";
 import { useMemo } from "react";
 
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.platform);
@@ -193,7 +194,7 @@ export function useCommandActions({
 
     actions.push({
       id: "action:about",
-      title: "About Agent of Empires",
+      title: `About ${APP_NAME}`,
       group: "Actions",
       keywords: ["info", "version", "links", "github", "website"],
       perform: onOpenAbout,

@@ -72,9 +72,10 @@ self.addEventListener("push", (event) => {
     try {
       payload = event.data.json();
     } catch {
-      payload = { title: "Agent of Empires", body: event.data.text() };
+      payload = { title: APP_NAME, body: event.data.text() };
     }
   }
+  if (payload.tag === "aoe-test") payload.title = APP_NAME;
   // Retract path: a "clear" push closes a previously shown approval or
   // question notification once that request was handled on another device,
   // so a backgrounded phone or second computer stops showing a stale alert.
@@ -115,7 +116,7 @@ self.addEventListener("push", (event) => {
       (async () => {
         if (!(await mustShowNotification())) return;
         const staleTag = `${tag}:stale`;
-        await self.registration.showNotification(payload.title || "Agent of Empires", { tag: staleTag, silent: true });
+        await self.registration.showNotification(payload.title || APP_NAME, { tag: staleTag, silent: true });
         try {
           for (const n of await self.registration.getNotifications({ tag: staleTag })) n.close();
         } catch {
@@ -127,7 +128,7 @@ self.addEventListener("push", (event) => {
   }
   recordSeq(tag, payload.seq);
 
-  const title = payload.title || "Agent of Empires";
+  const title = payload.title || APP_NAME;
   const options = {
     body: payload.body || "",
     tag,

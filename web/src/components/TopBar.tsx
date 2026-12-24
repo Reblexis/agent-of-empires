@@ -1,3 +1,4 @@
+import { APP_NAME } from "../lib/brand";
 import { useMemo, useState } from "react";
 import { ArrowLeftRight } from "lucide-react";
 import type { SessionResponse, Workspace } from "../lib/types";
@@ -207,7 +208,7 @@ export function TopBar({
           {/* This zone matches the sidebar column, so a compact rail leaves no room for the wordmark next to the
              toggle and the logo: it would sit flush against the divider and read as clipped. */}
           <span className={`font-mono text-xs leading-none truncate ${hideWordmark ? "min-[660px]:hidden" : ""}`}>
-            aoe
+            {APP_NAME}
           </span>
         </button>
         {/* The left zone is content-sized unless the sidebar column is showing, so the chips are capped and hidden

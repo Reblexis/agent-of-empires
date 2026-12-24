@@ -1,6 +1,4 @@
 {
-  "name": "Agent of Empires",
-  "short_name": "AoE",
   "description": "AI agent session manager",
   "start_url": "/",
   "display": "standalone",

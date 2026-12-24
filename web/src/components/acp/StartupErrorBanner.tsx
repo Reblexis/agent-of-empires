@@ -1,3 +1,4 @@
+import { APP_NAME } from "../../lib/brand";
 import { useState } from "react";
 
 import { useRespawnSession } from "../../hooks/useRespawnSession";
@@ -12,7 +13,7 @@ function Remediation({ message }: { message: string }) {
       <>
         The adapter is installed but has no Claude credentials. Either set <Code>ANTHROPIC_API_KEY</Code> in the env
         that runs <Code>aoe serve</Code>, or run <Code>claude /login</Code> in a terminal to write credentials to{" "}
-        <Code>~/.claude</Code>, then restart aoe.
+        <Code>~/.claude</Code>, then restart {APP_NAME}.
       </>
     );
   }

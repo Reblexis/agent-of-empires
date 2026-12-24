@@ -6,7 +6,12 @@ test.describe("Top bar", () => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto("/");
     await expect(page.getByRole("button", { name: "Toggle sidebar" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Go to dashboard" })).toBeVisible();
+    await expect(page).toHaveTitle("Excalibur");
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.json");
+    await expect(page.getByRole("button", { name: "Go to dashboard" })).toHaveText("Excalibur");
+    await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute("content", "Excalibur");
+    const manifest = await page.request.get("/manifest.json");
+    expect(await manifest.json()).toMatchObject({ name: "Excalibur", short_name: "Excalibur", start_url: "/" });
     await expect(page.getByRole("button", { name: "Open command palette" }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: "More options" })).toBeVisible();
     // No backend behind vite preview, so the connectivity badge shows.
@@ -18,18 +23,18 @@ test.describe("Top bar", () => {
     await page.goto("/");
     await page.getByRole("button", { name: "More options" }).click();
     await page.getByRole("menuitem", { name: "About" }).click();
-    await expect(page.getByRole("heading", { name: "Agent of Empires" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Excalibur" })).toBeVisible();
     await expect(page.getByRole("link", { name: /agent-of-empires\.com/i })).toBeVisible();
     await expect(page.getByRole("link", { name: /github\.com\/agent-of-empires/i })).toBeVisible();
     await expect(page.getByRole("link", { name: /@agentofempires/i })).toBeVisible();
 
     // Escape closes it; reopened, the header X closes it too.
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("heading", { name: "Agent of Empires" })).not.toBeVisible();
+    await expect(page.getByRole("heading", { name: "Excalibur" })).not.toBeVisible();
     await page.getByRole("button", { name: "More options" }).click();
     await page.getByRole("menuitem", { name: "About" }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByText("Agent of Empires")).toBeVisible();
+    await expect(dialog.getByText("Excalibur")).toBeVisible();
     await dialog.getByRole("button", { name: "Close" }).click();
     await expect(dialog).toBeHidden();
 

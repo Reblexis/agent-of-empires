@@ -1,3 +1,4 @@
+import { APP_NAME } from "../lib/brand";
 import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { TextMessagePartProvider } from "@assistant-ui/react";
@@ -281,7 +282,7 @@ export function SkillsManager({ readOnly = false }: { readOnly?: boolean } = {})
       () => adoptSkill(root, selected.directory),
       "Could not adopt skill.",
       async (result) => {
-        setNotice("Skill adopted into AoE's managed store.");
+        setNotice(`Skill adopted into ${APP_NAME}'s managed store.`);
         await load(`aoe-managed:${result.directory ?? selected.directory}`);
       },
     );
@@ -592,7 +593,7 @@ export function SkillsManager({ readOnly = false }: { readOnly?: boolean } = {})
                   </button>
                 ) : (
                   <p className="text-[11px] text-text-dim">
-                    External skills are read-only. Adopt this package to make an editable AoE-managed copy.
+                    External skills are read-only. Adopt this package to make an editable {APP_NAME}-managed copy.
                   </p>
                 )}
                 <div className="flex items-center gap-3">
@@ -634,7 +635,7 @@ export function SkillsManager({ readOnly = false }: { readOnly?: boolean } = {})
                       onClick={() => void adopt()}
                       className="h-8 cursor-pointer rounded-md bg-brand-600 px-3 text-[12px] font-semibold text-text-on-brand transition-colors duration-150 hover:bg-brand-500 disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      Adopt into AoE
+                      Adopt into {APP_NAME}
                     </button>
                   )}
                 </div>

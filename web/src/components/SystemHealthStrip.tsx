@@ -1,3 +1,4 @@
+import { APP_NAME } from "../lib/brand";
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import type { SystemHealth } from "../lib/api";
@@ -102,7 +103,7 @@ export function SystemHealthStrip({
           </div>
 
           {health.agents.length === 0 ? (
-            <div className="text-text-secondary">No running AoE agents</div>
+            <div className="text-text-secondary">No running {APP_NAME} agents</div>
           ) : (
             <table className="w-full tabular-nums">
               <thead className="text-text-secondary">

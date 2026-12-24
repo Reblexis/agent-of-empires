@@ -1,3 +1,4 @@
+import { APP_NAME } from "../lib/brand";
 import { useState, useRef, useEffect } from "react";
 import { login, loginStatus, loginWithPasskey, passkeysSupported } from "../lib/api";
 import { StrokeIcon } from "./icons";
@@ -65,7 +66,7 @@ export function LoginPage({ onSuccess }: Props) {
           {/* Logo */}
           <div className="flex items-center justify-center gap-2 mb-8">
             <img src="/icon-192.png" alt="" width="28" height="28" className="rounded-sm" />
-            <span className="font-mono text-lg text-text-primary tracking-tight">aoe</span>
+            <span className="font-mono text-lg text-text-primary tracking-tight">{APP_NAME}</span>
           </div>
 
           {/* Passphrase input */}

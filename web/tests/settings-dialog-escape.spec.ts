@@ -106,7 +106,7 @@ test("Escape cancels disabling the Web dashboard and keeps it enabled", async ({
 test("Escape still closes the global About dialog without leaving Settings", async ({ page }) => {
   await page.getByRole("button", { name: "More options", exact: true }).click();
   await page.getByRole("menuitem", { name: "About", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Agent of Empires", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Excalibur", exact: true });
   await expect(dialog).toBeVisible();
 
   await page.keyboard.press("Escape");

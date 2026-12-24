@@ -1,3 +1,4 @@
+import { APP_NAME } from "../lib/brand";
 import { useWebSettings } from "../hooks/useWebSettings";
 import { sessionMatchesActivity } from "../lib/sidebarActivity";
 import { useMemo } from "react";
@@ -120,14 +121,13 @@ export function Dashboard({
         </g>
       </svg>
       <div className="mb-1 text-center">
-        <p className="text-[11px] md:text-xs font-mono text-text-muted uppercase tracking-[0.2em]">agent of</p>
         <h1
           className="text-3xl md:text-5xl font-mono font-semibold text-brand-500 uppercase tracking-tight"
           style={{
             textShadow: AOE_BRAND_MARK_TEXT_SHADOW,
           }}
         >
-          empires
+          {APP_NAME}
         </h1>
       </div>
 

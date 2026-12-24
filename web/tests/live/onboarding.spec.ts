@@ -40,7 +40,7 @@ test("first-run tutorial: auto-launch, skip, persist, re-trigger", async ({ page
 
   await page.goto(serve.baseUrl);
   // #1834: the theme welcome shows first.
-  await expect(page.getByRole("heading", { name: "Welcome to Agent of Empires" })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("heading", { name: "Welcome to Excalibur" })).toBeVisible({ timeout: 10_000 });
   await page.getByRole("button", { name: "Continue" }).click();
 
   await expect(firstStep).toBeVisible({ timeout: 10_000 });
@@ -60,7 +60,7 @@ test("first-run tutorial: auto-launch, skip, persist, re-trigger", async ({ page
   await page.reload();
   await expect(page.getByRole("button", { name: "Go to dashboard" })).toBeVisible();
   await expect(firstStep).toBeHidden();
-  await expect(page.getByRole("heading", { name: "Welcome to Agent of Empires" })).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Welcome to Excalibur" })).toBeHidden();
 
   await openTopBarMenuItem(page, "Show tutorial");
   await expect(firstStep).toBeVisible({ timeout: 10_000 });
@@ -72,7 +72,7 @@ test("first-run tutorial: auto-launch, skip, persist, re-trigger", async ({ page
     ["Start a session"],
     ["Settings"],
     ["Worktrees keep sessions isolated", "/settings/worktree"],
-    ["Extend AoE with plugins", "/settings/plugins"],
+    ["Extend Excalibur with plugins", "/settings/plugins"],
     // #2631
     ["Set per-agent defaults", "/settings/structured-view"],
     ["Replay this tour any time", "/"],

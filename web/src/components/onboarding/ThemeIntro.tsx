@@ -1,3 +1,4 @@
+import { APP_NAME } from "../../lib/brand";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchThemes } from "../../lib/api";
 import { useThemeMutation } from "../../hooks/useThemeMutation";
@@ -121,7 +122,7 @@ export function ThemeIntro({ onDone, onSkipTour, tourFollows }: Props) {
           <div className="lg:flex-1 lg:min-w-[380px]">
             <div className="px-5 py-4 border-b border-surface-700">
               <h2 id="theme-intro-title" className="text-sm font-semibold text-text-bright">
-                Welcome to Agent of Empires
+                Welcome to {APP_NAME}
               </h2>
               <p className="mt-1 text-xs text-text-dim">
                 Run AI coding agents side by side, each in its own session. First, pick a look. It applies here and in

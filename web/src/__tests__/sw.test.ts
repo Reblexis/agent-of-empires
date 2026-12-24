@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import { APP_NAME } from "../lib/brand";
 
 import { describe, expect, it, vi } from "vitest";
 
-const swPath = fileURLToPath(new URL("../../public/sw.js", import.meta.url));
+const swPath = fileURLToPath(new URL("../../sw.js", import.meta.url));
 const swSource = readFileSync(swPath, "utf8");
 
 type Handler = (event: unknown) => void;
@@ -26,7 +27,7 @@ function loadSw() {
     clients: { matchAll, claim: vi.fn(), openWindow: vi.fn() },
     registration: { showNotification, getNotifications, pushManager: { getSubscription } },
   };
-  vm.runInNewContext(swSource, { self, URL, caches: { keys: vi.fn(), delete: vi.fn() } });
+  vm.runInNewContext(swSource, { self, URL, APP_NAME, caches: { keys: vi.fn(), delete: vi.fn() } });
   return { handlers, showNotification, getNotifications, matchAll, getSubscription };
 }
 

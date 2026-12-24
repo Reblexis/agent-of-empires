@@ -72,6 +72,7 @@ function renderTopBar(overrides: TopBarOverrides = {}) {
 describe("TopBar", () => {
   it("renders the DEV and offline badges independently", () => {
     const off = renderTopBar({ isDevBuild: false });
+    expect(off.getByLabelText("Go to dashboard").textContent).toBe("Excalibur");
     expect(off.queryByLabelText("Debug build")).toBeNull();
     expect(off.queryByText("DEV")).toBeNull();
     off.unmount();

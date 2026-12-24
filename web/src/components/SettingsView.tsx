@@ -1,3 +1,4 @@
+import { APP_NAME } from "../lib/brand";
 /* eslint-disable react-refresh/only-export-components */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useServerDown, OFFLINE_TITLE } from "../lib/connectionState";
@@ -616,7 +617,7 @@ export function SettingsView({
             focusRequest={focusRequest}
             values={settings?.logging ?? {}}
             onSaveField={sendSave}
-            advancedSubtitle="Sink and rotation; some fields require restarting aoe to take effect."
+            advancedSubtitle={`Sink and rotation; some fields require restarting ${APP_NAME} to take effect.`}
           />
         );
       case "logs":

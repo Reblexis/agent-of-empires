@@ -1,3 +1,4 @@
+import { APP_NAME } from "../lib/brand";
 import { useState, useRef, useEffect } from "react";
 import { saveToken } from "../lib/token";
 import { resetTokenExpired } from "../lib/fetchInterceptor";
@@ -66,7 +67,7 @@ export function TokenEntryPage({ onSuccess }: Props) {
           {/* Logo */}
           <div className="flex items-center justify-center gap-2 mb-6">
             <img src="/icon-192.png" alt="" width="28" height="28" className="rounded-sm" />
-            <span className="font-mono text-lg text-text-primary tracking-tight">aoe</span>
+            <span className="font-mono text-lg text-text-primary tracking-tight">{APP_NAME}</span>
           </div>
 
           {/* Explanation */}

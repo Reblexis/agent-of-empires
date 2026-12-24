@@ -102,7 +102,7 @@ describe("service-worker push toasts", () => {
     dispatchPush({ type: "aoe-push", payload: { title: "Heads up", session_id: "s2" } });
     expect(screen.getByText("Heads up")).toBeTruthy();
     dispatchPush({ type: "aoe-push", payload: { body: "just a body" } });
-    const toast = screen.getByText("Agent of Empires: just a body").closest("div");
+    const toast = screen.getByText("Excalibur: just a body").closest("div");
     expect(toast?.getAttribute("role")).toBe("status");
     expect(toast?.className).not.toContain("cursor-pointer");
   });

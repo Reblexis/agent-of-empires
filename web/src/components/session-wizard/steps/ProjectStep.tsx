@@ -1,3 +1,4 @@
+import { APP_NAME } from "../../../lib/brand";
 import { useState } from "react";
 import type { AgentInfo, ImportableSession, ProjectOverrides, SessionResponse } from "../../../lib/types";
 import { DirectoryBrowser } from "../../DirectoryBrowser";
@@ -134,8 +135,8 @@ export function ProjectStep({
       {!loading && activeTab === "scratch" && (
         <div className="space-y-3">
           <p className="text-sm text-text-muted">
-            Run the agent in a fresh scratch directory under your AoE app data folder. The folder is removed when you
-            delete the session.
+            Run the agent in a fresh scratch directory under your {APP_NAME} app data folder. The folder is removed when
+            you delete the session.
           </p>
           <button
             type="button"

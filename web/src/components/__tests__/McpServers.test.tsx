@@ -110,7 +110,7 @@ async function openConflictModal() {
 
 describe("McpServers conflict resolution", () => {
   it.each([
-    ["Keep AoE version", "aoe"],
+    ["Keep Excalibur version", "aoe"],
     ["Use native", "native"],
   ] as [string, "aoe" | "native"][])(
     "'%s' posts its winner with the fingerprint and reloads",
@@ -131,7 +131,7 @@ describe("McpServers conflict resolution", () => {
   ] as [McpResolveResult, RegExp][])("a %s result shows its notice", async (result, notice) => {
     resolveMcpConflict.mockResolvedValue(result);
     const dialog = await openConflictModal();
-    fireEvent.click(within(dialog).getByText("Keep AoE version"));
+    fireEvent.click(within(dialog).getByText("Keep Excalibur version"));
     expect(await screen.findByText(notice)).toBeTruthy();
   });
 
