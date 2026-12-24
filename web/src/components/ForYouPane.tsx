@@ -23,6 +23,8 @@ import {
   type ForAgentQueue,
 } from "../lib/api";
 import { usePastedImages, withImagePaths } from "../lib/usePastedImages";
+import { SpeakButton, SpeakingError, SpeakingRow } from "./Speaking";
+import { useSpeech } from "../hooks/useSpeech";
 import { PastedImageChips } from "./PastedImageChips";
 import { MissingInputNotice, OverdueNotice } from "./QueuedMessagesBand";
 import { collectForm, reviewForm, formDraftKey, readFormDraft, saveFormDraft } from "../lib/forYouForm";
@@ -382,6 +384,7 @@ function Item({
     setDraftState(text);
     onDraft(text);
   };
+  const speech = useSpeech(draft, setDraft);
   const box = useRef<HTMLTextAreaElement>(null);
   const coarse = useIsCoarsePointer();
   // The box grows with the answer, up to a third of the screen.
@@ -606,7 +609,9 @@ function Item({
           >
             <div className="min-w-0 flex-1 rounded-md border border-surface-700 bg-surface-950 transition-colors duration-200 ease-out focus-within:border-brand-600">
               <PastedImageChips images={pasted.images} onRemove={pasted.remove} />
-              <div className="flex items-end">
+              {speech.running && <SpeakingRow speech={speech} draft={draft} />}
+              <SpeakingError speech={speech} />
+              <div hidden={!!speech.running} className="flex items-end">
                 <PictureButton onFiles={pasted.add} disabled={busy} />
                 <textarea
                   ref={box}
@@ -626,12 +631,15 @@ function Item({
                   style={{ fontSize: "16px" }}
                   className="block max-h-[33vh] min-h-11 min-w-0 flex-1 resize-none rounded-md bg-transparent py-2.5 pr-3 leading-snug text-text-primary placeholder:text-text-dim focus:outline-none"
                 />
+                <SpeakButton speech={speech} at={() => box.current?.selectionEnd ?? draft.length} disabled={busy} />
               </div>
             </div>
             <button
               type="submit"
               onPointerDown={(e) => e.preventDefault()}
-              disabled={loading || busy || pasted.uploading || !(form || draft.trim() || pasted.ready)}
+              disabled={
+                loading || busy || !!speech.running || pasted.uploading || !(form || draft.trim() || pasted.ready)
+              }
               className="h-11 cursor-pointer rounded-md bg-brand-600 px-3 text-sm font-medium text-surface-950 disabled:opacity-50"
             >
               Send

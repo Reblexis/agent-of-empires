@@ -353,6 +353,34 @@ use for you from phone because itd have everything needed".
 - aoe never writes an answer card itself. A message no session answered stays
   Delivered.
 
+## Speaking
+
+The box of For you, every answer box and the Chat box have a microphone, on
+desktop and phone, when this machine has a dictation service set up.
+
+- **Tap the microphone and speak.** Words appear in the box as they are heard;
+  the ones still being heard are dimmer. **Stop** ends it and leaves the words
+  in the box, where the cursor was. You correct them and send. Speaking never
+  sends by itself.
+- **Cancel** (the cross) throws the spoken words away and keeps what the box
+  held before.
+- **When it breaks off**, the words heard so far stay in the box and a line
+  says what happened. Leaving the page stops the microphone.
+- **Where the sound goes.** From the page to this aoe server and on to the
+  dictation service, only between the two taps. aoe stores no sound and logs
+  no words.
+- One recording is at most ten minutes long.
+
+The service is read from `~/.config/ptt-dictate/config.json`: `host`,
+`ssh_user`, `ssh_key`, `port` and `token`. aoe opens one ssh connection per
+recording to that port on the host and speaks its WebSocket protocol there:
+16-bit mono sound at 24 kHz goes in, `{"text", "final"}` objects come back,
+and `end` finishes a recording. The token never reaches the browser. Without
+that file there is no microphone.
+
+- `GET /api/dictation` returns `{"available"}`.
+- `GET /api/dictation/ws` carries one recording. A read-only server refuses it.
+
 ## Where it shows
 
 The Global lane is hidden (Viktor, 18 Dec 2026: "for now let's hide global"):

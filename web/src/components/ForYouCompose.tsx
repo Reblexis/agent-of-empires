@@ -10,6 +10,8 @@ import {
 } from "../lib/forYouMessages";
 import { usePastedImages, withImagePaths } from "../lib/usePastedImages";
 import { PastedImageChips } from "./PastedImageChips";
+import { SpeakButton, SpeakingError, SpeakingRow } from "./Speaking";
+import { useSpeech } from "../hooks/useSpeech";
 
 /** Opens the phone's or the computer's picture picker. */
 export function PictureButton({ onFiles, disabled }: { onFiles: (files: File[]) => void; disabled?: boolean }) {
@@ -138,12 +140,13 @@ export function ForYouCompose({
   const [focused, setFocused] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const pasted = usePastedImages(to);
-  const open = !coarse || focused || draft !== "" || pasted.images.length > 0;
-  const title = sessions.find((s) => s.id === to)?.title ?? "this session";
   const edit = (text: string) => {
     setDraft(text);
     saveWriteDraft(to, text);
   };
+  const speech = useSpeech(draft, edit);
+  const open = !coarse || focused || !!speech.running || draft !== "" || pasted.images.length > 0;
+  const title = sessions.find((s) => s.id === to)?.title ?? "this session";
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -164,7 +167,10 @@ export function ForYouCompose({
         e.preventDefault();
         send();
       }}
-      onFocus={() => setFocused(true)}
+      // Only the text opens the box: opening on a button's focus would move that button from under the tap.
+      onFocus={(e) => {
+        if ((e.target as EventTarget) instanceof HTMLTextAreaElement) setFocused(true);
+      }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
       }}
@@ -188,7 +194,9 @@ export function ForYouCompose({
         </label>
       )}
       <PastedImageChips images={pasted.images} onRemove={pasted.remove} />
-      <div className={open ? "flex flex-wrap items-center" : "flex items-center"}>
+      {speech.running && <SpeakingRow speech={speech} draft={draft} />}
+      <SpeakingError speech={speech} />
+      <div hidden={!!speech.running} className={open ? "flex flex-wrap items-center" : "flex items-center"}>
         <textarea
           ref={box}
           aria-label="Write to a session"
@@ -206,13 +214,16 @@ export function ForYouCompose({
           className={`block max-h-[33vh] min-h-11 resize-none bg-transparent px-3 py-2.5 leading-snug text-text-primary placeholder:text-text-dim focus:outline-none ${open ? "w-full" : "order-2 min-w-0 flex-1 pl-0"}`}
         />
         <PictureButton onFiles={pasted.add} />
+        <span className={open ? "ml-auto" : "order-3"}>
+          <SpeakButton speech={speech} at={() => box.current?.selectionEnd ?? draft.length} />
+        </span>
         {open && (
           <button
             type="submit"
             aria-label="Send"
             disabled={!ready}
             onPointerDown={(e) => e.preventDefault()}
-            className="my-1 mr-1.5 ml-auto grid size-10 cursor-pointer place-items-center rounded-full bg-brand-600 text-surface-950 disabled:opacity-40"
+            className="my-1 mr-1.5 grid size-10 cursor-pointer place-items-center rounded-full bg-brand-600 text-surface-950 disabled:opacity-40"
           >
             <ArrowUp size={19} aria-hidden />
           </button>

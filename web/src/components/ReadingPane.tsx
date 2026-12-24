@@ -27,6 +27,8 @@ import {
 import { fuzzyFilter, useFilesIndex } from "./acp/useFilesIndex";
 import { useMobileKeyboard } from "../hooks/useMobileKeyboard";
 import { imagesOf, usePastedImages, withImagePaths } from "../lib/usePastedImages";
+import { SpeakButton, SpeakingError, SpeakingRow } from "./Speaking";
+import { useSpeech } from "../hooks/useSpeech";
 import { PastedImageChips } from "./PastedImageChips";
 import { readingBoxOf, type ReadingBox } from "../lib/readingBox";
 
@@ -258,6 +260,7 @@ export function ReadingPane({
     },
     [draftKey],
   );
+  const speech = useSpeech(draft, edit);
   const [busy, setBusy] = useState<"send" | null>(null);
   const pasted = usePastedImages(sessionId);
   const { keyboardHeight } = useMobileKeyboard();
@@ -672,7 +675,10 @@ export function ReadingPane({
               }}
             />
           )}
+          {speech.running && <SpeakingRow speech={speech} draft={draft} />}
+          <SpeakingError speech={speech} />
           <textarea
+            hidden={!!speech.running}
             ref={field}
             aria-label="Message"
             value={draft}
@@ -725,7 +731,7 @@ export function ReadingPane({
             }}
             className="block [field-sizing:content] min-h-[calc(2lh+0.25rem)] max-h-[min(7lh,22dvh)] w-full resize-none overflow-y-auto bg-transparent px-1.5 py-0.5 text-sm max-[660px]:text-base placeholder:text-text-dim focus:outline-none"
           />
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <div hidden={!!speech.running} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <input
               ref={fileRef}
               type="file"
@@ -850,6 +856,11 @@ export function ReadingPane({
                 </div>
               </details>
             )}
+            <SpeakButton
+              speech={speech}
+              at={() => field.current?.selectionEnd ?? draft.length}
+              disabled={!!busy || readOnly}
+            />
             <button
               type="button"
               className="min-h-8 rounded-md bg-surface-700 px-2 text-xs disabled:opacity-40"
