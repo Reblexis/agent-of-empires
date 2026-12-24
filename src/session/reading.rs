@@ -126,6 +126,9 @@ pub struct ChatMessage {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ChatTool {
     pub name: String,
+    /// The command, file or task the call names, on one line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
     pub result: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diff: Option<String>,
@@ -133,6 +136,156 @@ pub struct ChatTool {
     pub child: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
+}
+
+/// A question Codex asked with its question tool and has no answer to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Question {
+    pub call_id: String,
+    pub index: u64,
+    pub title: String,
+    pub options: Vec<String>,
+    /// Its turn is still open, so Codex's question view takes the answer.
+    pub live: bool,
+}
+
+const QUESTION_REPLY: &str = "send_user_message_question_reply";
+
+/// The answers in the reply Codex records for its question tool.
+fn question_replies(text: &str) -> Option<Vec<Value>> {
+    let body = text
+        .trim()
+        .strip_prefix(&format!("<{QUESTION_REPLY}>"))?
+        .strip_suffix(&format!("</{QUESTION_REPLY}>"))?;
+    serde_json::from_str(body).ok()
+}
+
+/// Unanswered Codex questions, gathered while reading backwards.
+#[derive(Default)]
+struct Questions {
+    answered: std::collections::HashSet<(String, u64)>,
+    spoke: bool,
+    open: Vec<Question>,
+}
+
+impl Questions {
+    fn observe(&mut self, item: &Value, turn_over: bool) {
+        if item["type"] == "message" && item["role"] == "user" {
+            for text in item["content"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|part| part["text"].as_str())
+            {
+                let Some(replies) = question_replies(text) else {
+                    self.spoke |= !is_harness_text(text);
+                    continue;
+                };
+                for reply in replies {
+                    let id = reply["questionItemId"]
+                        .as_str()
+                        .and_then(|id| serde_json::from_str::<(String, String, u64)>(id).ok());
+                    if let Some((_, call, index)) = id {
+                        self.answered.insert((call, index));
+                    }
+                }
+            }
+            return;
+        }
+        if item["type"] != "function_call"
+            || item["name"] != "request_user_input_async"
+            || (turn_over && self.spoke)
+        {
+            return;
+        }
+        let (Some(call), Some(args)) = (
+            item["call_id"].as_str(),
+            item["arguments"]
+                .as_str()
+                .and_then(|a| serde_json::from_str::<Value>(a).ok()),
+        ) else {
+            return;
+        };
+        let asked = args["questions"].as_array().into_iter().flatten();
+        for (index, question) in asked.enumerate().collect::<Vec<_>>().into_iter().rev() {
+            let index = index as u64;
+            let Some(title) = question["title"].as_str() else {
+                continue;
+            };
+            if self.answered.contains(&(call.to_owned(), index)) {
+                continue;
+            }
+            self.open.push(Question {
+                call_id: call.to_owned(),
+                index,
+                title: title.to_owned(),
+                options: question["options"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|o| o.as_str().map(str::to_owned))
+                    .collect(),
+                live: !turn_over,
+            });
+        }
+    }
+}
+
+/// What a tool call names as its object: a command, file, pattern or task.
+fn about(item: &Value) -> Option<String> {
+    let parsed;
+    let input = match item["type"].as_str()? {
+        "tool_use" => &item["input"],
+        "function_call" => {
+            parsed = serde_json::from_str::<Value>(item["arguments"].as_str()?).ok()?;
+            &parsed
+        }
+        _ => &item["input"],
+    };
+    let named = if let Some(script) = input.as_str() {
+        script_about(script)
+    } else {
+        [
+            "command",
+            "cmd",
+            "file_path",
+            "notebook_path",
+            "path",
+            "pattern",
+            "query",
+            "url",
+            "description",
+            "skill",
+            "task_name",
+        ]
+        .iter()
+        .find_map(|key| input[*key].as_str())
+        .map(str::to_owned)
+    }?;
+    let line = named.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!line.is_empty()).then(|| line.chars().take(200).collect())
+}
+
+/// The commands and patched files in a script Codex runs with its `exec` tool.
+fn script_about(script: &str) -> Option<String> {
+    static NAMED: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(concat!(
+            r#"\bcmd["']?\s*:\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`)"#,
+            r"|\*\*\* (?:Update|Add|Delete) File: ([^\n\\]+)"
+        ))
+        .expect("valid pattern")
+    });
+    let named: Vec<String> = NAMED
+        .captures_iter(script)
+        .filter_map(|c| (1..=4).find_map(|i| c.get(i)))
+        .map(|m| {
+            m.as_str()
+                .replace("\\n", " ")
+                .replace("\\\"", "\"")
+                .replace("\\'", "'")
+        })
+        .collect();
+    (!named.is_empty()).then(|| named.join("; "))
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -179,7 +332,13 @@ impl ChatInfo {
                     .map(str::to_owned);
             }
             if self.tokens.is_none() {
-                self.tokens = msg["usage"]["input_tokens"].as_u64();
+                // Input alone leaves out the cached part, nearly all of a long conversation.
+                self.tokens = msg["usage"]["input_tokens"].as_u64().map(|input| {
+                    ["cache_read_input_tokens", "cache_creation_input_tokens"]
+                        .iter()
+                        .filter_map(|part| msg["usage"][*part].as_u64())
+                        .fold(input, u64::saturating_add)
+                });
                 if self.tokens.is_some() {
                     self.measured_at = at();
                 }
@@ -395,6 +554,7 @@ impl Activity {
                     }
                     self.calls.push(ChatTool {
                         name: name.to_owned(),
+                        about: about(item),
                         result,
                         diff: detail.diff,
                         child: detail.child,
@@ -412,6 +572,7 @@ impl Activity {
 pub struct Reading {
     pub info: ChatInfo,
     pub messages: Vec<ChatMessage>,
+    pub questions: Vec<Question>,
     pub more: bool,
 }
 
@@ -424,6 +585,7 @@ pub fn read_tail(tool: &str, path: &Path, count: usize) -> Reading {
     let none = Reading {
         info: ChatInfo::default(),
         messages: Vec::new(),
+        questions: Vec::new(),
         more: false,
     };
     let Ok(mut file) = std::fs::File::open(path) else {
@@ -434,6 +596,7 @@ pub fn read_tail(tool: &str, path: &Path, count: usize) -> Reading {
     let mut found = Vec::new();
     let mut info = ChatInfo::default();
     let mut activity = Activity::default();
+    let mut questions = Questions::default();
     let mut carry: Vec<u8> = Vec::new();
     let mut end = len;
     while end > 0 && found.len() <= count {
@@ -490,6 +653,7 @@ pub fn read_tail(tool: &str, path: &Path, count: usize) -> Reading {
                 "codex" => {
                     if entry["type"] == "response_item" {
                         activity.observe(&entry["payload"]);
+                        questions.observe(&entry["payload"], info.turn_seen);
                     } else if entry["type"] == "event_msg" {
                         let payload = &entry["payload"];
                         let item = &payload["item"];
@@ -535,9 +699,11 @@ pub fn read_tail(tool: &str, path: &Path, count: usize) -> Reading {
     let more = found.len() > count;
     found.truncate(count);
     found.reverse();
+    questions.open.reverse();
     Reading {
         info,
         messages: found,
+        questions: questions.open,
         more,
     }
 }
@@ -713,6 +879,19 @@ fn codex_message(entry: &Value) -> Option<Message> {
     match payload.get("role").and_then(Value::as_str)? {
         "assistant" => message(Role::Assistant, texts("output_text")),
         "user" => {
+            if let Some(replies) = texts("input_text").into_iter().find_map(question_replies) {
+                let answers: Vec<String> = replies
+                    .iter()
+                    .filter_map(|r| {
+                        Some(format!(
+                            "{}\n{}",
+                            r["question"].as_str()?,
+                            r["answer"].as_str()?
+                        ))
+                    })
+                    .collect();
+                return message(Role::User, answers.iter().map(String::as_str).collect());
+            }
             let parts: Vec<&str> = texts("input_text")
                 .into_iter()
                 .map(unwrap_pasted)
@@ -870,6 +1049,69 @@ mod tests {
     }
 
     #[test]
+    fn a_tool_row_names_its_command_or_file_and_nothing_else() {
+        let claude = |input: Value| json!({"type":"tool_use","name":"X","input":input});
+        let exec = |input: &str| json!({"type":"custom_tool_call","name":"exec","input":input});
+        let long = "x".repeat(300);
+        let cases = [
+            (claude(json!({"command":"git status\n  -sb","description":"Show"})), Some("git status -sb")),
+            (claude(json!({"file_path":"/a/b.rs","new_string":"private"})), Some("/a/b.rs")),
+            (claude(json!({"new_string":"private"})), None),
+            (claude(json!({"command":long})), Some(&long[..200])),
+            (exec("let r=await tools.exec_command({cmd:\"echo \\\"hi\\\"\",shell:\"/bin/bash\"});text(r)"), Some("echo \"hi\"")),
+            (exec("tools.exec_command({cmd:`ls`});tools.exec_command({\"cmd\": 'pwd'})"), Some("ls; pwd")),
+            (exec("tools.apply_patch(`*** Begin Patch\n*** Update File: src/a.rs\n-private\n`)"), Some("src/a.rs")),
+            (exec("text(private)"), None),
+            (json!({"type":"function_call","name":"wait_agent","arguments":"{\"timeout_ms\":1}"}), None),
+        ];
+        for (item, expected) in cases {
+            assert_eq!(about(&item).as_deref(), expected, "{item}");
+        }
+    }
+
+    // Recorded by Codex 0.177.1 on 24 Dec 2026 (#2813).
+    #[test]
+    fn a_codex_question_stays_open_until_it_is_answered_or_the_talk_moves_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("chat.jsonl");
+        let user = |text: &str| json!({"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":text}]}});
+        let turn = |kind: &str| json!({"type":"event_msg","payload":{"type":kind,"turn_id":"t"}});
+        let ask = json!({"type":"response_item","payload":{"type":"function_call","name":"request_user_input_async","call_id":"c","arguments":"{\"questions\":[{\"title\":\"Which color?\",\"options\":[\"Red\",\"Blue\"]},{\"title\":\"Which size?\",\"options\":[\"Small\"]}]}"}});
+        let reply = user("<send_user_message_question_reply>\n[{\"answer\":\"Blue\",\"question\":\"Which color?\",\"questionItemId\":\"[\\\"request_user_input_async\\\",\\\"c\\\",0]\"}]\n</send_user_message_question_reply>");
+        let start = [user("ask me"), turn("task_started"), ask];
+        let cases = [
+            (vec![], vec![("Which color?", true), ("Which size?", true)]),
+            // A message sent meanwhile waits behind the question and answers nothing.
+            (
+                vec![user("Blue")],
+                vec![("Which color?", true), ("Which size?", true)],
+            ),
+            (vec![reply.clone()], vec![("Which size?", true)]),
+            (
+                vec![reply.clone(), turn("task_complete")],
+                vec![("Which size?", false)],
+            ),
+            (vec![turn("task_complete"), user("never mind")], vec![]),
+        ];
+        for (rest, expected) in cases {
+            let entries: Vec<Value> = start.iter().cloned().chain(rest).collect();
+            std::fs::write(&path, lines(&entries)).unwrap();
+            let read = read_tail("codex", &path, 10);
+            let open: Vec<_> = read
+                .questions
+                .iter()
+                .map(|q| (q.title.as_str(), q.live))
+                .collect();
+            assert_eq!(open, expected);
+        }
+        std::fs::write(&path, lines(&[reply])).unwrap();
+        assert_eq!(
+            read_tail("codex", &path, 10).messages[0].text,
+            "Which color?\nBlue"
+        );
+    }
+
+    #[test]
     fn only_completed_file_changes_count_as_applied_and_waits_match_the_child() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("chat.jsonl");
@@ -926,7 +1168,7 @@ mod tests {
                 "claude",
                 vec![
                     json!({"type":"user","message":{"content":"edit"}}),
-                    json!({"type":"assistant","timestamp":"2026-01-01T00:00:00Z","message":{"model":"demo","usage":{"input_tokens":25},"content":[{"type":"tool_use","id":"c","name":"Edit","input":{"new_string":"unverified"}}]}}),
+                    json!({"type":"assistant","timestamp":"2026-01-01T00:00:00Z","message":{"model":"demo","usage":{"input_tokens":2,"cache_read_input_tokens":20,"cache_creation_input_tokens":3},"content":[{"type":"tool_use","id":"c","name":"Edit","input":{"new_string":"unverified"}}]}}),
                     json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c","content":"ok"}]},"toolUseResult":{"filePath":"app.rs","structuredPatch":[{"oldStart":1,"newStart":1,"lines":["-old","+new"]}]}}),
                     json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Agent"}]}}),
                     json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"ok"}]},"toolUseResult":{"agentId":"child1","status":"completed"}}),

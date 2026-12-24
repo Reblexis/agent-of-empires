@@ -13,7 +13,7 @@ const coarse = vi.hoisted(() => ({ value: true }));
 vi.mock("../../hooks/useIsCoarsePointer", () => ({ useIsCoarsePointer: () => coarse.value }));
 
 const REPLY = "Fixed the bug.\n\n- one\n- two\n\n> **▶ NEEDS YOU**\n> Merge it?";
-let reading: { available: boolean; messages: { role: string; text: string }[]; more?: boolean };
+let reading: { available: boolean; fresh?: boolean; messages: { role: string; text: string }[]; more?: boolean };
 let fetchSpy: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
@@ -231,10 +231,73 @@ describe("which view a session opens in", () => {
     fireEvent.change(field, { target: { value: "continue" } });
     fireEvent.click(button);
     await screen.findByRole("alert");
-    expect(JSON.parse(posted("/interrupt-turn")[0]![1].body)).toEqual({ turn_id: "turn-1" });
+    expect(JSON.parse(posted("/interrupt-turn")[0]![1].body)).toEqual({});
     expect(posted("/stop")).toHaveLength(0);
     expect(posted("/send")).toHaveLength(0);
     expect(field.value).toBe("continue");
+  });
+
+  it("copies a reply as written and a code block as its code alone", async () => {
+    const writeText = vi.fn(async (_: string) => {});
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    const text = "**Run** this:\n\n```sh\nls -la\npwd\n```";
+    reading = { available: true, messages: [{ role: "assistant", text }] };
+    pane();
+    fireEvent.click(await screen.findByRole("button", { name: "Copy code" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy reply" }));
+    await screen.findAllByText("Copied");
+    expect(writeText.mock.calls.map(([copied]) => copied)).toEqual(["ls -la\npwd", text]);
+  });
+
+  it("Stop reaches a working Claude session once and says so when the screen does not confirm it", async () => {
+    render(<TerminalView session={{ ...session, tool: "claude", status: "Running" }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Stop unconfirmed.");
+    expect(posted("/interrupt-turn")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open Terminal" })).toBeTruthy();
+  });
+
+  it("a Codex question is answered in its own view, and by a message once its turn is over", async () => {
+    const asked = { call_id: "c", index: 0, title: "Which color?", options: ["Red", "Blue"], live: true };
+    let questions = [asked, { ...asked, index: 1, title: "Which size?", options: ["Small"] }];
+    fetchSpy.mockImplementation(async (url: string) => {
+      const body = url.includes("/reading") ? { ...reading, questions } : {};
+      const ok = !url.endsWith("/answer-question");
+      return { ok, status: ok ? 200 : 409, json: async () => body, text: async () => JSON.stringify(body) };
+    });
+    const view = pane();
+    await screen.findByText("1 of 2 questions");
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "my draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Blue" }));
+    await screen.findByText(/Answer it in Terminal/);
+    expect(JSON.parse(posted("/answer-question")[0]![1].body)).toEqual({ call_id: "c", index: 0, option: 1 });
+    expect(posted("/send")).toHaveLength(0);
+    view.unmount();
+
+    questions = [{ ...asked, live: false }];
+    pane();
+    fireEvent.change(await screen.findByLabelText("Another answer"), { target: { value: "Green" } });
+    fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+    await vi.waitFor(() => expect(posted("/send")).toHaveLength(1));
+    expect(JSON.parse(posted("/send")[0]![1].body).message).toBe("Which color?\nGreen");
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Message").value).toBe("my draft");
+  });
+
+  it("a new session takes its first message in Chat, and the waiting message survives a reload", async () => {
+    reading = { available: false, fresh: true, messages: [] };
+    const view = render(<TerminalView session={session} />);
+    await screen.findByText(/No messages yet/);
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "first words" } });
+    fireEvent.click(screen.getByTestId("reading-send"));
+    await screen.findByText("Sent");
+    view.unmount();
+    render(<TerminalView session={session} />);
+    expect(screen.getByTestId("reading-user").textContent).toBe("first words");
+    reading = { available: true, messages: [{ role: "user", text: "first words" }] };
+    await vi.waitFor(() => expect(screen.queryByText("Sent")).toBeNull(), { timeout: 5000 });
+    expect(screen.getAllByTestId("reading-user")).toHaveLength(1);
+    expect(screen.queryByTestId("live-terminal")).toBeNull();
   });
 
   it("stages during a question, reorders and edits unsent prompts, then sends one without losing the draft", async () => {
@@ -346,7 +409,7 @@ describe("which view a session opens in", () => {
               { name: "Edit", diff: "-old\n+new", status: "completed" },
               { name: "Agent", child: "child1", status: "completed" },
               { name: "Agent", child: "child2" },
-              { name: "Bash" },
+              { name: "Bash", about: "git status -sb" },
             ],
           },
         ],
@@ -362,7 +425,7 @@ describe("which view a session opens in", () => {
     expect(screen.getByText(/child1/).closest("details")?.open).toBe(false);
     expect(screen.getByText(/child1/).textContent).toBe("Child child1 · completed");
     expect(screen.getByText(/child2/).textContent).toBe("Child child2");
-    expect(screen.getByText("Bash").closest("summary")).toBeNull();
+    expect(screen.getByText("git status -sb").closest("summary")).toBeNull();
     expect(screen.getByText(/-old/).getAttribute("data-change")).toBe("removed");
     fireEvent.click(screen.getByLabelText(/Last turn used 25% of context/));
     expect(screen.getByText("Last turn · 25 of 100 context tokens (25%)")).toBeTruthy();

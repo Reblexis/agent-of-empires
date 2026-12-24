@@ -15,11 +15,16 @@ import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 
 import { ChatFollowUps } from "./ChatFollowUps";
+import { ChatQuestion } from "./ChatQuestion";
+import { CopyButton } from "./CopyButton";
 import { submissionId, useFollowUps, type FollowUp } from "../hooks/useFollowUps";
+import { usePendingSends } from "../hooks/usePendingSends";
 import {
-  interruptChatTurn,
+  answerChatQuestion,
+  stopChatTurn,
   fetchSkills,
   type ChatInfo,
+  type ChatQuestion as Question,
   getSessionReading,
   submitSessionMessage,
   type ReadingMessage,
@@ -73,7 +78,14 @@ const MD_COMPONENTS = {
     </a>
   ),
   pre: ({ children }: { children?: ReactNode }) => (
-    <pre className="my-2 overflow-x-auto rounded-md bg-surface-950 p-2 text-[13px]">{children}</pre>
+    <div className="relative my-2">
+      <pre className="overflow-x-auto rounded-md bg-surface-950 p-2 pr-10 text-[13px]">{children}</pre>
+      <CopyButton
+        text={textOf(children).replace(/\n$/, "")}
+        label="Copy code"
+        className="absolute right-0.5 top-0.5 bg-surface-950"
+      />
+    </div>
   ),
   table: ({ children }: { children?: ReactNode }) => (
     <div className="my-2 overflow-x-auto">
@@ -82,7 +94,12 @@ const MD_COMPONENTS = {
   ),
 };
 
+const INTERRUPTED = /^\[Request interrupted by user[^\]]*\]$/;
+
 function MessageView({ message }: { message: ReadingMessage }) {
+  if (message.role === "user" && INTERRUPTED.test(message.text)) {
+    return <p className="text-xs text-text-dim">Stopped</p>;
+  }
   if (message.role === "user") {
     return (
       <div
@@ -95,16 +112,27 @@ function MessageView({ message }: { message: ReadingMessage }) {
     );
   }
   return (
-    <div
-      data-quotable
-      data-testid="reading-assistant"
-      className="acp-markdown acp-markdown-body break-words leading-relaxed"
-    >
-      <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={MD_COMPONENTS}>
-        {message.text}
-      </ReactMarkdown>
+    <div className="group/reply">
+      <div
+        data-quotable
+        data-testid="reading-assistant"
+        className="acp-markdown acp-markdown-body break-words leading-relaxed"
+      >
+        <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={MD_COMPONENTS}>
+          {message.text}
+        </ReactMarkdown>
+      </div>
+      <CopyButton
+        text={message.text}
+        label="Copy reply"
+        className="-ml-2 opacity-0 focus-visible:opacity-100 group-hover/reply:opacity-100 pointer-coarse:opacity-100"
+      />
     </div>
   );
+}
+
+function ToolObject({ text }: { text: string }) {
+  return <span className="ml-2 font-mono font-normal text-text-secondary [overflow-wrap:anywhere]">{text}</span>;
 }
 
 function SkillMatches({ query, insert }: { query: string; insert: (name: string) => void }) {
@@ -183,12 +211,6 @@ function savedText(key: string) {
   }
 }
 
-interface Pending {
-  text: string;
-  status: string;
-  after: number;
-}
-
 export function ReadingPane({
   sessionId,
   active,
@@ -213,24 +235,26 @@ export function ReadingPane({
   const attempt = useRef<{ text: string; id: string; after: number } | null>(null);
   const queue = useFollowUps(sessionId);
   const [stopping, setStopping] = useState(false);
-  const [stopFailed, setStopFailed] = useState<string>();
+  const [stopFailed, setStopFailed] = useState(false);
   const stop = async () => {
-    const turn = info?.turn_id;
-    if (!turn || !active || !working || readOnly || stopping || tool !== "codex") return;
+    if (!active || !working || readOnly || stopping) return;
     setStopping(true);
-    const confirmed = await interruptChatTurn(sessionId, turn);
-    if (!confirmed) setStopFailed(turn);
+    setStopFailed((await stopChatTurn(sessionId)) !== "done");
     setStopping(false);
     refresh((n) => n + 1);
   };
   const [info, setInfo] = useState<ChatInfo>();
   const working = running || (idle && tool === "codex" && !!info?.turn_id);
+  if (!working && stopFailed) setStopFailed(false);
   const canSendNext = idle && !working && !waiting;
   const contextShare =
     info?.tokens != null && info.context != null && info.context > 0
       ? Math.round((100 * info.tokens) / info.context) + "%"
       : null;
-  const [pending, setPending] = useState<Pending[]>([]);
+  const [pending, setPending] = usePendingSends(sessionId);
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const [answering, setAnswering] = useState(false);
+  const [answerError, setAnswerError] = useState<{ to: Question; text: string } | null>(null);
   const [revision, refresh] = useState(0);
   const [messages, setMessages] = useState<ReadingMessage[] | null>(null);
   const draftKey = "aoe.chat." + sessionId;
@@ -366,9 +390,14 @@ export function ReadingPane({
       const reading = await getSessionReading(sessionId, signal, count, cursor);
       if (signal?.aborted) return;
       cursor = reading?.revision;
-      if (reading?.unchanged) return;
-      if (!reading?.available || !reading.messages?.length) return unavailableRef.current();
+      // A failed request says nothing about the conversation; the next one may work.
+      if (!reading || reading.unchanged) return;
+      if (!reading.available && !reading.fresh) return unavailableRef.current();
       setInfo(reading.info);
+      setQuestions((prev) => {
+        const next = reading.questions ?? [];
+        return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+      });
       const rows = reading.messages;
       confirmAttempt(rows);
       setMore(reading.more === true && rows.length < 2000);
@@ -400,7 +429,7 @@ export function ReadingPane({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [active, sessionId, count, revision]);
+  }, [active, sessionId, count, revision, setPending]);
 
   // Follow the conversation while the reader is at its end; leave them alone once they scroll up.
   useLayoutEffect(() => {
@@ -429,6 +458,32 @@ export function ReadingPane({
     if (!more || keepFromBottomRef.current != null || el.scrollTop > NEAR_TOP_PX) return;
     keepFromBottomRef.current = el.scrollHeight - el.scrollTop;
     setCount((c) => c + PAGE);
+  };
+
+  const question = readOnly ? undefined : questions[0];
+  const answer = async (choice: { option: number } | { text: string }) => {
+    if (!question || answering || !active) return;
+    setAnswering(true);
+    setAnswerError(null);
+    if (question.live) {
+      const outcome = await answerChatQuestion(sessionId, question, choice);
+      if (outcome !== "done")
+        setAnswerError({
+          to: question,
+          text: outcome === "refused" ? "Not answered. Answer it in Terminal." : "Answer unconfirmed. Check Terminal.",
+        });
+    } else {
+      // Codex closed the question with its turn, so the answer is a message that repeats it.
+      const text = question.title + "\n" + ("text" in choice ? choice.text : question.options[choice.option]);
+      const after = messages?.at(-1)?.offset ?? (messages?.length ?? 0) - 1;
+      const result = await submitSessionMessage(sessionId, text, submissionId());
+      if (result.error === null) {
+        setPending((list) => [...list, { text, status: result.status, after, at: Date.now() }]);
+        setQuestions((list) => list.slice(1));
+      } else setAnswerError({ to: question, text: "Not sent. " + result.error });
+    }
+    setAnswering(false);
+    refresh((n) => n + 1);
   };
 
   const deliveryUncertain = error?.startsWith("Delivery uncertain") === true;
@@ -470,7 +525,7 @@ export function ReadingPane({
       return;
     }
     attempt.current = null;
-    setPending((list) => [...list, { text, status: result.status, after }]);
+    setPending((list) => [...list, { text, status: result.status, after, at: Date.now() }]);
     if (item) queue.update(queue.items.slice(1));
     else {
       // The box stays open while the message is on its way; keep what was added to it since.
@@ -512,6 +567,9 @@ export function ReadingPane({
       >
         <div className={width + " space-y-4 pt-[22px] pb-2.5"}>
           {!messages && <p className="text-sm text-text-dim">Loading…</p>}
+          {messages?.length === 0 && !pending.length && (
+            <p className="text-sm text-text-dim">No messages yet. Write the first one below.</p>
+          )}
           {messages?.map((m, i) => {
             const next = messages[i + 1]?.role === "assistant" ? messages[i + 1]?.timestamp : undefined;
             const seconds = m.timestamp && next ? Math.floor((next - m.timestamp) / 1000) : 0;
@@ -526,15 +584,26 @@ export function ReadingPane({
                 {!!m.tools?.length && (
                   <details className="group mt-1.5 text-xs text-text-secondary">
                     <summary className="flex h-[33px] cursor-pointer items-center gap-1 border-b border-surface-700/60">
-                      {seconds > 0
-                        ? "Worked for " + (seconds >= 60 ? Math.floor(seconds / 60) + "m " : "") + (seconds % 60) + "s"
-                        : m.tools.length + " tool " + (m.tools.length === 1 ? "call" : "calls")}
-                      <ChevronRight size={14} className="group-open:rotate-90" />
+                      <span className="shrink-0">
+                        {seconds > 0
+                          ? "Worked for " +
+                            (seconds >= 60 ? Math.floor(seconds / 60) + "m " : "") +
+                            (seconds % 60) +
+                            "s"
+                          : m.tools.length + " tool " + (m.tools.length === 1 ? "call" : "calls")}
+                      </span>
+                      {working && i === messages.length - 1 && m.tools.at(-1)?.about && (
+                        <span className="min-w-0 truncate font-mono group-open:hidden">{m.tools.at(-1)?.about}</span>
+                      )}
+                      <ChevronRight size={14} className="shrink-0 group-open:rotate-90" />
                     </summary>
                     {m.tools.map((call, index) =>
                       call.child || call.status || call.diff || call.result ? (
                         <details key={index} className="mt-2 rounded-md bg-surface-800 p-3 [overflow-wrap:anywhere]">
-                          <summary className="cursor-pointer font-medium text-text-primary">{call.name}</summary>
+                          <summary className="cursor-pointer font-medium text-text-primary">
+                            {call.name}
+                            {call.about && <ToolObject text={call.about} />}
+                          </summary>
                           <div data-quotable className="max-h-64 overflow-auto">
                             {!call.child && call.status && <p>{call.status}</p>}
                             {call.child && (
@@ -579,6 +648,7 @@ export function ReadingPane({
                       ) : (
                         <p key={index} data-quotable className="mt-2">
                           {call.name}
+                          {call.about && <ToolObject text={call.about} />}
                         </p>
                       ),
                     )}
@@ -608,11 +678,22 @@ export function ReadingPane({
             {waiting ? "Respond in Terminal" : "Run commands in Terminal"}
           </button>
         )}
+        {question && (
+          <ChatQuestion
+            key={question.call_id + question.index}
+            question={question}
+            count={questions.length}
+            busy={answering}
+            error={answerError?.to === question ? answerError.text : null}
+            answer={(choice) => void answer(choice)}
+            onShowTerminal={onShowTerminal}
+          />
+        )}
         {working && (
           <div className="flex items-center gap-2 text-xs text-text-secondary">
             Working
-            {stopFailed && stopFailed === info?.turn_id && <span role="alert">Stop unconfirmed.</span>}
-            {tool === "codex" && !readOnly && info?.turn_id && stopFailed !== info.turn_id ? (
+            {stopFailed && <span role="alert">Stop unconfirmed.</span>}
+            {!readOnly && !stopFailed ? (
               <button
                 type="button"
                 disabled={stopping}
@@ -841,7 +922,9 @@ export function ReadingPane({
                     <p>
                       {contextShare
                         ? `Last turn · ${info.tokens} of ${info.context} context tokens (${contextShare})`
-                        : (tool === "claude" ? "Input tokens" : "Last turn tokens") + " · " + info.tokens}
+                        : (tool === "claude" ? "In context, tokens" : "Last turn tokens") +
+                          " · " +
+                          info.tokens.toLocaleString()}
                     </p>
                   )}
                   {info.weekly != null && <p>Weekly used · {info.weekly}%</p>}

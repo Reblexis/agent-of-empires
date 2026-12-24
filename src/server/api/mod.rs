@@ -55,8 +55,8 @@ pub use plugins::{
 };
 pub use projects::{create_project, delete_project, list_projects, update_project};
 pub use sessions::{
-    attach_session_project, create_session, create_session_progress, delete_session,
-    delete_workspace, ensure_container_terminal, ensure_session, ensure_terminal,
+    answer_question, attach_session_project, create_session, create_session_progress,
+    delete_session, delete_workspace, ensure_container_terminal, ensure_session, ensure_terminal,
     force_smart_rename, get_ask_page, get_for_agent, get_for_you, get_for_you_html,
     get_for_you_receipt, get_global_for_you, get_inbox_asks, get_inbox_log, get_recent_projects,
     get_session_forecast, get_session_reading, get_terminal_context, interrupt_turn, kill_terminal,

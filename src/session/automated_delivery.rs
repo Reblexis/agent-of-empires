@@ -155,28 +155,6 @@ pub(crate) async fn check_receipt(
     })
 }
 
-pub(crate) async fn interrupt_turn(instance: &Instance, turn_id: &str) -> Result<()> {
-    instance.ensure_startable()?;
-    if instance.tool != "codex" || instance.is_sandboxed() || instance.is_structured() {
-        bail!("Unsupported session");
-    }
-    let thread_id = instance
-        .agent_session_id
-        .as_deref()
-        .context("Missing recorded thread")?;
-    uuid::Uuid::parse_str(thread_id)?;
-    uuid::Uuid::parse_str(turn_id)?;
-    let packet = serde_json::json!({"sessionId":instance.id,"threadId":thread_id,"turnId":turn_id});
-    let receipt = invoke_native(instance, "--interrupt-turn", &packet).await?;
-    if receipt["threadId"] != thread_id
-        || receipt["turnId"] != turn_id
-        || receipt["status"] != "interrupted"
-    {
-        bail!("Turn interruption not confirmed");
-    }
-    Ok(())
-}
-
 async fn invoke_native(
     instance: &Instance,
     action: &str,

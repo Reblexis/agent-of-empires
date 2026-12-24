@@ -133,6 +133,13 @@ The header names the selected session. The workspace provides For you when
 its navigation is visible. Opening For you also keeps the chat draft.
 The mobile Chat shortcut returns from Terminal to the selected conversation.
 
+A new Claude or Codex session opens in Chat before its first message, with an
+empty conversation and the message box. The first message goes the same way as
+any other. Codex records its conversation only after that message, so the first
+one is typed into its empty input box; it is refused while that box holds a
+draft or a prompt is open. A sandboxed session, whose history Excalibur cannot
+read, opens in Terminal.
+
 Chat keeps unsent text per session in this tab across navigation and reload.
 On a phone, opening the keyboard keeps the newest message in view when you were
 at the end, and the box stays above the keyboard. Send and Queue leave the
@@ -146,10 +153,13 @@ Chat shows the latest 60 transcript messages, newest last. It follows new
 messages at the bottom. Scrolling to the top adds 60 older messages above
 the reader's position, up to 2,000. User messages wrap on the right.
 Assistant replies render Markdown and color closing boxes by state.
-Activity expands to show recorded tool names. Each tool with a recorded result
-opens independently to show the text matched by call ID.
+Activity expands to show recorded tool names, each with what it worked on: the
+command, file, pattern, address or task the call names, on one line and capped
+at 200 characters. A call that names none of these shows its name alone.
+Each tool with a recorded result opens independently to show the text matched
+by call ID.
 Results are plain text, capped at 2,000 characters each and 64,000 per reading.
-Tool arguments, binary content and unrelated results are excluded.
+Other tool arguments, binary content and unrelated results are excluded.
 Chat updates open activity as the session records results. It shows successful
 Claude edit hunks and completed Codex edits, additions and deletions. Failed or
 rejected changes never appear as applied. A child run shows its reported ID and
@@ -158,14 +168,25 @@ It never infers an applied edit from the requested change. Model, effort,
 token counts and usage limits show only values reported by the selected
 conversation, with the time of the reading. The model wraps. Usage expands
 below the controls and labels last-turn tokens as a share of the reported
-context window. Narrow composers keep the percentage inside Usage. **Stop** interrupts only the displayed Codex turn. It requires a writable
-terminal session, a declared native store, its verified thread and the same
-in-progress turn under the session lifecycle lock. When the dashboard says idle
-but Codex still reports an open turn, Stop verifies that turn with Codex
-and Send next stays unavailable. Both solid and hollow bullets on the Codex
-Working line indicate activity. A stale turn, unconfirmed
-outcome or unsupported client stays in Terminal. No stop sends keystrokes,
-stops the session or starts a process in its pane. Changing models uses Terminal. Chat follows changes to the recorded transcript while
+context window. Narrow composers keep the percentage inside Usage. Claude
+reports no window size, so Chat shows how many tokens its last reply had in
+context, cached ones included, and no share.
+Each reply and each code block has a copy button: a reply copies as the text
+the agent wrote, a code block as its code alone. 
+
+**Stop** works for Claude and Codex: it presses Escape once in the session's
+own terminal, as you would there. Under the session's input lock it first reads
+the screen again and presses nothing unless that screen shows the agent
+working, so an idle agent, an open prompt or a stopped session never receives
+the key. It never presses twice, because a second Escape can clear or edit
+text. A draft in the terminal's input box and the draft in Chat both stay, and
+a message already waiting in the agent stays with the agent. Chat then waits up
+to three seconds for the screen to stop showing work, and says "Stop
+unconfirmed" with a way to Terminal when it does not. Stop is offered while the
+session is working, also when the dashboard says idle but Codex still reports an
+open turn; Send next stays unavailable meanwhile. Read-only viewers get no Stop.
+
+Changing models uses Terminal. Chat follows changes to the recorded transcript while
 active. An unchanged transcript does not replace the displayed history.
 
 **Queue** stages a follow-up in this tab for this session, even while a
@@ -174,6 +195,17 @@ next** sends only the first item when idle, without changing the current
 draft. A failed submission stays in place. An uncertain submission keeps
 its delivery ID and cannot be edited or moved until reconciled. Native
 receipts are read-only. Nothing in the local queue sends automatically.
+
+**A question from Codex** (its question tool, with options) shows above the
+message box with its options and a field for another answer. Several questions
+show one at a time, in order. Answering uses the terminal's own question view:
+under the input lock Excalibur opens that view, checks that the screen shows
+this question and this option under the expected number, and only then picks it.
+On any mismatch it leaves the view without answering and says to answer in
+Terminal. The draft in the terminal stays. Codex closes a question when its turn
+ends; Chat keeps showing it until the next message, and the answer then goes as
+a normal message that repeats the question. An answer appears in the
+conversation with its question. Approvals and menus stay in Terminal.
 
 Select message or activity text to quote it beside the attachment button or from its menu.
 On narrow screens the shortcut temporarily takes the model label’s space.
@@ -192,8 +224,8 @@ Claude slash commands remain in Terminal.
 A reply, including any attached picture paths, goes through the session's
 existing send route once. A failed send keeps the draft. A retry of the same
 submission reuses its delivery ID. After an uncertain send, a new matching history entry clears the unchanged draft without resending it, even when history arrived before the receipt. A later edit is preserved. Queued and recorded Codex replies are
-distinguished until the message appears in history. Each history entry confirms only one submission, even when two replies are identical. Read-only viewers cannot
-send. Interactive prompts, approvals and slash commands use Terminal.
+distinguished until the message appears in history. A message that has not appeared yet stays visible across navigation and reload in the same tab, for up to a day. Each history entry confirms only one submission, even when two replies are identical. Read-only viewers cannot
+send. Approvals, menus and slash commands use Terminal.
 The Codex startup description of `/permissions` does not count as an approval, even when it wraps after a terminal resize.
 A Claude reply requires an empty input box so it cannot submit a terminal draft or choose a dialog option.
 An empty, unavailable or failed reading opens Terminal without changing the

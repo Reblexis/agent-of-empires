@@ -233,6 +233,15 @@ pub(crate) fn try_lock_deliverer(
 /// (`capture-pane -e`): the `❯` line between two `─` rules and every line
 /// below it up to the closing rule. Text drawn dim is Claude's placeholder.
 pub fn claude_input_box(capture: &str) -> InputBox {
+    input_box(capture, '❯')
+}
+
+/// Codex's input box: the same two rules around a `›` line.
+pub(crate) fn codex_input_box(capture: &str) -> InputBox {
+    input_box(capture, '›')
+}
+
+fn input_box(capture: &str, marker: char) -> InputBox {
     let lines: Vec<&str> = capture.lines().collect();
     let is_rule = |l: &str, top: bool| {
         let t = strip_escapes(l, true);
@@ -240,17 +249,16 @@ pub fn claude_input_box(capture: &str) -> InputBox {
         // A labelled line inside a multiline draft must never close the box.
         t.starts_with("───") && t.ends_with('─') && (top || t.chars().all(|c| c == '─'))
     };
-    let Some(start) = (1..lines.len())
-        .rev()
-        .find(|&i| strip_escapes(lines[i], true).starts_with('❯') && is_rule(lines[i - 1], true))
-    else {
+    let Some(start) = (1..lines.len()).rev().find(|&i| {
+        strip_escapes(lines[i], true).starts_with(marker) && is_rule(lines[i - 1], true)
+    }) else {
         return InputBox::NotFound;
     };
     let Some(end) = (start + 1..lines.len()).find(|&i| is_rule(lines[i], false)) else {
         return InputBox::NotFound;
     };
     let first = strip_escapes(lines[start], false);
-    let first = first.strip_prefix('❯').unwrap_or(&first);
+    let first = first.strip_prefix(marker).unwrap_or(&first);
     let rest = lines[start + 1..end]
         .iter()
         .map(|l| strip_escapes(l, false));
@@ -395,6 +403,21 @@ pub fn channel_event(item: &Queued) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_first_codex_message_sees_a_draft_and_ignores_the_placeholder() {
+        let screen = |text: &str| format!("  Tip\n──────\n› {text}\n──────\n  model\n");
+        for (capture, expected) in [
+            (
+                screen("\x1b[2mAsk Codex to do anything\x1b[0m"),
+                InputBox::Empty,
+            ),
+            (screen("half a draft"), InputBox::Draft),
+            ("› 1. Trust and continue\n".to_string(), InputBox::NotFound),
+        ] {
+            assert_eq!(codex_input_box(&capture), expected, "{capture}");
+        }
+    }
 
     /// 15 Dec 2026: #2546's utility refresh, asked again every 30 minutes
     /// while unanswered, piled up as one copy per ask and was typed into the

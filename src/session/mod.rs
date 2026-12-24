@@ -6,6 +6,7 @@ pub mod attach_project;
 pub(crate) mod automated_delivery;
 pub mod builder;
 pub(crate) mod capture;
+pub(crate) mod chat_keys;
 pub mod cityhall_bundle;
 pub mod civilizations;
 pub(crate) mod claim;
