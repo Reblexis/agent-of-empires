@@ -16,6 +16,7 @@ import remarkGfm from "remark-gfm";
 
 import { ChatFollowUps } from "./ChatFollowUps";
 import { ChatQuestion } from "./ChatQuestion";
+import { CopyButton } from "./CopyButton";
 import { submissionId, useFollowUps, type FollowUp } from "../hooks/useFollowUps";
 import { usePendingSends } from "../hooks/usePendingSends";
 import {
@@ -77,7 +78,14 @@ const MD_COMPONENTS = {
     </a>
   ),
   pre: ({ children }: { children?: ReactNode }) => (
-    <pre className="my-2 overflow-x-auto rounded-md bg-surface-950 p-2 text-[13px]">{children}</pre>
+    <div className="relative my-2">
+      <pre className="overflow-x-auto rounded-md bg-surface-950 p-2 pr-10 text-[13px]">{children}</pre>
+      <CopyButton
+        text={textOf(children).replace(/\n$/, "")}
+        label="Copy code"
+        className="absolute right-0.5 top-0.5 bg-surface-950"
+      />
+    </div>
   ),
   table: ({ children }: { children?: ReactNode }) => (
     <div className="my-2 overflow-x-auto">
@@ -104,14 +112,21 @@ function MessageView({ message }: { message: ReadingMessage }) {
     );
   }
   return (
-    <div
-      data-quotable
-      data-testid="reading-assistant"
-      className="acp-markdown acp-markdown-body break-words leading-relaxed"
-    >
-      <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={MD_COMPONENTS}>
-        {message.text}
-      </ReactMarkdown>
+    <div className="group/reply">
+      <div
+        data-quotable
+        data-testid="reading-assistant"
+        className="acp-markdown acp-markdown-body break-words leading-relaxed"
+      >
+        <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={MD_COMPONENTS}>
+          {message.text}
+        </ReactMarkdown>
+      </div>
+      <CopyButton
+        text={message.text}
+        label="Copy reply"
+        className="-ml-2 opacity-0 focus-visible:opacity-100 group-hover/reply:opacity-100 pointer-coarse:opacity-100"
+      />
     </div>
   );
 }
@@ -907,7 +922,9 @@ export function ReadingPane({
                     <p>
                       {contextShare
                         ? `Last turn · ${info.tokens} of ${info.context} context tokens (${contextShare})`
-                        : (tool === "claude" ? "Input tokens" : "Last turn tokens") + " · " + info.tokens}
+                        : (tool === "claude" ? "In context, tokens" : "Last turn tokens") +
+                          " · " +
+                          info.tokens.toLocaleString()}
                     </p>
                   )}
                   {info.weekly != null && <p>Weekly used · {info.weekly}%</p>}

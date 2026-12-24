@@ -237,6 +237,18 @@ describe("which view a session opens in", () => {
     expect(field.value).toBe("continue");
   });
 
+  it("copies a reply as written and a code block as its code alone", async () => {
+    const writeText = vi.fn(async (_: string) => {});
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    const text = "**Run** this:\n\n```sh\nls -la\npwd\n```";
+    reading = { available: true, messages: [{ role: "assistant", text }] };
+    pane();
+    fireEvent.click(await screen.findByRole("button", { name: "Copy code" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy reply" }));
+    await screen.findAllByText("Copied");
+    expect(writeText.mock.calls.map(([copied]) => copied)).toEqual(["ls -la\npwd", text]);
+  });
+
   it("Stop reaches a working Claude session once and says so when the screen does not confirm it", async () => {
     render(<TerminalView session={{ ...session, tool: "claude", status: "Running" }} />);
     fireEvent.click(await screen.findByRole("button", { name: "Stop" }));

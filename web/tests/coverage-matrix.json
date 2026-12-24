@@ -1124,6 +1124,7 @@
       "specs": ["src/components/__tests__/ReadingPane.test.tsx", "src/lib/readingBox.test.ts"],
       "components": [
         "web/src/components/ChatQuestion.tsx",
+        "web/src/components/CopyButton.tsx",
         "web/src/components/PhoneViewSwitch.tsx",
         "web/src/components/ChatFollowUps.tsx",
         "web/src/hooks/useFollowUps.ts",

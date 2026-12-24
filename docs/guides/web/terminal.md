@@ -168,7 +168,11 @@ It never infers an applied edit from the requested change. Model, effort,
 token counts and usage limits show only values reported by the selected
 conversation, with the time of the reading. The model wraps. Usage expands
 below the controls and labels last-turn tokens as a share of the reported
-context window. Narrow composers keep the percentage inside Usage. 
+context window. Narrow composers keep the percentage inside Usage. Claude
+reports no window size, so Chat shows how many tokens its last reply had in
+context, cached ones included, and no share.
+Each reply and each code block has a copy button: a reply copies as the text
+the agent wrote, a code block as its code alone. 
 
 **Stop** works for Claude and Codex: it presses Escape once in the session's
 own terminal, as you would there. Under the session's input lock it first reads
