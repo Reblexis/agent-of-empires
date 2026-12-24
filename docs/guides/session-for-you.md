@@ -345,8 +345,8 @@ use for you from phone because itd have everything needed".
   `aoe session for-you add 5 --state info "<line>" --re 387 [--body-file <md>]`.
   The card shows your message on top and closes like any other card.
 - **One answer card per message.** A second `--re 387` updates that card while
-  it is open. It is not counted in a session's limit of one open card, and it
-  may be an info card when nothing is needed from you.
+  it is open. It is an info card when nothing
+  is needed from you.
 - aoe never writes an answer card itself. A message no session answered stays
   Delivered.
 
