@@ -314,6 +314,42 @@ a message from you naming the item: `Re "<line>": <answer>`.
   its box. Nothing is sent for you: Send delivers it as the answer to that
   item, Discard removes it.
 
+## Writing without a card
+
+For you has one box at its bottom, on desktop and phone, where you write
+anything, also when no card is open.
+
+Viktor, 2026-12-24: "adding support to for you on PC too to be able to enter
+anything not as a response to a prompt and then the idea is that I would just
+use for you from phone because itd have everything needed".
+
+- **Who it writes to.** The Assistant session by default; **To** picks another
+  one. On the phone one picker chooses both the session whose cards show and
+  the one the box writes to, and For you opens on the Assistant. On desktop
+  the open session's cards show as before and **To** stays as you left it.
+- **It never sends by itself.** Enter makes a new line on a touch screen and
+  sends on desktop, as in Chat. The draft is kept like an answer's draft, per
+  session. The box takes pictures as an answer box does.
+- **On the phone** the box is one row until you touch it or it holds a draft.
+  It gives way while you write in a card's own box, so one box shows at a time.
+- **How it arrives.** Like an answer: at once, never touching a terminal draft.
+  It carries a number from the session's own series, `For you #387: <text>`.
+- **Its state** shows on a row above the box with the words you sent. aoe keeps
+  it, so desktop and phone show the same:
+  - **Sent**: aoe has it and the session has not taken it yet.
+  - **Delivered**: it was handed to the session. This does not mean read.
+  - **Answered**: a card answers it; **Open** goes to that card.
+  - **Not sent**: it did not go out. The words are kept; **Try again** sends them.
+  - **Not confirmed**: it may have arrived. It is never sent again by itself.
+- **The answer is a card.** The session answers with
+  `aoe session for-you add 5 --state info "<line>" --re 387 [--body-file <md>]`.
+  The card shows your message on top and closes like any other card.
+- **One answer card per message.** A second `--re 387` updates that card while
+  it is open. It is not counted in a session's limit of one open card, and it
+  may be an info card when nothing is needed from you.
+- aoe never writes an answer card itself. A message no session answered stays
+  Delivered.
+
 ## Where it shows
 
 The Global lane is hidden (Viktor, 18 Dec 2026: "for now let's hide global"):
