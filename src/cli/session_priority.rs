@@ -224,6 +224,8 @@ fn add_for_you(
         global_override: None,
         closed: None,
         n: 0,
+        message: None,
+        re: None,
     };
     let reply = finished_reply(inst);
     let repeated = for_you::root().and_then(|root| {
