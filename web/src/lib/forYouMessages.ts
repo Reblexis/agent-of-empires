@@ -72,3 +72,28 @@ export function writeTarget(sessions: readonly WriteTarget[], openId: string | n
 }
 
 export const saveWriteTarget = (id: string) => safeSetItem(TO, id);
+
+/** Sessions the box can write to, the Assistant first: every shown one, and the open one even when it is hidden. */
+export function writeTargets(
+  sessions: readonly {
+    id: string;
+    title?: string;
+    profile: string;
+    archived_at?: string | null;
+    trashed_at?: string | null;
+    hidden_at?: string | null;
+  }[],
+  profile: string | undefined,
+  openId: string | null,
+): WriteTarget[] {
+  const targets = sessions
+    .filter(
+      (s) =>
+        s.title &&
+        (!profile || s.profile === profile) &&
+        (s.id === openId || !(s.archived_at || s.trashed_at || s.hidden_at)),
+    )
+    .map((s) => ({ id: s.id, title: s.title! }));
+  const assistant = assistantOf(targets);
+  return targets.sort((a, b) => Number(b === assistant) - Number(a === assistant));
+}

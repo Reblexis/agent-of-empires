@@ -330,6 +330,9 @@ use for you from phone because itd have everything needed".
 - **It never sends by itself.** Enter makes a new line on a touch screen and
   sends on desktop, as in Chat. The draft is kept like an answer's draft, per
   session. The box takes pictures as an answer box does.
+- **The phone's top row** shows the open session's name while For you is open.
+  Tap it to pick another session, the Assistant first. Cards read at 16 pixels
+  there, and leave out the session's name, which stands above them.
 - **On the phone** the box is one row until you touch it or it holds a draft.
   It gives way while you write in a card's own box, so one box shows at a time.
 - **How it arrives.** Like an answer: at once, never touching a terminal draft.

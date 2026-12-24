@@ -1,6 +1,6 @@
 import { APP_NAME } from "../lib/brand";
 import { useMemo, useState } from "react";
-import { ArrowLeftRight } from "lucide-react";
+import { ArrowLeftRight, ChevronDown } from "lucide-react";
 import type { SessionResponse, Workspace } from "../lib/types";
 import { PaletteTriggerPill } from "./PaletteTriggerPill";
 import { OverflowMenu, type OverflowItem } from "./OverflowMenu";
@@ -14,6 +14,7 @@ import type { AttentionBadgeColors } from "../lib/attentionBadgeColors";
 import { StrokeIcon } from "./icons";
 import { Tooltip } from "./Tooltip";
 import { createSession } from "../lib/api";
+import type { WriteTarget } from "../lib/forYouMessages";
 import { requestOpenSession } from "../lib/sessionRoute";
 import { reportError } from "../lib/toastBus";
 
@@ -53,6 +54,8 @@ interface Props {
    *  re-readable any time, like GIMP/DBeaver's Help menu entry. */
   onOpenTips: () => void;
   onGoDashboard: () => void;
+  /** On a phone in For you: the sessions to pick from. The open one's name then takes the wordmark's place. */
+  phoneSessions?: readonly WriteTarget[] | null;
   /** When true (desktop, sidebar open, not in a full-width settings/projects view), the header's left zone widens
    *  to match the sidebar column and the divider runs vertically through the header instead of a bottom border, so
    *  the top-left of the header reads as part of the sidebar. */
@@ -86,6 +89,7 @@ export function TopBar({
   isDevBuild,
   onOpenTips,
   onGoDashboard,
+  phoneSessions,
   sidebarColumnVisible,
   rightColumnVisible,
 }: Props) {
@@ -133,12 +137,13 @@ export function TopBar({
     }
   };
 
+  const picker = activeSession && phoneSessions;
   return (
     <header {...tourAnchor(TOUR_ANCHORS.topbar)} className="h-12 bg-surface-850 flex items-stretch shrink-0">
       {/* Left zone: widens to the sidebar column when it's visible so the divider runs vertically through the
          header instead of cutting across it; otherwise it keeps the shared bottom border like the rest. */}
       <div
-        className={`flex items-center gap-2 px-3 min-w-0 shrink-0 border-b border-surface-700/60 ${
+        className={`flex items-center gap-2 px-3 min-w-0 border-b border-surface-700/60 ${picker ? "" : "shrink-0"} ${
           sidebarColumnVisible
             ? "min-[660px]:w-[min(var(--aoe-sidebar-width),42vw)] min-[660px]:bg-surface-800 min-[660px]:border-b-0 min-[660px]:border-r"
             : ""
@@ -199,8 +204,29 @@ export function TopBar({
           {`${unreadCount} unread, ${waitingCount} waiting for your input`}
         </span>
 
+        {picker && (
+          <label className="relative flex h-11 min-w-0 items-center gap-1 text-text-primary">
+            <span aria-hidden className="look-display truncate text-[17px] font-semibold">
+              {activeSession.title}
+            </span>
+            <ChevronDown size={16} aria-hidden className="shrink-0 text-text-secondary" />
+            <select
+              aria-label="Session"
+              value={activeSession.id}
+              onChange={(e) => requestOpenSession(e.target.value)}
+              className="absolute inset-0 w-full cursor-pointer opacity-0"
+            >
+              {picker.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <button
           onClick={onGoDashboard}
+          hidden={!!picker}
           className="flex items-center gap-1.5 shrink-0 text-text-muted hover:text-text-secondary transition-colors cursor-pointer"
           aria-label="Go to dashboard"
         >
@@ -224,7 +250,7 @@ export function TopBar({
 
       {/* Center zone: palette trigger and plugin page buttons; carries the bottom border across the
           middle, between the two column-aligned zones. */}
-      <div className="flex-1 flex items-center px-3 min-w-0 border-b border-surface-700/60">
+      <div className={`flex-1 flex items-center px-3 border-b border-surface-700/60 ${picker ? "" : "min-w-0"}`}>
         <div className="flex-1 flex justify-center items-center gap-1 px-2">
           <PaletteTriggerPill onClick={onOpenPalette} />
           <PluginPageButtons />
