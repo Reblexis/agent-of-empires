@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { collapseCarriageReturns, hasAnsi, parseAnsi, stripAnsi, type AnsiStyle } from "./ansi";
+import { collapseCarriageReturns, hasAnsi, parseAnsi, stripAnsi, type AnsiStyle, ansi16 } from "./ansi";
 
 const ESC = String.fromCharCode(0x1b);
 const link = (url: string, text: string, terminator = `${ESC}\\`) =>
@@ -37,7 +37,7 @@ describe("parseAnsi", () => {
       "bold fg and reset",
       `${ESC}[0m${ESC}[01;34mApplications${ESC}[0m\nbin`,
       [
-        ["Applications", { bold: true, fg: "#2472c8" }],
+        ["Applications", { bold: true, fg: ansi16(4) }],
         ["\nbin", {}],
       ],
     ],
@@ -54,7 +54,7 @@ describe("parseAnsi", () => {
       "empty SGR as a reset",
       `${ESC}[31mred${ESC}[mreset`,
       [
-        ["red", { fg: "#cd3131" }],
+        ["red", { fg: ansi16(1) }],
         ["reset", {}],
       ],
     ],
@@ -78,20 +78,20 @@ describe("parseAnsi", () => {
       "fg/bg clears",
       `${ESC}[31;41;1mboth${ESC}[39mno-fg${ESC}[49mno-bg`,
       [
-        ["both", { fg: "#cd3131", bg: "#cd3131", bold: true }],
-        ["no-fg", { bg: "#cd3131", bold: true }],
+        ["both", { fg: ansi16(1), bg: ansi16(1), bold: true }],
+        ["no-fg", { bg: ansi16(1), bold: true }],
         ["no-bg", { bold: true }],
       ],
     ],
-    ["16-color background", `${ESC}[42mgreen-bg`, [["green-bg", { bg: "#0dbc79" }]]],
+    ["16-color background", `${ESC}[42mgreen-bg`, [["green-bg", { bg: ansi16(2) }]]],
     ["unsupported code 53", `${ESC}[53mtext`, [["text", {}]]],
-    ["low 256 index", `${ESC}[38;5;4mblue`, [["blue", { fg: "#2472c8" }]]],
+    ["low 256 index", `${ESC}[38;5;4mblue`, [["blue", { fg: ansi16(4) }]]],
     ["grayscale 232", `${ESC}[38;5;232mgray`, [["gray", { fg: "rgb(8, 8, 8)" }]]],
     ["grayscale 255", `${ESC}[38;5;255mlight`, [["light", { fg: "rgb(238, 238, 238)" }]]],
     ["256-color background", `${ESC}[48;5;82mbg`, [["bg", { bg: "rgb(51, 255, 0)" }]]],
     ["truecolor background", `${ESC}[48;2;1;2;3mtc`, [["tc", { bg: "rgb(1, 2, 3)" }]]],
     ["unknown extended mode", `${ESC}[38;9mnoop`, [["noop", {}]]],
-    ["missing 256 params", `${ESC}[38;5mfill`, [["fill", { fg: "#000000" }]]],
+    ["missing 256 params", `${ESC}[38;5mfill`, [["fill", { fg: ansi16(0) }]]],
     ["missing truecolor params", `${ESC}[38;2mfill`, [["fill", { fg: "rgb(0, 0, 0)" }]]],
   ])("%s", (_name, text, expected) => {
     expect(parseAnsi(text).map((s) => [s.text, s.style])).toEqual(expected);
@@ -112,7 +112,7 @@ describe("OSC 8 hyperlinks and other OSC sequences", () => {
     [
       "keeps SGR inside a link",
       link("https://x.com", `${ESC}[31mred link${ESC}[0m`),
-      [{ text: "red link", style: { fg: "#cd3131" }, url: "https://x.com" }],
+      [{ text: "red link", style: { fg: ansi16(1) }, url: "https://x.com" }],
     ],
     [
       "supports a BEL terminator",
@@ -134,15 +134,15 @@ describe("OSC 8 hyperlinks and other OSC sequences", () => {
       `Styled: ${ESC}[31m${ESC}]8;;https://example.com/red${ESC}\\red link${ESC}[39m${ESC}]8;;${ESC}\\`,
       [
         { text: "Styled: ", style: {} },
-        { text: "red link", style: { fg: "#cd3131" }, url: "https://example.com/red" },
+        { text: "red link", style: { fg: ansi16(1) }, url: "https://example.com/red" },
       ],
     ],
     [
       "keeps the link off trailing text",
       `${ESC}[32m${ESC}]8;;https://example.com${ESC}\\link${ESC}]8;;${ESC}\\ tail`,
       [
-        { text: "link", style: { fg: "#0dbc79" }, url: "https://example.com" },
-        { text: " tail", style: { fg: "#0dbc79" } },
+        { text: "link", style: { fg: ansi16(2) }, url: "https://example.com" },
+        { text: " tail", style: { fg: ansi16(2) } },
       ],
     ],
     [
@@ -178,5 +178,21 @@ describe("OSC 8 hyperlinks from the field", () => {
   it("stripAnsi removes OSC sequences too", () => {
     expect(stripAnsi(link("https://a.io", "text"))).toBe("text");
     expect(stripAnsi(`${ESC}]0;my title\x07visible`)).toBe("visible");
+  });
+});
+
+describe("basic colours and the dashboard look", () => {
+  it("paints a look variable with the standard colour as its fallback", () => {
+    const cases = [
+      ["\x1b[32mx", "fg", "var(--look-ansi-2, #0dbc79)"],
+      ["\x1b[92mx", "fg", "var(--look-ansi-10, #23d18b)"],
+      ["\x1b[41mx", "bg", "var(--look-ansi-1, #cd3131)"],
+      ["\x1b[38;5;4mx", "fg", "var(--look-ansi-4, #2472c8)"],
+      // Past the basic 16 the agent chose an exact colour; a look leaves it alone.
+      ["\x1b[38;5;196mx", "fg", "rgb(255, 0, 0)"],
+    ] as const;
+    for (const [text, slot, expected] of cases) {
+      expect(parseAnsi(text)[0]!.style[slot], JSON.stringify(text)).toBe(expected);
+    }
   });
 });

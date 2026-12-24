@@ -68,7 +68,7 @@ describe("LookSettings localStorage contract", () => {
 
     fireEvent.change(selects()[0]!, { target: { value: "charter" } });
     expect(readStored().look).toBe("charter");
-    expect(selects().map((s) => s.value)).toEqual(["charter", "auto"]);
+    expect(selects().map((s) => s.value)).toEqual(["charter", "day"]);
 
     fireEvent.change(selects()[1]!, { target: { value: "evening" } });
     expect(readStored().lookTone).toBe("evening");

@@ -45,11 +45,9 @@
     if (settings.look === "charter") {
       var hour = new Date().getHours();
       var tone =
-        settings.lookTone === "day" || settings.lookTone === "evening"
-          ? settings.lookTone
-          : hour >= 19 || hour < 7
-            ? "evening"
-            : "day";
+        settings.lookTone === "evening" || (settings.lookTone === "auto" && (hour >= 19 || hour < 7))
+          ? "evening"
+          : "day";
       document.documentElement.dataset.look = "charter";
       document.documentElement.dataset.lookTone = tone;
       document.documentElement.style.colorScheme = tone === "day" ? "light" : "dark";

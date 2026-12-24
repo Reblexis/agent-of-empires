@@ -16,8 +16,11 @@ export function normalizeLook(value: unknown): Look {
   return value === "charter" ? "charter" : "today";
 }
 
+/** Paper unless he asks otherwise: light type on a dark ground blurs for him (Viktor, 24 Dec 2026). */
+export const DEFAULT_LOOK_TONE: LookTonePref = "day";
+
 export function normalizeLookTonePref(value: unknown): LookTonePref {
-  return value === "day" || value === "evening" ? value : "auto";
+  return value === "auto" || value === "evening" || value === "day" ? value : DEFAULT_LOOK_TONE;
 }
 
 export function resolveLookTone(pref: LookTonePref, now: Date): LookTone {

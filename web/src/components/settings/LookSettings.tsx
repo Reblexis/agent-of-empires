@@ -21,12 +21,12 @@ export function LookSettings() {
       {settings.look === "charter" && (
         <SelectField
           label="Charter ground"
-          description="By the clock uses paper from 07:00 and the warm dark ground from 19:00."
+          description="Paper stays light all day. By the clock uses paper from 07:00 and the warm dark ground from 19:00."
           value={settings.lookTone}
           onChange={(v) => update({ lookTone: normalizeLookTonePref(v) })}
           options={[
-            { value: "auto", label: "By the clock" },
             { value: "day", label: "Paper" },
+            { value: "auto", label: "By the clock" },
             { value: "evening", label: "Evening" },
           ]}
         />

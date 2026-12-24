@@ -487,3 +487,32 @@ html[data-look="charter"] {
     transform: translateY(6px);
   }
 }
+
+/* The live terminal paints the 16 basic colours through --look-ansi-<i> (lib/ansi.ts). Only on the terminal's
+   own dark ground: tool output elsewhere keeps the standard colours. */
+html[data-look="charter"] [data-live-terminal] {
+  --look-ansi-0: var(--term-color-0);
+  --look-ansi-1: var(--term-color-1);
+  --look-ansi-2: var(--term-color-2);
+  --look-ansi-3: var(--term-color-3);
+  --look-ansi-4: var(--term-color-4);
+  --look-ansi-5: var(--term-color-5);
+  --look-ansi-6: var(--term-color-6);
+  --look-ansi-7: var(--term-color-7);
+  --look-ansi-8: var(--term-color-8);
+  --look-ansi-9: var(--term-color-9);
+  --look-ansi-10: var(--term-color-10);
+  --look-ansi-11: var(--term-color-11);
+  --look-ansi-12: var(--term-color-12);
+  --look-ansi-13: var(--term-color-13);
+  --look-ansi-14: var(--term-color-14);
+  --look-ansi-15: var(--term-color-15);
+}
+
+/* The session name in the phone's top row (#3352 marks it look-display look-name). */
+@media (max-width: 660px) {
+  html[data-look="charter"] .look-display.look-name {
+    font-size: 22px;
+    line-height: 28px;
+  }
+}

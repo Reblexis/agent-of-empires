@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyLook, currentLook, LOOK_CHANGED_EVENT, lookSyntax, normalizeLook, resolveLookTone } from "./look";
+import {
+  applyLook,
+  currentLook,
+  LOOK_CHANGED_EVENT,
+  lookSyntax,
+  normalizeLook,
+  normalizeLookTonePref,
+  resolveLookTone,
+} from "./look";
 
 const at = (hour: number) => new Date(2026, 11, 24, hour, 30);
 
@@ -18,6 +26,17 @@ describe("look", () => {
       [undefined, "today"],
     ] as const) {
       expect(normalizeLook(input), String(input)).toBe(expected);
+    }
+  });
+
+  it("the ground is paper unless a tone was chosen", () => {
+    for (const [input, expected] of [
+      [undefined, "day"],
+      ["dusk", "day"],
+      ["auto", "auto"],
+      ["evening", "evening"],
+    ] as const) {
+      expect(normalizeLookTonePref(input), String(input)).toBe(expected);
     }
   });
 

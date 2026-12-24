@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 
 import { DEFAULT_CONVERSATION_FONT_SIZE, normalizeConversationFontSize } from "../lib/conversationFontSize";
-import { normalizeLook, normalizeLookTonePref, type Look, type LookTonePref } from "../lib/look";
+import { DEFAULT_LOOK_TONE, normalizeLook, normalizeLookTonePref, type Look, type LookTonePref } from "../lib/look";
 import { DEFAULT_PERSISTENT_TERMINALS, normalizePersistentTerminalLimit } from "../lib/persistentTerminals";
 import { safeGetItem, safeSetItem } from "../lib/safeStorage";
 import { DEFAULT_TOOLBAR_KEYS, normalizeToolbarKeys, type ToolbarKeyId } from "../lib/terminalToolbarKeys";
@@ -33,7 +33,7 @@ export interface WebSettings {
   showArrowJoystick: boolean;
   /** Web-only restyle over the theme; "today" is the unchanged look. */
   look: Look;
-  /** Charter's ground: paper by day, warm dark in the evening, or by the clock. */
+  /** Charter's ground: paper (default), warm dark, or by the clock. */
   lookTone: LookTonePref;
 }
 
@@ -60,7 +60,7 @@ function getDefaults(): WebSettings {
     mobileToolbarKeys: [...DEFAULT_TOOLBAR_KEYS],
     showArrowJoystick: true,
     look: "today",
-    lookTone: "auto",
+    lookTone: DEFAULT_LOOK_TONE,
   };
 }
 
