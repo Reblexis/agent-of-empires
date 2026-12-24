@@ -25,6 +25,71 @@ html[data-look="charter"] {
     --look-focus: var(--color-brand-500);
   }
 
+  /* ---- Small text ---- */
+
+  /* He has astigmatism: thin or small type blurs, on a dark ground most of all. Nothing is set under 13 px, and
+     13 px gets weight 500 on a dark ground. The line keeps the 16 px it has today, so rows keep their height. */
+  --text-xs: 0.8125rem !important;
+  --text-xs--line-height: calc(1 / 0.8125) !important;
+
+  .text-\[9px\],
+  .text-\[9\.5px\],
+  .text-\[10px\],
+  .text-\[10\.5px\],
+  .text-\[11px\],
+  .text-\[11\.5px\],
+  .text-\[12px\],
+  .text-\[12\.5px\],
+  [cmdk-group-heading] {
+    font-size: 13px;
+  }
+
+  /* Six labelled buttons in a row: a short session name would leave them too narrow for their words. */
+  .fixed.shadow-lg:has([data-testid="sidebar-context-menu-notify-off"]) {
+    min-width: min(380px, 100vw - 16px);
+  }
+
+  @media (max-width: 660px) {
+    [data-testid="topbar-handoff"] {
+      padding-inline: 4px;
+    }
+  }
+
+  /* Makes room for the larger count beside the word "Trash". */
+  [data-testid="sidebar-trash-count"] {
+    padding-inline: 4px;
+  }
+
+  .acp-markdown :is(code, th, td) {
+    font-size: max(13px, 0.86em);
+  }
+
+  .acp-markdown pre code {
+    font-size: inherit;
+  }
+
+  /* Glyphs have the same width at 400 and 500, so the terminal keeps its columns. */
+  [data-live-terminal] {
+    font-weight: 500;
+  }
+
+  &[data-look-tone="evening"]
+    :is(
+      .text-xs,
+      .text-\[9px\],
+      .text-\[9\.5px\],
+      .text-\[10px\],
+      .text-\[10\.5px\],
+      .text-\[11px\],
+      .text-\[11\.5px\],
+      .text-\[12px\],
+      .text-\[12\.5px\],
+      .text-\[13px\],
+      [cmdk-group-heading]
+    ):not(.font-semibold, .font-bold) {
+    font-weight: 500;
+  }
+
   /* ---- Titles in the serif ---- */
 
   [data-testid="sidebar-axis-heading"],
@@ -514,5 +579,35 @@ html[data-look="charter"] [data-live-terminal] {
   html[data-look="charter"] .look-display.look-name {
     font-size: 22px;
     line-height: 28px;
+  }
+}
+
+/* The paper terminal (data-look-term="light", set only where relative colours work): the page's own paper and
+   ink, so the terminal and the reading pane beside it are one ground. */
+html[data-look="charter"][data-look-term="light"] {
+  --term-bg: #fbfbf7 !important;
+  --term-fg: #1b1b18 !important;
+  --term-cursor: #5b1d45 !important;
+  --term-selection-bg: rgba(91, 29, 69, 0.18) !important;
+  --look-term-dim: #59584f !important;
+}
+
+/* Every colour an agent chose is repeated as --tfg / --tbg on its span (TermRow) and re-valued here: text keeps
+   its hue and gets dark enough for at least 5.5:1 on the paper, a ground becomes a pale tint of its hue. */
+html[data-look="charter"][data-look-term="light"] [data-live-terminal] {
+  --look-term-dim-opacity: 1;
+
+  span[style*="--tfg"] {
+    color: oklch(from var(--tfg) min(l, 0.45) min(c, 0.16) h) !important;
+  }
+  span[style*="--tbg"] {
+    background-color: oklch(from var(--tbg) max(l, 0.9) min(c, 0.06) h) !important;
+  }
+  /* Dim text: a lighter ink, never a see-through one. */
+  span[style*="look-term-dim-opacity"]:not([data-live-cursor]) {
+    color: var(--look-term-dim) !important;
+  }
+  span[style*="look-term-dim-opacity"][style*="--tfg"] {
+    color: oklch(from var(--tfg) min(l, 0.51) min(c, 0.12) h) !important;
   }
 }

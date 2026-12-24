@@ -5,6 +5,7 @@ import {
   currentLook,
   LOOK_CHANGED_EVENT,
   lookSyntax,
+  lightTerminalApplies,
   normalizeLook,
   normalizeLookTonePref,
   resolveLookTone,
@@ -56,18 +57,40 @@ describe("look", () => {
   it("marks <html> for charter, clears it for today, and announces only real changes", () => {
     const heard = vi.fn();
     window.addEventListener(LOOK_CHANGED_EVENT, heard);
-    applyLook("charter", "auto", at(10));
+    applyLook("charter", "auto", "dark", at(10));
     expect(currentLook()).toEqual({ look: "charter", tone: "day" });
     expect(document.documentElement.style.colorScheme).toBe("light");
-    applyLook("charter", "auto", at(11));
+    applyLook("charter", "auto", "dark", at(11));
     expect(heard).toHaveBeenCalledTimes(1);
-    applyLook("charter", "auto", at(21));
+    applyLook("charter", "auto", "dark", at(21));
     expect(currentLook()).toEqual({ look: "charter", tone: "evening" });
-    applyLook("today", "auto", at(21));
+    applyLook("today", "auto", "dark", at(21));
     expect(document.documentElement.dataset.look).toBeUndefined();
     expect(document.documentElement.dataset.lookTone).toBeUndefined();
     expect(heard).toHaveBeenCalledTimes(3);
     window.removeEventListener(LOOK_CHANGED_EVENT, heard);
+  });
+
+  it("the paper terminal needs the paper ground and a browser that can re-value colours", () => {
+    const supports = vi.fn(() => true);
+    vi.stubGlobal("CSS", { supports });
+    const cases = [
+      ["light", "day", true, true],
+      ["light", "evening", true, false],
+      ["dark", "day", true, false],
+      // Without relative colours an agent's dark-ground colours would land on paper unchanged.
+      ["light", "day", false, false],
+    ] as const;
+    for (const [term, tone, canRevalue, expected] of cases) {
+      supports.mockReturnValue(canRevalue);
+      expect(lightTerminalApplies(term, tone), `${term}/${tone}/${canRevalue}`).toBe(expected);
+    }
+    supports.mockReturnValue(true);
+    applyLook("charter", "day", "light", at(21));
+    expect(document.documentElement.dataset.lookTerm).toBe("light");
+    applyLook("today", "day", "light", at(21));
+    expect(document.documentElement.dataset.lookTerm).toBeUndefined();
+    vi.unstubAllGlobals();
   });
 
   it("charter by day reads code on a light ground; today's look keeps the theme's syntax", () => {

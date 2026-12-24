@@ -12,17 +12,23 @@ import {
 } from "../../lib/liveTermLines";
 import { requestOpenSession } from "../../lib/sessionRoute";
 
+// `--tfg` / `--tbg` repeat a colour the agent chose, so a look's stylesheet can re-value it for another ground
+// without a re-render; the default text and ground carry none and follow the theme variables.
 function segStyle(style: AnsiStyle): CSSProperties | undefined {
-  const css: CSSProperties = {};
+  const css: CSSProperties & { "--tfg"?: string; "--tbg"?: string } = {};
   let fg = style.fg;
   let bg = style.bg;
+  if (style.inverse) [fg, bg] = [bg, fg];
+  if (fg) css["--tfg"] = fg;
+  if (bg) css["--tbg"] = bg;
   if (style.inverse) {
-    [fg, bg] = [bg ?? "var(--term-bg, #1c1c1f)", fg ?? "var(--term-fg, #e4e4e7)"];
+    fg ??= "var(--term-bg, #1c1c1f)";
+    bg ??= "var(--term-fg, #e4e4e7)";
   }
   if (fg) css.color = fg;
   if (bg) css.backgroundColor = bg;
   if (style.bold) css.fontWeight = 700;
-  if (style.dim) css.opacity = 0.6;
+  if (style.dim) css.opacity = "var(--look-term-dim-opacity, 0.6)";
   if (style.italic) css.fontStyle = "italic";
   if (style.underline) css.textDecoration = "underline";
   return Object.keys(css).length ? css : undefined;

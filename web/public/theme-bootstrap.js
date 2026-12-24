@@ -51,6 +51,9 @@
       document.documentElement.dataset.look = "charter";
       document.documentElement.dataset.lookTone = tone;
       document.documentElement.style.colorScheme = tone === "day" ? "light" : "dark";
+      if (settings.lookTerminal === "light" && tone === "day" && CSS.supports("color", "oklch(from red l c h)")) {
+        document.documentElement.dataset.lookTerm = "light";
+      }
     }
   } catch (_) {
     // Today's look.

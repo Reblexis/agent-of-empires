@@ -1,7 +1,15 @@
 import { useCallback, useSyncExternalStore } from "react";
 
 import { DEFAULT_CONVERSATION_FONT_SIZE, normalizeConversationFontSize } from "../lib/conversationFontSize";
-import { DEFAULT_LOOK_TONE, normalizeLook, normalizeLookTonePref, type Look, type LookTonePref } from "../lib/look";
+import {
+  DEFAULT_LOOK_TONE,
+  normalizeLook,
+  normalizeLookTerminal,
+  normalizeLookTonePref,
+  type Look,
+  type LookTerminal,
+  type LookTonePref,
+} from "../lib/look";
 import { DEFAULT_PERSISTENT_TERMINALS, normalizePersistentTerminalLimit } from "../lib/persistentTerminals";
 import { safeGetItem, safeSetItem } from "../lib/safeStorage";
 import { DEFAULT_TOOLBAR_KEYS, normalizeToolbarKeys, type ToolbarKeyId } from "../lib/terminalToolbarKeys";
@@ -35,6 +43,8 @@ export interface WebSettings {
   look: Look;
   /** Charter's ground: paper (default), warm dark, or by the clock. */
   lookTone: LookTonePref;
+  /** Charter by day: the live terminal on its own dark ground, or on paper. */
+  lookTerminal: LookTerminal;
 }
 
 function getDefaults(): WebSettings {
@@ -61,6 +71,7 @@ function getDefaults(): WebSettings {
     showArrowJoystick: true,
     look: "today",
     lookTone: DEFAULT_LOOK_TONE,
+    lookTerminal: "dark",
   };
 }
 
@@ -85,6 +96,7 @@ function normalizeSnapshot(settings: WebSettings & { paneDefaultsVersion?: numbe
     showArrowJoystick: normalizeBool(settings.showArrowJoystick, defaults.showArrowJoystick),
     look: normalizeLook(settings.look),
     lookTone: normalizeLookTonePref(settings.lookTone),
+    lookTerminal: normalizeLookTerminal(settings.lookTerminal),
     markdownPreview:
       settings.markdownPreview === "rendered" || settings.markdownPreview === "raw"
         ? settings.markdownPreview
