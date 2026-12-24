@@ -104,10 +104,10 @@ top bar, the start page, About, and the sign-in pages. The browser tab and the i
 | Status dots | breathe slowly, opacity 1 to 0.6, 2.4 s, ease in and out |
 | Reduced motion | no movement and no breathing |
 
-## Terminal: dark, day and evening
+## Terminal: dark by default
 
-The terminal stays dark. Agents paint their terminal output in fixed colours chosen for a dark ground, and
-a light ground would wash out exactly the text he reads most. Changing the 16 colours does not reach those.
+The terminal is dark unless "Light terminal" below is chosen. Agents paint their output in fixed colours made for a
+dark ground; a light ground alone would wash them out, so the light terminal re-values each of them.
 
 To make the step from paper to dark easy on the eyes, the ground is a soft warm charcoal and not black
 (foreground 12:1, not 17:1). It lies flush with the pane, without margin or radius, and keeps today's font,
@@ -132,6 +132,76 @@ columns.
 Code blocks in the chat and in cards are not a terminal: they are part of the page. By day they need the
 light Shiki theme (`github-light`), in the evening `github-dark`. The look chooses it (`lookSyntax` in
 `web/src/lib/look.ts`), because the server's theme would leave pale code on paper.
+
+## Light terminal
+
+A choice for the paper ground (`data-look-term="light"`): the terminal is a page like the rest. Dark text on
+paper blurs less for astigmatism, so its text goes back to weight 400. In the evening ground the terminal stays
+dark. Size, font and columns are the same as in the dark one.
+
+| Part | Value | Ratio |
+| --- | --- | --- |
+| Ground | `#fbfbf7`, a shade under pure page white, against glare | |
+| Text | `#1b1b18` | 16.6 |
+| Dim text | `--look-term-dim`, `#59584f` | 6.9 |
+| Cursor | `#5b1d45`, the letter in it takes the ground | 11.9 |
+| Selection | the cursor's purple at 16%, text keeps its colour | at least 4.9 |
+| Links | the colour the agent gave, underlined as today | at least 6.6 |
+
+The 16 colours have no values of their own here: those of the dark terminal go through the same rule as every
+other colour. The last two columns are the ratio on the ground and on the darkest tint a background can
+become (`#ffc4c3`).
+
+| Index | Name | On dark | On paper | On ground | On darkest tint |
+| --- | --- | --- | --- | --- | --- |
+| 0 | black | `#14120f` | `#14120f` | 18.0 | 12.4 |
+| 1 | red | `#ec8474` | `#892b20` | 8.3 | 5.7 |
+| 2 | green | `#86c497` | `#1d5b34` | 7.8 | 5.4 |
+| 3 | yellow, as dark amber | `#e6b363` | `#724500` | 7.9 | 5.5 |
+| 4 | blue | `#8fb8dc` | `#254b69` | 8.9 | 6.1 |
+| 5 | magenta | `#d6a0c0` | `#653854` | 9.0 | 6.2 |
+| 6 | cyan | `#86c0b8` | `#13504a` | 8.9 | 6.1 |
+| 7 | white, as dark ink | `#d6cebf` | `#363024` | 12.6 | 8.7 |
+| 8 | grey | `#a0978a` | `#4c4439` | 9.2 | 6.3 |
+| 9 | bright red | `#f49c8d` | `#813429` | 8.2 | 5.7 |
+| 10 | bright green | `#9dd4ac` | `#205533` | 8.4 | 5.8 |
+| 11 | bright yellow | `#f2c67e` | `#6d4700` | 7.9 | 5.4 |
+| 12 | bright blue | `#a9cbe8` | `#25425a` | 10.1 | 6.9 |
+| 13 | bright magenta | `#e4b9d2` | `#563449` | 10.2 | 7.0 |
+| 14 | bright cyan | `#9fd2ca` | `#164842` | 9.9 | 6.8 |
+| 15 | bright white, as full ink | `#fbf6ea` | `#232017` | 15.7 | 10.8 |
+
+### Colours an agent sends itself
+
+Claude Code and Codex send 256 or true colours made for a dark ground. Each is turned with one rule in OKLCH,
+which `look.css` writes as a CSS relative colour. `l` (0 to 1), `c` and `h` are those of the colour that was sent.
+
+| Case | Lightness | Chroma | Hue |
+| --- | --- | --- | --- |
+| Text | `min(0.43, l, 0.43 - 0.6 * max(0, l - 0.6) * max(0, 1 - c / 0.1))` | `min(c, 0.14)` | `h` |
+| Background | `0.985 - 0.12 * l` | `min(0.085, c * l)` | `h` |
+| Dim text with a colour | `0.45` | `min(c * 0.5, 0.06)` | `h` |
+
+- **Text.** Lightness 0.43 is the highest at which every hue still passes: 6.6:1 on the ground, 4.5:1 on the darkest
+  tint. Checked over the whole RGB cube in steps of 15. The last term turns greys around: white, the strongest
+  text on dark, becomes the darkest ink, and mid grey stays the weaker one. Colours keep their hue and skip it.
+- **Background.** Always a pale tint, so the text rule needs no knowledge of what lies under it. A stronger ground
+  gives a stronger tint: in a diff the changed word stays darker than its line.
+- **Inverse video.** Swap the two colours first, then apply the rules. With no colour given it is ink with ground-coloured
+  text, the one dark fill on the page.
+- **Dim.** Never opacity: on paper it drops under 4.5:1. Dim text loses its colour, not its contrast.
+- **Without relative colours** in the browser, the terminal keeps its dark ground.
+
+| Sent by Claude Code | On paper |
+| --- | --- |
+| Accent `#d77757` | `#872f0c`, 8.3 |
+| Success `#4eba65`, error `#ff6b80`, warning `#ffc107` | `#00631b` 7.2, `#8c2237` 8.4, `#724500` 7.9 |
+| Removed line `#7a2936`, word `#b3596b` | `#ffdee1`, `#ffd1da` |
+| Added line `#225c2b`, word `#38a660` | `#d8f1d9`, `#b7f1c5` |
+| Your message on `#373737` | `#ececec` |
+
+Measured in the dashboard on recorded screens of both agents (24 Dec 2026, PC width): the weakest text is 5.9:1 in
+Claude Code and 6.2:1 in Codex. Switching the terminal's ground moves nothing and sends no resize.
 
 ## Evening: a choice, not the default
 

@@ -582,32 +582,28 @@ html[data-look="charter"] [data-live-terminal] {
   }
 }
 
-/* The paper terminal (data-look-term="light", set only where relative colours work): the page's own paper and
-   ink, so the terminal and the reading pane beside it are one ground. */
-html[data-look="charter"][data-look-term="light"] {
-  --term-bg: #fbfbf7 !important;
-  --term-fg: #1b1b18 !important;
-  --term-cursor: #5b1d45 !important;
-  --term-selection-bg: rgba(91, 29, 69, 0.18) !important;
-  --look-term-dim: #59584f !important;
-}
-
-/* Every colour an agent chose is repeated as --tfg / --tbg on its span (TermRow) and re-valued here: text keeps
-   its hue and gets dark enough for at least 5.5:1 on the paper, a ground becomes a pale tint of its hue. */
+/* The paper terminal (data-look-term="light", set only where relative colours work). Every colour an agent chose is
+   repeated as --tfg / --tbg on its span (TermRow) and re-valued here: text keeps its hue and turns to ink, at least
+   6.6:1 on the paper and 4.5:1 on the darkest tint; a ground becomes a pale tint of its hue. The numbers are
+   explained in docs/development/look-charter.md, "Light terminal". */
 html[data-look="charter"][data-look-term="light"] [data-live-terminal] {
   --look-term-dim-opacity: 1;
 
+  font-weight: 400;
+
   span[style*="--tfg"] {
-    color: oklch(from var(--tfg) min(l, 0.45) min(c, 0.16) h) !important;
+    color: oklch(
+      from var(--tfg) min(0.43, l, calc(0.43 - 0.6 * max(0, l - 0.6) * max(0, 1 - c / 0.1))) min(c, 0.14) h
+    ) !important;
   }
   span[style*="--tbg"] {
-    background-color: oklch(from var(--tbg) max(l, 0.9) min(c, 0.06) h) !important;
+    background-color: oklch(from var(--tbg) calc(0.985 - 0.12 * l) min(0.085, c * l) h) !important;
   }
-  /* Dim text: a lighter ink, never a see-through one. */
+  /* Dim text: a greyer ink, never a see-through one. */
   span[style*="look-term-dim-opacity"]:not([data-live-cursor]) {
     color: var(--look-term-dim) !important;
   }
   span[style*="look-term-dim-opacity"][style*="--tfg"] {
-    color: oklch(from var(--tfg) min(l, 0.51) min(c, 0.12) h) !important;
+    color: oklch(from var(--tfg) 0.45 min(c * 0.5, 0.06) h) !important;
   }
 }
