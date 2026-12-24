@@ -38,4 +38,23 @@
   } catch (_) {
     // Quota / parse error; fall through to React-side fetch.
   }
+  // Mark the chosen look before first paint so its stylesheet applies at once.
+  // Mirrors resolveLookTone in src/lib/look.ts; useLook corrects any drift.
+  try {
+    var settings = JSON.parse(localStorage.getItem("aoe-web-settings") || "{}");
+    if (settings.look === "charter") {
+      var hour = new Date().getHours();
+      var tone =
+        settings.lookTone === "day" || settings.lookTone === "evening"
+          ? settings.lookTone
+          : hour >= 19 || hour < 7
+            ? "evening"
+            : "day";
+      document.documentElement.dataset.look = "charter";
+      document.documentElement.dataset.lookTone = tone;
+      document.documentElement.style.colorScheme = tone === "day" ? "light" : "dark";
+    }
+  } catch (_) {
+    // Today's look.
+  }
 })();

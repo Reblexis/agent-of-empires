@@ -1,0 +1,8 @@
+/* Structural rules a look needs beyond re-valued tokens. Every rule is keyed on
+   html[data-look], so today's look is untouched. Values come from the look's
+   token file (charter-tokens.css). */
+
+/* A headline set in the look's display face; a no-op in today's look. */
+html[data-look] .look-display {
+  font-family: var(--font-display, var(--font-sans));
+}

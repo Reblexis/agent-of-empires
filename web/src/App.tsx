@@ -44,6 +44,7 @@ import { useSidebarAxis, useSidebarSortMode } from "./hooks/useSidebarPrefs";
 import { repoGroupToSidebarGroup, type SidebarGroup } from "./lib/sidebarGroups";
 import { useProjects } from "./hooks/useProjects";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
+import { useLook } from "./hooks/useLook";
 import { useResolvedTheme } from "./hooks/useResolvedTheme";
 import type { ResolvedTheme } from "./lib/theme";
 import { getAttentionBadgeColors } from "./lib/attentionBadgeColors";
@@ -214,6 +215,7 @@ export default function App() {
   // paints the cached theme before hydration; this hook keeps it in
   // sync with the server's view.
   const resolvedTheme = useResolvedTheme();
+  useLook();
   const [loginRequired, setLoginRequired] = useState<boolean | null>(null);
   const [loginAuthenticated, setLoginAuthenticated] = useState(true);
   const [tokenExpired, setTokenExpired] = useState(false);
