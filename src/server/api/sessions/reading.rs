@@ -33,11 +33,18 @@ pub async fn get_session_reading(
             )
         })
     };
-    if !state.instances.read().await.iter().any(|i| i.id == id) {
+    let Some(readable) = state
+        .instances
+        .read()
+        .await
+        .iter()
+        .find(|i| i.id == id)
+        .map(|i| matches!(i.tool.as_str(), "claude" | "codex") && !i.is_sandboxed())
+    else {
         return session_not_found();
-    }
+    };
     let Some((tool, path, native)) = resolve().await else {
-        return Json(serde_json::json!({"available": false, "messages": [], "more": false}))
+        return Json(serde_json::json!({"available": false, "fresh": readable, "messages": [], "more": false}))
             .into_response();
     };
     let revision_of = || async {
@@ -83,6 +90,7 @@ pub async fn get_session_reading(
             "revision":revision,
             "info":reading.info,
             "messages": reading.messages,
+            "questions": reading.questions,
             "more": reading.more,
         }))
         .into_response(),

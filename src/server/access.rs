@@ -335,6 +335,7 @@ pub(super) const CITYHALL_MUTATION_DENY: &[(&str, &str)] = &[
     ("POST", "/api/sessions/{id}/terminal-context"),
     ("POST", "/api/sessions/{id}/ensure"),
     ("POST", "/api/sessions/{id}/interrupt-turn"),
+    ("POST", "/api/sessions/{id}/answer-question"),
     ("POST", "/api/sessions/{id}/send"),
     // The Inbox's page events; CityHall has no Inbox (docs/guides/session-inbox.md).
     ("POST", "/api/sessions/{id}/ask/events"),

@@ -171,7 +171,7 @@ below the controls and labels last-turn tokens as a share of the reported
 context window. Narrow composers keep the percentage inside Usage. 
 
 **Stop** works for Claude and Codex: it presses Escape once in the session's
-own terminal, as he would there. Under the session's input lock it first reads
+own terminal, as you would there. Under the session's input lock it first reads
 the screen again and presses nothing unless that screen shows the agent
 working, so an idle agent, an open prompt or a stopped session never receives
 the key. It never presses twice, because a second Escape can clear or edit

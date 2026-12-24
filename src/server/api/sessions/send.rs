@@ -125,7 +125,15 @@ pub(crate) async fn send_terminal_message_with_images(
         return Err(SendKeysError::Transient(Status::Waiting));
     }
 
-    if crate::session::automated_delivery::is_native_codex(&instance) {
+    // Codex records its conversation only after a first message, so that one is typed.
+    let first = chat
+        && prepared.images.is_empty()
+        && !instance
+            .agent_session_id
+            .as_deref()
+            .is_some_and(|sid| !sid.trim().is_empty());
+    let native = crate::session::automated_delivery::is_native_codex(&instance);
+    if native && !first {
         let paths = prepared.images.to_vec();
         let images = tokio::task::spawn_blocking(move || {
             paths
@@ -220,11 +228,16 @@ pub(crate) async fn send_terminal_message_with_images(
                 return Err(Box::new((inst_owned, outcome, err)));
             }
         };
-        if chat && tool == "claude" {
-            use crate::session::send_queue::{claude_input_box, InputBox};
+        if chat && (tool == "claude" || native) {
+            use crate::session::send_queue::{claude_input_box, codex_input_box, InputBox};
+            let input_box = if native {
+                codex_input_box
+            } else {
+                claude_input_box
+            };
             let empty = tmux_session
                 .capture_pane(0)
-                .is_ok_and(|pane| claude_input_box(&pane) == InputBox::Empty);
+                .is_ok_and(|pane| input_box(&pane) == InputBox::Empty);
             if !empty {
                 return Err(Box::new((
                     inst_owned,
@@ -759,25 +772,29 @@ pub async fn read_output(
 }
 
 #[derive(serde::Deserialize)]
-pub struct InterruptTurn {
-    turn_id: String,
+pub struct AnswerQuestion {
+    call_id: String,
+    index: u64,
+    option: Option<usize>,
+    text: Option<String>,
 }
 
-pub async fn interrupt_turn(
-    State(state): State<Arc<AppState>>,
-    Path(id): Path<String>,
-    Json(request): Json<InterruptTurn>,
+/// Press Chat's keys in one session's terminal, one caller at a time.
+async fn press_chat_keys(
+    state: &AppState,
+    id: &str,
+    press: impl FnOnce(crate::session::Instance) -> anyhow::Result<crate::session::chat_keys::Pressed>
+        + Send
+        + 'static,
 ) -> axum::response::Response {
+    use crate::session::chat_keys::Pressed;
     if state.read_only {
         return crate::server::api::read_only_response();
     }
-    if let Some(resp) = crate::server::api::cityhall_block(&state) {
+    if let Some(resp) = crate::server::api::cityhall_block(state) {
         return resp;
     }
-    if !state.instances.read().await.iter().any(|i| i.id == id) {
-        return session_not_found();
-    }
-    let lock = state.session_service.instance_lock(&id).await;
+    let lock = state.session_service.instance_lock(id).await;
     let _guard = lock.lock().await;
     let Some(instance) = state
         .instances
@@ -789,18 +806,73 @@ pub async fn interrupt_turn(
     else {
         return session_not_found();
     };
-    if matches!(instance.status, Status::Running | Status::Idle)
-        && crate::session::automated_delivery::interrupt_turn(&instance, &request.turn_id)
-            .await
-            .is_ok()
-    {
-        return Json(serde_json::json!({"interrupted":request.turn_id})).into_response();
-    }
+    let error = if instance.is_structured() {
+        "not_terminal"
+    } else {
+        match tokio::task::spawn_blocking(move || press(instance)).await {
+            Ok(Ok(Pressed::Done)) => {
+                return Json(serde_json::json!({"confirmed": true})).into_response()
+            }
+            Ok(Ok(Pressed::Unconfirmed)) => {
+                return Json(serde_json::json!({"confirmed": false})).into_response()
+            }
+            Ok(Ok(Pressed::Refused)) => "not_on_screen",
+            Ok(Err(e)) => {
+                tracing::warn!(target: "http.api.sessions", "chat keys for {id}: {e:#}");
+                "terminal_unavailable"
+            }
+            Err(e) => {
+                tracing::error!(target: "http.api.sessions", "chat keys panicked for {id}: {e}");
+                "internal"
+            }
+        }
+    };
     (
         StatusCode::CONFLICT,
-        Json(serde_json::json!({"error":"turn_unconfirmed"})),
+        Json(serde_json::json!({"error": error})),
     )
         .into_response()
+}
+
+/// Chat's Stop (docs/guides/web/terminal.md, "Chat").
+pub async fn interrupt_turn(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    press_chat_keys(&state, &id, |inst| crate::session::chat_keys::stop(&inst)).await
+}
+
+/// Answer a Codex question from Chat (docs/guides/web/terminal.md, "Chat").
+pub async fn answer_question(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(request): Json<AnswerQuestion>,
+) -> axum::response::Response {
+    let text = request.text.map(|mut text| {
+        crate::server::live_ws::strip_paste_escapes(&mut text);
+        text
+    });
+    if request.option.is_some() == text.as_ref().is_some_and(|t| !t.trim().is_empty()) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    press_chat_keys(&state, &id, move |inst| {
+        use crate::session::{chat_keys, reading};
+        let question = reading::transcript_of(&inst)
+            .map(|path| reading::read_tail(&inst.tool, &path, reading::DEFAULT_MESSAGES))
+            .and_then(|read| {
+                read.questions
+                    .into_iter()
+                    .find(|q| q.live && q.call_id == request.call_id && q.index == request.index)
+            });
+        let Some(question) = question else {
+            return Ok(chat_keys::Pressed::Refused);
+        };
+        let choice = request
+            .option
+            .ok_or_else(|| text.as_deref().unwrap_or_default());
+        chat_keys::answer(&inst, &question, choice)
+    })
+    .await
 }
 
 #[cfg(test)]
