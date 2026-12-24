@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
 import { DiffSettings } from "../DiffSettings";
+import { LookSettings } from "../LookSettings";
 import { PanelsSettings } from "../PanelsSettings";
 
 function readStored(): Record<string, unknown> {
@@ -56,5 +57,24 @@ describe("PanelsSettings localStorage contract", () => {
 
     fireEvent.click(diff!);
     expect(readStored().autoOpenDiffPane).toBe(false);
+  });
+});
+
+describe("LookSettings localStorage contract", () => {
+  it("defaults to today's look, and the ground picker shows only for Charter", () => {
+    const { container } = render(<LookSettings />);
+    const selects = () => Array.from(container.querySelectorAll("select")) as HTMLSelectElement[];
+    expect(selects().map((s) => s.value)).toEqual(["today"]);
+
+    fireEvent.change(selects()[0]!, { target: { value: "charter" } });
+    expect(readStored().look).toBe("charter");
+    expect(selects().map((s) => s.value)).toEqual(["charter", "day"]);
+
+    fireEvent.change(selects()[1]!, { target: { value: "evening" } });
+    expect(readStored().lookTone).toBe("evening");
+
+    fireEvent.change(selects()[0]!, { target: { value: "today" } });
+    expect(readStored().look).toBe("today");
+    expect(selects()).toHaveLength(1);
   });
 });

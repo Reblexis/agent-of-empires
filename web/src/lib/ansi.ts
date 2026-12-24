@@ -57,65 +57,45 @@ export function collapseCarriageReturns(text: string): string {
 }
 
 /** Standard 16-color palette (VS Code dark+ approximation). */
-const FG: Record<number, string> = {
-  30: "#000000",
-  31: "#cd3131",
-  32: "#0dbc79",
-  33: "#e5e510",
-  34: "#2472c8",
-  35: "#bc3fbc",
-  36: "#11a8cd",
-  37: "#e5e5e5",
-  90: "#666666",
-  91: "#f14c4c",
-  92: "#23d18b",
-  93: "#f5f543",
-  94: "#3b8eea",
-  95: "#d670d6",
-  96: "#29b8db",
-  97: "#ffffff",
-};
-const BG: Record<number, string> = {
-  40: "#000000",
-  41: "#cd3131",
-  42: "#0dbc79",
-  43: "#e5e510",
-  44: "#2472c8",
-  45: "#bc3fbc",
-  46: "#11a8cd",
-  47: "#e5e5e5",
-  100: "#666666",
-  101: "#f14c4c",
-  102: "#23d18b",
-  103: "#f5f543",
-  104: "#3b8eea",
-  105: "#d670d6",
-  106: "#29b8db",
-  107: "#ffffff",
-};
+const BASE16 = [
+  "#000000",
+  "#cd3131",
+  "#0dbc79",
+  "#e5e510",
+  "#2472c8",
+  "#bc3fbc",
+  "#11a8cd",
+  "#e5e5e5",
+  "#666666",
+  "#f14c4c",
+  "#23d18b",
+  "#f5f543",
+  "#3b8eea",
+  "#d670d6",
+  "#29b8db",
+  "#ffffff",
+];
+
+/** CSS colour of basic colour `i`. A dashboard look may re-value it through `--look-ansi-<i>` on the terminal's
+ *  ground; without a look the variable is unset and the standard colour paints. */
+export function ansi16(i: number): string {
+  return `var(--look-ansi-${i}, ${BASE16[i]})`;
+}
+
+/** SGR code to colour: `base` is 30 or 40 for the normal eight, `bright` 90 or 100 for the bright eight. */
+function sgrTable(base: number, bright: number): Record<number, string> {
+  const table: Record<number, string> = {};
+  for (let i = 0; i < 8; i++) {
+    table[base + i] = ansi16(i);
+    table[bright + i] = ansi16(i + 8);
+  }
+  return table;
+}
+const FG = sgrTable(30, 90);
+const BG = sgrTable(40, 100);
 
 function palette256(n: number): string {
-  if (n < 16) {
-    const ordered = [
-      FG[30],
-      FG[31],
-      FG[32],
-      FG[33],
-      FG[34],
-      FG[35],
-      FG[36],
-      FG[37],
-      FG[90],
-      FG[91],
-      FG[92],
-      FG[93],
-      FG[94],
-      FG[95],
-      FG[96],
-      FG[97],
-    ];
-    return ordered[n] ?? "#888888";
-  }
+  if (n < 16) return ansi16(n);
   if (n < 232) {
     const i = n - 16;
     const r = Math.floor(i / 36) * 51;
