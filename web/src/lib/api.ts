@@ -2309,18 +2309,29 @@ export async function getAskPage(id: string): Promise<string | null> {
   }
 }
 
-async function pressChatKeys(id: string, action: string, body: object): Promise<"done" | "unconfirmed" | "refused"> {
+interface PressedKeys {
+  outcome: "done" | "unconfirmed" | "refused";
+  returned?: string;
+}
+
+async function pressChatKeys(id: string, action: string, body: object): Promise<PressedKeys> {
   try {
     const result = await send(`/api/sessions/${encodeURIComponent(id)}/${action}`, jsonInit("POST", body));
-    if (!result.ok) return "refused";
-    return result.payload?.confirmed === true ? "done" : "unconfirmed";
+    if (!result.ok) return { outcome: "refused" };
+    return {
+      outcome: result.payload?.confirmed === true ? "done" : "unconfirmed",
+      returned: stringField(result.payload, "returned") ?? undefined,
+    };
   } catch {
-    return "unconfirmed";
+    return { outcome: "unconfirmed" };
   }
 }
 
-/** Chat's Stop: one Escape in the session's terminal. */
-export const stopChatTurn = (id: string) => pressChatKeys(id, "interrupt-turn", {});
+/**
+ * Chat's Stop: one Escape in the session's terminal. A Claude stopped before it answered gives the
+ * message back; when it is `sent`, the last one from this Chat, it comes back here as `returned`.
+ */
+export const stopChatTurn = (id: string, sent: string) => pressChatKeys(id, "interrupt-turn", { sent });
 
 export interface ChatQuestion {
   call_id: string;
@@ -2336,6 +2347,8 @@ export const answerChatQuestion = (id: string, question: ChatQuestion, choice: {
 
 export interface ChatInfo {
   turn_id?: string | null;
+  /** Codex's record says whether a turn is open; without it, unknown. */
+  turn_seen?: boolean;
   model?: string | null;
   effort?: string | null;
   tokens?: number | null;

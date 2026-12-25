@@ -187,8 +187,17 @@ text. A draft in the terminal's input box and the draft in Chat both stay, and
 a message already waiting in the agent stays with the agent. Chat then waits up
 to three seconds for the screen to show the interruption or no more work, and says "Stop
 unconfirmed" with a way to Terminal when it does not. Stop is offered while the
-session is working, also when the dashboard says idle but Codex still reports an
-open turn; Send next stays unavailable meanwhile. Read-only viewers get no Stop.
+session is working. For Codex its own record says whether a turn is open,
+whatever the dashboard's status says; Send next stays unavailable meanwhile. For
+Claude, after a confirmed Stop, Chat says "Stopped" until the status follows.
+Read-only viewers get no Stop.
+
+A Claude stopped before it answered puts the message back into its terminal's
+input box, where it would block the next one. When the box was empty before and
+now holds exactly the last message this Chat sent, letter for letter, Excalibur
+empties it and the message returns to Chat's box, unless something is written
+there. Any other text is somebody's draft and stays; sending then says to finish
+it in Terminal, with a button.
 
 Changing model or effort uses Terminal. When Chat offers it, it changes only the
 selected session (both agents' menus have that choice, the `s` key) and never the
@@ -235,7 +244,7 @@ distinguished until the message appears in history. A message that has not appea
 send. Approvals, menus and slash commands use Terminal.
 The Codex startup description of `/permissions` does not count as an approval, even when it wraps after a terminal resize.
 A Claude reply requires an empty input box so it cannot submit a terminal draft or choose a dialog option.
-Until a conversation is shown, a failed or unusable reading, or no answer for 8
+Until a conversation is shown, a failed or unusable reading, or no answer for 7
 seconds, opens Terminal without changing the browser preference. Once it is
 shown, a failed request keeps it on screen and the next one tries again. Unsupported agents and sandboxed sessions use Terminal.
 

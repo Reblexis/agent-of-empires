@@ -15,10 +15,12 @@ use crate::tmux::utils::strip_ansi;
 const POLL: Duration = Duration::from_millis(100);
 const DIGITS: [&str; 9] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Pressed {
     /// The screen confirms it.
     Done,
+    /// Stopped, and the agent gave this message back unanswered.
+    Returned(String),
     /// The key was pressed; the screen did not confirm it.
     Unconfirmed,
     /// Nothing was pressed that acts: the screen did not show what was expected.
@@ -37,15 +39,23 @@ fn working(tool: &str, capture: &str, reported_running: bool) -> bool {
     let screen = strip_ansi(capture);
     let lines: Vec<&str> = screen.lines().filter(|l| !l.trim().is_empty()).collect();
     match tool {
-        "codex" => lines
-            .iter()
-            .rev()
-            .take(24)
-            .take_while(|l| !l.trim_start().starts_with("Worked for "))
-            .any(|l| {
-                let l = l.trim_start();
-                l.starts_with(['•', '◦']) && l.contains("esc to interrupt")
-            }),
+        "codex" => {
+            // While it writes its answer, only the footer below the box says so.
+            lines
+                .iter()
+                .rev()
+                .take_while(|l| !is_rule(l))
+                .any(|l| l.contains("esc to interrupt"))
+                || lines
+                    .iter()
+                    .rev()
+                    .take(24)
+                    .take_while(|l| !l.trim_start().starts_with("Worked for "))
+                    .any(|l| {
+                        let l = l.trim_start();
+                        l.starts_with(['•', '◦']) && l.contains("esc to interrupt")
+                    })
+        }
         "claude" => {
             if claude_input_box(capture) == InputBox::NotFound {
                 return false;
@@ -75,6 +85,49 @@ fn working(tool: &str, capture: &str, reported_running: bool) -> bool {
     }
 }
 
+fn letters(text: &str) -> String {
+    text.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+/// The letters in Claude's input box.
+fn claude_box(capture: &str) -> Option<String> {
+    let screen = strip_ansi(capture);
+    let lines: Vec<&str> = screen.lines().collect();
+    let start = (1..lines.len())
+        .rev()
+        .find(|&i| lines[i].starts_with('❯') && is_rule(lines[i - 1]))?;
+    let end = (start + 1..lines.len()).find(|&i| is_rule(lines[i]))?;
+    Some(letters(&lines[start..end].concat()).replacen('❯', "", 1))
+}
+
+/// Whether a stopped Claude put `message` back into the box it found empty.
+/// Wrapping hides the spaces, so every letter is compared; any other text is
+/// somebody's draft.
+fn returned(before: &str, after: &str, message: &str) -> bool {
+    let message = letters(message);
+    !message.is_empty()
+        && claude_input_box(before) == InputBox::Empty
+        && claude_box(after) == Some(message)
+}
+
+/// Empty Claude's box of `message`, a line at a time, for as long as only the
+/// beginning of that message is in it.
+fn take_back(session: &crate::tmux::Session, message: &str) -> Result<bool> {
+    let whole = letters(message);
+    for _ in 0..200 {
+        let now = session.capture_pane(0)?;
+        if claude_input_box(&now) == InputBox::Empty {
+            return Ok(true);
+        }
+        if !claude_box(&now).is_some_and(|left| whole.starts_with(&left)) {
+            return Ok(false);
+        }
+        session.send_key_tokens(&[KeyToken::Named("C-u")])?;
+        std::thread::sleep(POLL);
+    }
+    Ok(false)
+}
+
 fn interruptions(capture: &str) -> usize {
     strip_ansi(capture)
         .lines()
@@ -99,8 +152,10 @@ fn until(limit: Duration, mut seen: impl FnMut() -> bool) -> bool {
     }
 }
 
-/// Press Escape once, only on a screen that shows the agent working.
-pub(crate) fn stop(inst: &Instance) -> Result<Pressed> {
+/// Press Escape once, only on a screen that shows the agent working. `sent` is
+/// the last message Chat sent: Claude puts it back into its box when stopped
+/// before it answered, and there it would block the next one.
+pub(crate) fn stop(inst: &Instance, sent: &str) -> Result<Pressed> {
     let _input = inst.lock_for_input()?;
     let session = inst.tmux_session()?;
     let running = || crate::hooks::read_hook_status(&inst.id) == Some(Status::Running);
@@ -122,10 +177,20 @@ pub(crate) fn stop(inst: &Instance) -> Result<Pressed> {
             .capture_pane(0)
             .is_ok_and(|now| interruptions(&now) > count || !working(&inst.tool, &now, running()))
     });
-    Ok(if stopped {
-        Pressed::Done
+    if !stopped {
+        return Ok(Pressed::Unconfirmed);
+    }
+    let back = inst.tool == "claude"
+        && until(POLL * 5, || {
+            session
+                .capture_pane(0)
+                .is_ok_and(|now| returned(&before, &now, sent))
+        })
+        && take_back(&session, sent)?;
+    Ok(if back {
+        Pressed::Returned(sent.to_owned())
     } else {
-        Pressed::Unconfirmed
+        Pressed::Done
     })
 }
 
@@ -213,6 +278,49 @@ mod tests {
         format!("{above}\n{RULE}\n❯ {draft}\n{RULE}\n  {footer}\n")
     }
 
+    fn codex(above: &str, draft: &str, footer: &str) -> String {
+        format!("{above}\n\n{RULE}\n› {draft}\n{RULE}\n  GPT-6.3-Astra low · ~/src/x\n  {footer}\n")
+    }
+
+    // Claude stopped while thinking puts the message back into its box (25 Dec 2026).
+    #[test]
+    fn only_the_very_message_chat_sent_counts_as_returned() {
+        let quiet = "⏵⏵ bypass permissions on (shift+tab to cycle)";
+        let thinking = "✢ Caramelizing… (26s · ↓ 1.1k tokens · thinking more)";
+        let sent = "Write a 3000 word story about a lighthouse. No tools.\nThen stop.";
+        let wrapped = "Write a 3000 word story about a\n  lighthouse. No tools.\n  Then stop.";
+        let cases = [
+            ("", wrapped, sent, true),
+            // Somebody's text: there before, changed, longer, or not from Chat.
+            ("a draft", wrapped, sent, false),
+            (
+                "",
+                "Write a 3000 word story about a lighthouse. No tools.",
+                sent,
+                false,
+            ),
+            (
+                "",
+                "Write a 3000 word story about a lighthouse. No tools. Then stop. Or",
+                sent,
+                false,
+            ),
+            (
+                "",
+                "write a 3000 word story about a lighthouse. No tools. Then stop.",
+                sent,
+                false,
+            ),
+            ("", "", sent, false),
+            ("", "", "", false),
+        ];
+        for (before, after, message, expected) in cases {
+            let before = claude(thinking, before, quiet);
+            let after = claude("✻ Brewed for 24s · done 1:58 AM", after, quiet);
+            assert_eq!(returned(&before, &after, message), expected, "{after}");
+        }
+    }
+
     // Screens recorded from real sessions on 24 Dec 2026 (#2813).
     #[test]
     fn escape_is_pressed_only_while_the_screen_shows_the_agent_working() {
@@ -237,6 +345,13 @@ mod tests {
             ("claude", " ❯ No, exit\n   Yes, I trust this folder\n".into(), true, false),
             ("codex", format!("• Working (6s • esc to interrupt)\n{RULE}\n› my draft\n{RULE}\n"), false, true),
             ("codex", format!("• Working (6s • esc to interrupt)\n• Done.\n  Worked for 48s • 02:08\n{RULE}\n› Ask\n{RULE}\n"), true, false),
+            // While Codex writes its answer only the footer says so (25 Dec 2026).
+            ("codex", codex("  harbourmaster’s office. Admission cost", "Ask Codex to do anything", "← for agents · esc to interrupt"), false, true),
+            ("codex", codex("  discovered its source", "a draft", "tab to queue message · esc to interrupt"), false, true),
+            ("codex", codex("  Worked for 1m 13s • 01:59", "Ask Codex to do anything", "← for agents · ? for shortcuts"), true, false),
+            ("codex", codex("■ Conversation interrupted - use /feedback if something went wrong", "a draft", ""), true, false),
+            // The words in an answer or in a draft are not the footer.
+            ("codex", codex("  press esc to interrupt", "esc to interrupt", "← for agents · ? for shortcuts"), true, false),
             ("codex", format!("■ Conversation interrupted\n{RULE}\n› Ask\n{RULE}\n"), true, false),
             ("cursor", "esc to interrupt".into(), true, false),
         ];

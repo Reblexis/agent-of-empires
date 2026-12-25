@@ -252,7 +252,10 @@ describe("which view a session opens in", () => {
   });
 
   it("Idle cannot hide Stop or enable Send next during a recorded Codex turn", async () => {
-    fetchSpy.mockResolvedValueOnce({ ok: true, json: async () => ({ ...reading, info: { turn_id: "turn-1" } }) });
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ ...reading, info: { turn_seen: true, turn_id: "turn-1" } }),
+    });
     render(<TerminalView session={{ ...session, status: "Idle" }} />);
     const button = await screen.findByRole("button", { name: "Stop" });
     const field = screen.getByLabelText<HTMLTextAreaElement>("Message");
@@ -262,7 +265,7 @@ describe("which view a session opens in", () => {
     fireEvent.change(field, { target: { value: "continue" } });
     fireEvent.click(button);
     await screen.findByRole("alert");
-    expect(JSON.parse(posted("/interrupt-turn")[0]![1].body)).toEqual({});
+    expect(JSON.parse(posted("/interrupt-turn")[0]![1].body)).toEqual({ sent: "" });
     expect(posted("/stop")).toHaveLength(0);
     expect(posted("/send")).toHaveLength(0);
     expect(field.value).toBe("continue");
@@ -278,6 +281,67 @@ describe("which view a session opens in", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copy reply" }));
     await screen.findAllByText("Copied");
     expect(writeText.mock.calls.map(([copied]) => copied)).toEqual(["ls -la\npwd", text]);
+  });
+
+  // Both seen on real sessions on 25 Dec 2026: the status said running for minutes after a Stop.
+  it("after a confirmed Stop, Chat stops saying Working before the status does, and takes back the message", async () => {
+    const replies: Record<string, unknown> = {
+      "/interrupt-turn": { confirmed: true, returned: "tell a story" },
+      "/send": { sent: true },
+    };
+    const at = [
+      { role: "user", text: "a", offset: 1 },
+      { role: "assistant", text: "b", offset: 2 },
+    ];
+    let info: object = {};
+    fetchSpy.mockImplementation(async (url: string) => {
+      const action = Object.keys(replies).find((suffix) => url.endsWith(suffix));
+      const body = action ? replies[action] : { available: true, messages: at, info };
+      return { ok: true, status: 200, json: async () => body, text: async () => "{}" };
+    });
+    const running = { ...session, tool: "claude", status: "Running" as const };
+    const view = render(<TerminalView session={running} />);
+    await screen.findByTestId("reading-user");
+    const field = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    fireEvent.change(field, { target: { value: "tell a story" } });
+    fireEvent.click(screen.getByTestId("reading-send"));
+    await vi.waitFor(() => expect(field.value).toBe(""));
+    fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
+    await screen.findByText(/^Stopped\./);
+    expect(JSON.parse(posted("/interrupt-turn")[0]![1].body)).toEqual({ sent: "tell a story" });
+    expect(field.value).toBe("tell a story");
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    // The next message starts a turn that can be stopped again.
+    fireEvent.click(screen.getByTestId("reading-send"));
+    await screen.findByRole("button", { name: "Stop" });
+    view.unmount();
+
+    // Codex's own record is enough, also after a reload.
+    for (const [turn, stop] of [
+      [{ turn_seen: true, turn_id: null }, false],
+      [{ turn_seen: true, turn_id: "t" }, true],
+      [{ turn_seen: false, turn_id: null }, true],
+    ] as const) {
+      info = turn;
+      render(<TerminalView session={{ ...running, tool: "codex" }} />);
+      await screen.findByTestId("reading-assistant");
+      expect(!!screen.queryByRole("button", { name: "Stop" }), JSON.stringify(turn)).toBe(stop);
+      cleanup();
+    }
+  });
+
+  it("a text left in the terminal's box blocks sending with a way to Terminal", async () => {
+    fetchSpy.mockImplementation(async (url: string) =>
+      url.endsWith("/send")
+        ? { ok: false, status: 409, json: async () => ({ error: "chat_terminal_busy" }), text: async () => "{}" }
+        : { ok: true, status: 200, json: async () => reading, text: async () => "{}" },
+    );
+    render(<TerminalView session={session} />);
+    await screen.findByTestId("reading-user");
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "next" } });
+    fireEvent.click(screen.getByTestId("reading-send"));
+    fireEvent.click(await screen.findByRole("button", { name: "Open Terminal" }));
+    expect(screen.getByTestId("live-terminal")).not.toBeNull();
   });
 
   it("Stop reaches a working Claude session once and says so when the screen does not confirm it", async () => {

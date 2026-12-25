@@ -35,9 +35,10 @@ import { imagesOf, usePastedImages, withImagePaths } from "../lib/usePastedImage
 import { PastedImageChips } from "./PastedImageChips";
 import { readingBoxOf, type ReadingBox } from "../lib/readingBox";
 
+const TERMINAL_BUSY = "Finish the draft or prompt in Terminal first.";
 const POLL_MS = 3000;
 /** With no answer about the conversation for this long, the session opens in Terminal. */
-const FIRST_READING_MS = 8000;
+const FIRST_READING_MS = 7000;
 /** Messages shown at first, and how many more each scroll to the top loads. */
 const PAGE = 60;
 /** Within this many pixels of the top, earlier messages load. */
@@ -238,17 +239,18 @@ export function ReadingPane({
   const queue = useFollowUps(sessionId);
   const [stopping, setStopping] = useState(false);
   const [stopFailed, setStopFailed] = useState(false);
-  const stop = async () => {
-    if (!active || !working || readOnly || stopping) return;
-    setStopping(true);
-    setStopFailed((await stopChatTurn(sessionId)) !== "done");
-    setStopping(false);
-    refresh((n) => n + 1);
-  };
+  const lastSent = useRef("");
   const [info, setInfo] = useState<ChatInfo>();
-  const working = running || (idle && tool === "codex" && !!info?.turn_id);
+  const [messages, setMessages] = useState<ReadingMessage[] | null>(null);
+  // The status can say running long after an interruption. Codex's own record is right at once;
+  // for Claude a confirmed Stop holds until the status follows or a new reply appears.
+  const turnMark = (tool === "codex" ? info?.turn_id : messages?.findLast((m) => m.role === "assistant")?.offset) ?? "";
+  const [stopped, setStopped] = useState<string | number | null>(null);
+  const underway = tool === "codex" && info?.turn_seen ? (running || idle) && !!info.turn_id : running;
+  if (stopped !== null && (!(running || underway) || (turnMark !== "" && turnMark !== stopped))) setStopped(null);
+  const working = underway && stopped === null;
   if (!working && stopFailed) setStopFailed(false);
-  const canSendNext = idle && !working && !waiting;
+  const canSendNext = (idle || !!running) && !working && !waiting;
   const contextShare =
     info?.tokens != null && info.context != null && info.context > 0
       ? Math.round((100 * info.tokens) / info.context) + "%"
@@ -258,7 +260,6 @@ export function ReadingPane({
   const [answering, setAnswering] = useState(false);
   const [answerError, setAnswerError] = useState<{ to: Question; text: string } | null>(null);
   const [revision, refresh] = useState(0);
-  const [messages, setMessages] = useState<ReadingMessage[] | null>(null);
   const draftKey = "aoe.chat." + sessionId;
   const [draft, setDraft] = useState(() => savedText(draftKey));
   const draftRef = useRef(draft);
@@ -284,6 +285,16 @@ export function ReadingPane({
     },
     [draftKey],
   );
+  const stop = async () => {
+    if (!active || !working || readOnly || stopping) return;
+    setStopping(true);
+    const { outcome, returned } = await stopChatTurn(sessionId, lastSent.current);
+    setStopFailed(outcome !== "done");
+    if (outcome === "done") setStopped(turnMark);
+    if (returned && !draftRef.current) edit(returned);
+    setStopping(false);
+    refresh((n) => n + 1);
+  };
   const [busy, setBusy] = useState<"send" | null>(null);
   const pasted = usePastedImages(sessionId);
   const { keyboardHeight } = useMobileKeyboard();
@@ -473,7 +484,7 @@ export function ReadingPane({
     setAnswering(true);
     setAnswerError(null);
     if (question.live) {
-      const outcome = await answerChatQuestion(sessionId, question, choice);
+      const { outcome } = await answerChatQuestion(sessionId, question, choice);
       if (outcome !== "done")
         setAnswerError({
           to: question,
@@ -524,7 +535,7 @@ export function ReadingPane({
       }
       setError(
         result.error === "chat_terminal_busy"
-          ? "Finish the draft or prompt in Terminal first."
+          ? TERMINAL_BUSY
           : uncertain
             ? "Delivery uncertain. Check Terminal before retrying."
             : "The message was not sent. " + result.error,
@@ -532,6 +543,8 @@ export function ReadingPane({
       return;
     }
     attempt.current = null;
+    lastSent.current = text;
+    setStopped(null);
     setPending((list) => [...list, { text, status: result.status, after, at: Date.now() }]);
     if (item) queue.update(queue.items.slice(1));
     else {
@@ -678,8 +691,14 @@ export function ReadingPane({
         {error && (
           <p role="alert" className="pb-1 text-xs text-status-error">
             {error}
+            {error === TERMINAL_BUSY && (
+              <button type="button" className="ml-2 min-h-8 text-text-primary underline" onClick={onShowTerminal}>
+                Open Terminal
+              </button>
+            )}
           </p>
         )}
+        {stopped !== null && <p className="text-xs text-text-secondary">Stopped. The status has not caught up yet.</p>}
         {blocked && !readOnly && (
           <button type="button" className="pb-2 text-sm text-brand-400" onClick={onShowTerminal}>
             {waiting ? "Respond in Terminal" : "Run commands in Terminal"}

@@ -325,7 +325,7 @@ fn script_about(script: &str) -> Option<String> {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct ChatInfo {
     pub turn_id: Option<String>,
-    #[serde(skip)]
+    /// Codex's record says whether a turn is open; without it, unknown.
     turn_seen: bool,
     model: Option<String>,
     effort: Option<String>,

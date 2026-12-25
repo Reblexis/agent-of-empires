@@ -779,6 +779,13 @@ pub struct AnswerQuestion {
     text: Option<String>,
 }
 
+#[derive(serde::Deserialize)]
+pub struct StopTurn {
+    /// The last message this Chat sent, or nothing.
+    #[serde(default)]
+    sent: String,
+}
+
 /// Press Chat's keys in one session's terminal, one caller at a time.
 async fn press_chat_keys(
     state: &AppState,
@@ -813,6 +820,10 @@ async fn press_chat_keys(
             Ok(Ok(Pressed::Done)) => {
                 return Json(serde_json::json!({"confirmed": true})).into_response()
             }
+            Ok(Ok(Pressed::Returned(message))) => {
+                return Json(serde_json::json!({"confirmed": true, "returned": message}))
+                    .into_response()
+            }
             Ok(Ok(Pressed::Unconfirmed)) => {
                 return Json(serde_json::json!({"confirmed": false})).into_response()
             }
@@ -838,8 +849,12 @@ async fn press_chat_keys(
 pub async fn interrupt_turn(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
+    Json(request): Json<StopTurn>,
 ) -> axum::response::Response {
-    press_chat_keys(&state, &id, |inst| crate::session::chat_keys::stop(&inst)).await
+    press_chat_keys(&state, &id, move |inst| {
+        crate::session::chat_keys::stop(&inst, &request.sent)
+    })
+    .await
 }
 
 /// Answer a Codex question from Chat (docs/guides/web/terminal.md, "Chat").
