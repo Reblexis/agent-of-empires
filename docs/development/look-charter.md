@@ -68,7 +68,7 @@ token file turns those steps around (text dark, fills pale); in the evening they
 | Task number, role, percent, time, score, hints | IBM Plex Mono or Schibsted Grotesk, 400 | 13 / 16 | 13 / 16 |
 | "Needs you" heading | IBM Plex Mono, 400, capitals, 0.05em | 13 / 20 | 13 / 20 |
 
-Viktor has astigmatism: thin or small type blurs, on a dark ground most of all. So:
+Thin or small light type on dark blurs. So:
 
 - Nothing is lighter than weight 400, and nothing that must be read is smaller than 13 px. `look.css` lifts
   every smaller size the app uses to 13 px on the 16 px line it already has, so rows keep their height. The
@@ -136,7 +136,7 @@ light Shiki theme (`github-light`), in the evening `github-dark`. The look choos
 ## Light terminal
 
 A choice for the paper ground (`data-look-term="light"`): the terminal is a page like the rest. Dark text on
-paper blurs less for astigmatism, so its text goes back to weight 400. In the evening ground the terminal stays
+paper blurs less, so its text goes back to weight 400. In the evening ground the terminal stays
 dark. Size, font and columns are the same as in the dark one.
 
 | Part | Value | Ratio |
@@ -205,8 +205,8 @@ Claude Code and 6.2:1 in Codex. Switching the terminal's ground moves nothing an
 
 ## Evening: a choice, not the default
 
-Paper is the default ground day and night. Viktor, 24 Dec 2026: "light all the time unless it hurts sleep
-clearly but i haave astigmatism so i think its imporatnt". The setting "Charter ground" offers three:
+Paper is the default ground day and night, because thin or small light type on dark blurs. The setting
+"Charter ground" offers three:
 
 - **Paper**, the default.
 - **By the clock:** evening from 19:00 to 07:00 in the device's own time. It is set at load, checked once a

@@ -18,7 +18,7 @@ export function normalizeLook(value: unknown): Look {
   return value === "charter" ? "charter" : "today";
 }
 
-/** Paper unless he asks otherwise: light type on a dark ground blurs for him (Viktor, 24 Dec 2026). */
+/** Paper by default: thin or small light type on dark blurs. */
 export const DEFAULT_LOOK_TONE: LookTonePref = "day";
 
 export function normalizeLookTonePref(value: unknown): LookTonePref {
