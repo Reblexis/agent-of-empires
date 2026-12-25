@@ -36,6 +36,8 @@ import { PastedImageChips } from "./PastedImageChips";
 import { readingBoxOf, type ReadingBox } from "../lib/readingBox";
 
 const POLL_MS = 3000;
+/** With no answer about the conversation for this long, the session opens in Terminal. */
+const FIRST_READING_MS = 8000;
 /** Messages shown at first, and how many more each scroll to the top loads. */
 const PAGE = 60;
 /** Within this many pixels of the top, earlier messages load. */
@@ -361,6 +363,7 @@ export function ReadingPane({
     unavailableRef.current = onUnavailable;
   }, [onUnavailable]);
 
+  const shown = useEffectEvent(() => messages !== null);
   const confirmAttempt = useEffectEvent((rows: ReadingMessage[]) => {
     const first = queue.items[0];
     if (
@@ -390,9 +393,9 @@ export function ReadingPane({
       const reading = await getSessionReading(sessionId, signal, count, cursor);
       if (signal?.aborted) return;
       cursor = reading?.revision;
-      // A failed request says nothing about the conversation; the next one may work.
-      if (!reading || reading.unchanged) return;
-      if (!reading.available && !reading.fresh) return unavailableRef.current();
+      // Once a conversation is shown, a failed request says nothing about it; the next one may work.
+      if (shown() && (!reading || reading.unchanged)) return;
+      if (!reading?.messages || (!reading.available && !reading.fresh)) return unavailableRef.current();
       setInfo(reading.info);
       setQuestions((prev) => {
         const next = reading.questions ?? [];
@@ -425,9 +428,13 @@ export function ReadingPane({
       if (!controller.signal.aborted) timer = setTimeout(tick, cursor ? 100 : POLL_MS);
     };
     timer = setTimeout(tick, 0);
+    const giveUp = setTimeout(() => {
+      if (!shown()) unavailableRef.current();
+    }, FIRST_READING_MS);
     return () => {
       controller.abort();
       clearTimeout(timer);
+      clearTimeout(giveUp);
     };
   }, [active, sessionId, count, revision, setPending]);
 

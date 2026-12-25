@@ -54,9 +54,9 @@ for (const phone of [false, true])
         const model = page.getByText("claude-sonnet-4-6", { exact: true });
         await expect(model).toBeVisible();
         await page.getByLabel("Usage and limits").click();
-        await expect(page.getByText("Input tokens · 0")).toBeVisible();
+        await expect(page.getByText("In context, tokens · 0")).toBeVisible();
         expect(await model.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-        await page.getByRole("button", { name: "Open Terminal", exact: true }).click({ trial: true });
+        await page.getByRole("button", { name: "Stop", exact: true }).click({ trial: true });
         await page.getByLabel("Usage and limits").click();
         await page.setViewportSize({ width: 390, height: 844 });
       }

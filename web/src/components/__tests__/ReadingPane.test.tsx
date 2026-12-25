@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 import { ReadingPane } from "../ReadingPane";
 import { PHONE_VIEW_KEY } from "../../lib/session";
@@ -169,6 +169,37 @@ describe("which view a session opens in", () => {
     await vi.waitFor(() => expect(screen.getByTestId("live-terminal")).not.toBeNull());
     expect(screen.getByTestId("terminal-show-reading")).toBeTruthy();
     expect(window.localStorage.getItem(PHONE_VIEW_KEY)).toBeNull();
+  });
+
+  it("whatever the first answer is, the terminal appears; a later failure keeps the conversation", async () => {
+    const reply = (ok: boolean, body: unknown) => async () => ({ ok, json: async () => body });
+    const answers: [string, () => Promise<unknown>][] = [
+      ["not found", reply(false, {})],
+      ["no connection", () => Promise.reject(new TypeError("offline"))],
+      ["empty", reply(true, {})],
+      ["no messages field", reply(true, { available: true })],
+      ["unchanged", reply(true, { available: true, unchanged: true, revision: "r" })],
+      ["never", () => new Promise(() => {})],
+    ];
+    vi.useFakeTimers();
+    try {
+      for (const [name, answer] of answers) {
+        fetchSpy.mockImplementation(answer);
+        render(<TerminalView session={session} />);
+        await act(() => vi.advanceTimersByTimeAsync(10_000));
+        expect(screen.queryByTestId("live-terminal"), name).not.toBeNull();
+        cleanup();
+      }
+      fetchSpy.mockImplementation(reply(true, reading));
+      render(<TerminalView session={session} />);
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      fetchSpy.mockImplementation(reply(false, {}));
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(screen.getByTestId("reading-user").textContent).toBe("fix the bug");
+      expect(screen.queryByTestId("live-terminal")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("desktop Chat keeps the draft through Terminal and suppresses replies during approvals and read-only access", async () => {

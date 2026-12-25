@@ -235,8 +235,9 @@ distinguished until the message appears in history. A message that has not appea
 send. Approvals, menus and slash commands use Terminal.
 The Codex startup description of `/permissions` does not count as an approval, even when it wraps after a terminal resize.
 A Claude reply requires an empty input box so it cannot submit a terminal draft or choose a dialog option.
-An empty, unavailable or failed reading opens Terminal without changing the
-browser preference. Unsupported agents and sandboxed sessions use Terminal.
+Until a conversation is shown, a failed or unusable reading, or no answer for 8
+seconds, opens Terminal without changing the browser preference. Once it is
+shown, a failed request keeps it on screen and the next one tries again. Unsupported agents and sandboxed sessions use Terminal.
 
 `GET /api/sessions/{id}/reading?count=<n>` returns availability, messages and
 `more`. Each message has a role, text, source offset, optional timestamp
