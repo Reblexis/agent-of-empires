@@ -14,6 +14,7 @@ const getSharedHighlighterMock = vi.fn(async (): Promise<FakeHighlighter> => ({
 
 vi.mock("@pierre/diffs", () => ({
   getSharedHighlighter: (...args: unknown[]) => getSharedHighlighterMock(...args),
+  registerCustomTheme: vi.fn(),
 }));
 
 import {
