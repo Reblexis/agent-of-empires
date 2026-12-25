@@ -1,7 +1,7 @@
 # Charter, the look of the dashboard
 
 A desk in daylight. What agents bring reads like a document: a For you card is a page, its line is a
-headline. Paper, ink, ruled lines and one deep purple. Picked by Viktor on 24 Dec 2026 (#3357).
+headline. Paper, ink, ruled lines and one deep purple. Picked on 24 Dec 2026 (#3357), its day colours reworked on 25 Dec 2026 (#3440).
 
 Charter changes colour, type, radius, rules and timing. It moves nothing, adds no element and changes no
 wording. The values live in `web/src/styles/charter-tokens.css` under `html[data-look="charter"]`, the rules
@@ -12,25 +12,28 @@ that a value alone cannot express in `web/src/styles/look.css`; evening adds `da
 1. Purple means "yours": selected, focused, or the button that acts. Nothing else is purple.
 2. Status colours only mark status. Red is only for "needs you", errors and destructive buttons.
 3. The serif is for things you read as a title. Controls are sans, numbers and facts are mono.
-4. Structure comes from ruled lines and three grounds (desk, sheet, page), never from shadows.
+4. Structure comes from ruled lines and grounds, never from shadows. By day there are two, sheet and chrome; in the
+   evening three, desk, sheet and page.
 5. One surface is one ground. A box inside a box is a rule, not a second fill.
 
 ## Colours
 
-Ratios are against page / sheet / desk (`surface-950` / `surface-900` / `surface-800`). Body text must reach
-7:1 and other text 4.5:1 on all three. Marks and focus must reach 3:1.
+Day ratios are against sheet / chrome, evening ratios against page / sheet / desk (`surface-950` / `surface-900` /
+`surface-800`). Body text must reach 7:1 and other text 4.5:1 on each. Marks and focus must reach 3:1. The day's roles
+and limits are in the next section.
 
 | Role | Token | Day | Ratio | Evening | Ratio |
 | --- | --- | --- | --- | --- | --- |
-| Page: inputs, card, selected row | `surface-950`, `surface-850` | `#fdfdfa`, `#fafaf6` | | `#0b0907`, `#272320` | |
-| Sheet: chat, panels | `surface-900` | `#f4f4ef` | | `#1f1c19` | |
-| Desk: sidebar, dialogs, menus, hover | `surface-800` | `#e8e8e1` | | `#2d2924` | |
-| Rule, pressed toggle | `surface-700` | `#d2d2c8` | | `#433d35` | |
-| Title, primary text | `text-primary` | `#1b1b18` | 16.9 / 15.6 / 14.0 | `#ece5d8` | 15.9 / 13.5 / 11.5 |
-| Body | `text-secondary` | `#45443e` | 9.6 / 8.9 / 7.9 | `#cac1b1` | 11.1 / 9.5 / 8.1 |
-| Facts, times, hints | `text-dim` | `#59584f` | 7.0 / 6.5 / 5.8 | `#b2a897` | 8.5 / 7.2 / 6.1 |
-| Accent as text | `brand-400` | `#531a3f` | 13.0 / 12.0 / 10.7 | `#dcadc9` | 10.3 / 8.8 / 7.5 |
-| Control outline | `--look-control` | `#8b8a7e` | 3.4 on page | `#7a7165` | 4.1 on page |
+| Page: inputs, card, selected row in the evening | `surface-950`, `surface-850` | `#fbfbf7` | | `#0b0907`, `#272320` | |
+| Sheet: chat, panels | `surface-900` | `#fbfbf7` | | `#1f1c19` | |
+| Desk, by day chrome: sidebar, top bar, hover on a sheet | `surface-800` | `#e2e2d9` | | `#2d2924` | |
+| Pressed toggle | `surface-700` | `#d0d0c4` | | `#433d35` | |
+| Rule | `--look-rule` | `#bcbcb0` | 1.85 / 1.47 | `#433d35` | |
+| Title, primary text | `text-primary` | `#1b1b18` | 16.6 / 13.2 | `#ece5d8` | 15.9 / 13.5 / 11.5 |
+| Body of cards and chat | `text-secondary` | `#2f2e2a` | 13.1 on sheet | `#cac1b1` | 11.1 / 9.5 / 8.1 |
+| Facts, times, hints, labels | `text-dim`, by day `text-secondary` too | `#59584f` | 6.9 / 5.5 | `#b2a897` | 8.5 / 7.2 / 6.1 |
+| Accent as text | `brand-400` | `#531a3f` | 12.8 / 10.2 | `#dcadc9` | 10.3 / 8.8 / 7.5 |
+| Control outline | `--look-control` | `#75746a` | 4.5 / 3.6 | `#7a7165` | 4.1 on page |
 
 In the evening the page inside a card is `surface-850`; `surface-950` is the ground of an input.
 
@@ -38,7 +41,7 @@ In the evening the page inside a card is `surface-850`; `surface-950` is the gro
 | --- | --- | --- |
 | Action: `--look-action` with `--look-on-action` text | 12.1 | 5.4 |
 | Action, hover | 8.6 | 6.7 |
-| Destructive: `--look-danger` with white text | 6.7 | 6.2 |
+| Destructive: `--look-danger` with white text | 9.6 | 6.2 |
 
 Three places where one token serves two jobs, settled in `look.css`:
 
@@ -51,6 +54,88 @@ Three places where one token serves two jobs, settled in `look.css`:
 
 Fixed palette classes such as `text-amber-300` or `bg-sky-950/30` are drawn for a dark ground. By day the
 token file turns those steps around (text dark, fills pale); in the evening they are Tailwind's own again.
+
+## Paper: grounds, selection, text levels, states
+
+By day the eye finds its way by four things: two grounds, one selection, two text levels and one solid colour per
+meaning. The values are the `--look-paper-*` tokens in `charter-tokens.css`; every other day token points to them or
+is named in "Colours". Measure a change on the rendered page and keep each limit.
+
+| Token `--look-paper-` | Value | What it is for | Measured, and the limit |
+| --- | --- | --- | --- |
+| `sheet` | `#fbfbf7` | Ground of what is read or typed into: terminal, chat, cards, inputs, menus, search, code | 1.26 against chrome, at least 1.2 |
+| `chrome` | `#e2e2d9` | Ground of where one chooses: top bar, sidebar, dock, settings list, lists of files | 1.26 against sheet, at least 1.2 |
+| `hover` | `#d2d2c6` | Under the pointer, an open pane's button, small chips on chrome | 1.17 against chrome; low text 4.7 |
+| `selected` | `#dcc4d3` | The one open thing of a list: session, settings section, search hit, file, phone tab | 1.25 against chrome; never alone, always with the bar |
+| `line` | `#bcbcb0` | Between areas and between rows | 1.47 on chrome, 1.85 on sheet |
+| `card-edge` | `#a3a296` | Around a card | 1.97 on chrome |
+| `joint` | `#8f8e82` | Joints of the task tree, which are no states | 2.53 on chrome |
+| `edge` | `#75746a` | Around inputs, buttons, menus; an empty ring | 3.6 on chrome, 4.5 on sheet, at least 3 |
+| `high` | `#1b1b18` | Titles, and what is typed | see below |
+| `reading` | `#2f2e2a` | Body of cards and chat | 13.1 on sheet, at least 7 |
+| `low` | `#59584f` | Everything beside a title: numbers, times, labels, other tabs | see below |
+| `on-selected` | `#403f39` | The low level on the tint | 6.5 on selected, at least 4.5 |
+| `yours` | `#5b1d45` | The bar, the frame, the action button, the count of cards | 7.5 on selected, 9.4 on chrome, at least 3; sheet text on it 11.9 |
+| `needs` | `#8d0c0d` | Needs an answer, errors, removed lines | 7.3 on chrome, 5.9 on selected, 6.6 on its soft fill; sheet text on it 9.2 |
+| `needs-soft` | `#f7ccc5` | Head of a card that needs an answer, error toast | low text 4.9 |
+| `info` | `#0f532e` | Information, running, added lines | 7.0 on chrome, 5.6 on selected, 7.7 on its soft fill |
+| `info-soft` | `#e2efe5` | Head of an information card, inside of a running ring | low text 6.0 |
+| `waiting` | `#854a00` | Held until its task is on | 5.4 on chrome |
+| `waiting-deep` | `#7a4b08` | The same on the tint and on its soft fill | 4.5 on selected, 5.8 on its soft fill |
+| `waiting-soft` | `#f1e2c4` | Number of a waiting session, warning chip in the open row | title text 13.5 |
+| `unset-deep` | `#683f00` | No state set by the agent, on the tint | 5.6 on selected |
+| `news` | `#1a5f82` | Unread: name and count | 5.4 on chrome; sheet text on it 6.7 |
+| `news-deep` | `#165a80` | The same on the tint | 4.6 on selected |
+| `added-line` | `#6ccf7f` | Line tint of the diff, 12% of it in the sheet | code at least 4.5 |
+| `removed-line` | `#ffa494` | Line tint of the diff, 12% of it in the sheet | code at least 4.5 |
+| `added-word` | `#cdebd0` | Changed word in an added line | title text 13.5, low text 5.6 |
+| `removed-word` | `#f8d0ca` | Changed word in a removed line | title text 12.2, low text 5.1 |
+
+Text on every ground it can lie on. The limit is 4.5:1, for body text 7:1.
+
+| Text | sheet | chrome | hover | selected | needs-soft | info-soft |
+| --- | --- | --- | --- | --- | --- | --- |
+| `high` | 16.6 | 13.2 | 11.3 | 10.6 | 11.8 | 14.6 |
+| `low` | 6.9 | 5.5 | 4.7 | not used | 4.9 | 6.0 |
+| `on-selected` | not used | not used | not used | 6.5 | not used | not used |
+
+Red-green and blue-yellow blindness, simulated at full strength (deuteranopia, protanopia, tritanopia; distance in OKLab
+times 100). The limit is 4.0 in each of the three.
+
+- State solids, every pair of `needs`, `info`, `news`, `yours`, `waiting`, `low`: the closest are `info` and `waiting`
+  at 4.4, then `info` and `low` at 5.6. On the tint, with the `-deep` values, at least 4.1.
+- Soft fills, `needs-soft` and `info-soft`: 5.9. The red one is clearly darker, because lightness is what remains.
+- Told apart by shape or words, not by colour: waiting, no state set (`#7c5200`) and starting (`#7f4a12`) are near one
+  amber, and dormant (`#655628`) lies between them and idle; they differ by outlined number, breathing dot, spinner and
+  spoken label. Idle and stopped share one grey and differ only in the spoken label.
+
+How they work together:
+
+- **Two grounds.** Chrome lies around the sheet. A sheet on chrome (card, input, list of tasks) is something to read or
+  to fill in. There is no third ground: near-equal whites run together.
+- **One selection.** The open thing of a list has the tint, a 5 px bar on its left and, in the session list, a 1 px
+  frame. The bar carries the 3:1, the tint is found first. A phone tab has the bar on top, 3 px.
+- **Tabs.** The open tab takes the other ground (sheet on chrome, chrome on the sheet) with a 3 px bar below. It has no
+  tint, so the open session stays the first thing seen. An open pane's button has `hover` and a bar.
+- **Two text levels.** Titles are `high`, all that stands beside them is `low`. A row that steps back (hidden,
+  archived) goes down a level; it is never made see-through.
+- **States differ by shape as well as by hue**, so they stay apart without red and green: needs an answer is a solid
+  number, a red ring with a corner dot and a filled card head; information is an outlined number; waiting is an outlined
+  number on amber; running is a ring with a dot in its middle; done is the one full disc. A removed line has a dashed
+  bar, an added one a solid bar.
+- **Edges.** What can be pressed or typed into has `edge` around it. Bare icon buttons get `hover` under the pointer.
+- **Code.** The diff and file viewer draw in a shadow root. Grounds, numbers and bars reach them as variables on
+  `diffs-container`; the colours of the code come from the syntax theme.
+
+What colours cannot solve:
+
+- The icon buttons above the session list touch, so only the one under the pointer can have a ground.
+- A session's dot has one shape for needs an answer, information, waiting and unreported.
+- The joints of the task tree look like status dots.
+- The right side stacks three rows of tabs.
+- The close button cuts the name of the open tab.
+- The tabs in "New session" show the open one by a thin line only.
+- Idle and stopped sessions share one glyph.
 
 ## Type
 
@@ -141,7 +226,7 @@ dark. Size, font and columns are the same as in the dark one.
 
 | Part | Value | Ratio |
 | --- | --- | --- |
-| Ground | `#fbfbf7`, a shade under pure page white, against glare | |
+| Ground | `#fbfbf7`, the sheet: a shade under white, against glare | |
 | Text | `#1b1b18` | 16.6 |
 | Dim text | `--look-term-dim`, `#59584f` | 6.9 |
 | Cursor | `#5b1d45`, the letter in it takes the ground | 11.9 |
@@ -227,21 +312,22 @@ today's look: light shades vanish on paper, and the number beside the dot says i
 
 | State | Day | Evening | How it shows, and why |
 | --- | --- | --- | --- |
-| Running | `#1a6b3d` | `#82c497` | Green, breathing. Alive, nothing to do |
-| Waiting | `#944000` | `#f5b65c` | Burnt amber, the strongest amber: it is blocked on him |
+| Running | `#0f532e` | `#82c497` | Green, breathing. Alive, nothing to do |
+| Waiting | `#854a00` | `#f5b65c` | Amber, the strongest one: it is blocked |
 | Fresh idle | `#7c5200` | `#d59d4e` | Quieter ochre, breathing while the turn is new |
-| Idle | `#67665d` | `#9a9183` | Pencil grey, still |
+| Idle | `#59584f` | `#9a9183` | Pencil grey, still |
 | Unread | `#1a5f82` | `#8fc3e0` | Blue, and the title in semibold: news, not a demand |
-| Error, needs you | `#b0261b` | `#f0806f` | Red. The one colour that pulls the eye across the page |
+| Error, needs you | `#8d0c0d` | `#f0806f` | Red. The one colour that pulls the eye across the page |
 | Starting | `#7f4a12` | `#cda257` | Brown amber with the existing spinner: about to be running |
-| Stopped | `#7c7b70` | `#827a6d` | Lightest grey, still. He ended it. A mark only, 3:1, so its word uses `text-dim` |
+| Stopped | `#59584f` | `#827a6d` | Grey, still: it was ended. In the evening a mark only, 3:1, so its word uses `text-dim` |
 | No state set by the agent | `#7c5200` | `#d59d4e` | Ochre dot and title instead of the bright yellow, which vanishes on paper |
-| Dormant | `#75663f` | `#ab8f62` | Faded ochre, still: parked, can be resumed |
+| Dormant | `#655628` | `#ab8f62` | Faded ochre, still: parked, can be resumed |
 
 | Row | How it shows, and why |
 | --- | --- |
-| Hover | Ground half way to `surface-700`, 100 ms. Nothing moves |
-| Selected | The row becomes a page: `surface-950` by day, `surface-850` in the evening, 1 px `session-active` frame, 3 px radius, `--look-shadow`, title semibold, number in purple. The frame is purple because a grey one is under 3:1 on the desk |
+| Hover | One ground step down, 100 ms. Nothing moves |
+| Hidden, archived | By day the title in the low text level, at full strength. In the evening dimmed |
+| Selected | By day the tint with a 5 px purple bar and a 1 px frame, title semibold. In the evening the row becomes a page: `surface-850`, 1 px `session-active` frame, 3 px radius, `--look-shadow`, title semibold, number in purple. The frame is purple because a grey one is under 3:1 on the desk |
 | Predecessor | Number and title in purple text, no fill, for every session up the tree. It reads as the line the open page came from, and cannot be taken for the selected row |
 | Selected and needs him | The frame stays purple and the corner dot stays red. Selection never hides a state |
 
@@ -249,8 +335,8 @@ today's look: light shades vanish on paper, and the number beside the dot says i
 
 | State | How it shows, and why |
 | --- | --- |
-| Needs you | A page with a 2 px red rule on top instead of a coloured left edge: a letterhead. Score and lit bars red |
-| Info | The same page with a green rule on top, score and bars green |
+| Needs you | A page with a 2 px red rule on top instead of a coloured left edge: a letterhead. By day its head has the soft red fill. Score and lit bars red |
+| Info | The same page with a green rule on top, by day a soft green head, score and bars green |
 | Done | Grey rule, the line in `text-dim`, no shadow. It lies flat, it is filed |
 | Seen (button) | Outline `--look-control`, text `text-secondary`; hover fills with the desk |
 | Folded | One line in sans 14, not the serif: a list to scan. Same coloured rule |
@@ -269,20 +355,20 @@ today's look: light shades vanish on paper, and the number beside the dot says i
 | Part | Decision, and why |
 | --- | --- |
 | Task info | One page on the panel: title in the serif, facts in two columns with a hairline above each, label in `text-secondary`. It reads like the front sheet of a file |
-| Timeline | A ruled list on one page: number, ring and percent in mono, title in the serif at 16, dates in mono. The current task has its number in purple, "now" is a purple line. Bands stay where they are |
-| Dialogs | Desk ground, `--look-shadow-over`, title in the serif at 18, rule under it. The scrim is ink at 40% by day and black at 60% in the evening, so paper does not turn muddy |
-| Menus | Desk ground, 1 px rule, `--look-shadow-over`. The row under the pointer turns to page. A destructive entry is red text |
-| Toasts | Page ground, 1 px rule, `--look-shadow-over`, text `text-primary`. An error has a 2 px red rule on top like a card and keeps dark text, so a long message still reads |
+| Timeline | A ruled list on one page, by day a sheet on chrome: number, ring and percent in mono, title in the serif at 16, dates in mono. The current task has its number in purple, "now" is a purple line. Bands stay where they are |
+| Dialogs | Desk ground, by day chrome (search is a sheet), `--look-shadow-over`, title in the serif at 18, rule under it. The scrim is ink at 40% by day and black at 60% in the evening, so paper does not turn muddy |
+| Menus | By day a sheet with a control edge, the row under the pointer chrome. In the evening desk ground, 1 px rule, the row under the pointer page. `--look-shadow-over`. A destructive entry is red text |
+| Toasts | Page ground, 1 px rule, `--look-shadow-over`, text `text-primary`. An error has a 2 px red rule on top like a card and keeps dark text, so a long message still reads; by day it has the soft red fill |
 | Focus ring | 2 px `brand-600`, 2 px away from the control, on everything reachable by keyboard: at least 10:1 by day, 3.2:1 in the evening. An input shows its purple outline instead |
-| Pressed toggles, tabs | Purple semibold text, with a 2 px purple line under a tab, no filled pill. A filled pill would look like a card |
+| Pressed toggles, tabs | Purple semibold text. By day the open tab takes the other ground with a 3 px purple bar; in the evening a 2 px purple line, no fill |
 
 ## For you on the phone
 
 The layout is that of #3352, untouched.
 
 - **Head and bottom bar:** desk ground, a rule between them and the page. The session name is in the serif at 22. The
-  open tab is purple and semibold, its count a purple square with page-coloured text.
-- **Lanes:** two words over one hairline, the open one purple with a 2 px line.
+  open tab is purple and semibold, by day on the tint with a 3 px bar on top, its count a purple square with page-coloured text.
+- **Lanes:** two words over one hairline, the open one purple with a 2 px line, by day on a sheet with a 3 px bar.
 - **Card:** the same page as on the PC, line at 24, body at 16. Choices are at least 48 px high.
 - **Sent rows:** on the sheet ground above the box, 44 px each, states as in the table above.
 - **Writing box:** page ground, `--look-control` outline, purple when focused. The text on Send is page-coloured on purple.
