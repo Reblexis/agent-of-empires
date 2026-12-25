@@ -931,7 +931,7 @@ mod tests {
         assert_eq!(items.len(), 1);
     }
 
-    /// Viktor, 24 Dec 2026: "enter anything not as a response to a prompt".
+    /// A message without a card is numbered like a card and gets one answer card.
     #[test]
     fn a_message_without_a_card_gets_one_answer_card_and_never_counts_as_a_card() -> Result<()> {
         let mut items = Vec::new();
