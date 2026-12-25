@@ -8,6 +8,9 @@ export type LookTone = "day" | "evening";
 /** Ground of the live terminal under Charter by day: its own dark ground, or paper like the page. */
 export type LookTerminal = "dark" | "light";
 
+/** Code theme of Charter on paper; registered in snippetHighlighter.ts. */
+export const CHARTER_PAPER_THEME = "charter-paper";
+
 export const LOOK_CHANGED_EVENT = "aoe:look-changed";
 
 /** Evening starts at 19:00 and ends at 07:00 local time. */
@@ -46,7 +49,9 @@ export function resolveLookTone(pref: LookTonePref, now: Date): LookTone {
 /** Syntax theme and appearance a look forces; `null` keeps the resolved theme's own. */
 export function lookSyntax(look: Look, tone: LookTone): { theme: string; appearance: "dark" | "light" } | null {
   if (look !== "charter") return null;
-  return tone === "day" ? { theme: "github-light", appearance: "light" } : { theme: "github-dark", appearance: "dark" };
+  return tone === "day"
+    ? { theme: CHARTER_PAPER_THEME, appearance: "light" }
+    : { theme: "github-dark", appearance: "dark" };
 }
 
 export function currentLook(): { look: Look; tone: LookTone } {
