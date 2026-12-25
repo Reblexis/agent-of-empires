@@ -703,7 +703,7 @@ const team = [
 ];
 const sentRow = (text: string) => screen.getAllByTestId("for-you-sent").find((r) => r.textContent?.includes(text))!;
 
-// Viktor, 24 Dec 2026: "enter anything not as a response to a prompt".
+// The box for writing without a card.
 it("writes to the Assistant without a card, also when nothing is open, and keeps the draft", async () => {
   getGlobalForYou.mockImplementation(() => Promise.resolve({ items: [] }));
   const first = render(<ForYouPane sessionId="s1" profile="main" sessions={team} />);
