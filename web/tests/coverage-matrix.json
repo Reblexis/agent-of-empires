@@ -11,6 +11,20 @@
       "notes": "Full inline height by default, sticky unsent form action, option and typed field review, phone Chat round trip, tab draft reload and cleanup, cancellation, exact values and owner routing. Automatic receipt checks after submission and reload on desktop and phone. Sandbox isolation, maximize, zoom, pan and restore in both lanes by touch and keyboard, saved replies, replacement and text fallback."
     },
     {
+      "id": "for-you.write-without-card",
+      "kind": "mocked-playwright",
+      "risk": "high",
+      "specs": ["tests/for-you-write.spec.ts", "src/components/__tests__/ForYouPane.test.tsx"],
+      "components": [
+        "web/src/components/ForYouCompose.tsx",
+        "web/src/components/ForYouPane.tsx",
+        "web/src/components/TopBar.tsx",
+        "web/src/lib/forYouMessages.ts",
+        "web/src/hooks/useLastSessionRestore.ts"
+      ],
+      "notes": "The phone opens For you on the Assistant session. The box stays above the keyboard, Enter makes a new line, only Send sends, and one box shows at a time. Drafts are kept per session."
+    },
+    {
       "id": "right-panel.remember-current-tab",
       "kind": "mocked-playwright",
       "risk": "medium",
