@@ -319,10 +319,6 @@ a message from you naming the item: `Re "<line>": <answer>`.
 For you has one box at its bottom, on desktop and phone, where you write
 anything, also when no card is open.
 
-Viktor, 2026-12-24: "adding support to for you on PC too to be able to enter
-anything not as a response to a prompt and then the idea is that I would just
-use for you from phone because itd have everything needed".
-
 - **Who it writes to.** The Assistant session by default; **To** picks another
   one. On the phone one picker chooses both the session whose cards show and
   the one the box writes to, and For you opens on the Assistant. On desktop
