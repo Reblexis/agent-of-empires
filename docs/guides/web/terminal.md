@@ -199,9 +199,18 @@ empties it and the message returns to Chat's box, unless something is written
 there. Any other text is somebody's draft and stays; sending then says to finish
 it in Terminal, with a button.
 
-Changing model or effort uses Terminal. When Chat offers it, it changes only the
-selected session (both agents' menus have that choice, the `s` key) and never the
-default for new sessions, which lives in settings all sessions share.
+**Model and effort.** The model label under the message box opens the models and
+effort levels the agent's own menu offers, with the current ones marked. A choice
+changes only the selected session, through that menu's own key for it (`s`), and
+never the default for new sessions, which lives in settings all sessions share.
+Under the input lock Excalibur opens the agent's menu, checks that the screen
+shows this menu and this choice, and only then presses the key. On any mismatch
+it leaves the menu without choosing and says to choose in Terminal. The label
+changes once the agent reports the new model, not when you press. A draft in the
+terminal's box stays: Chat then offers no change and says to finish it there.
+Levels the agent keeps in a further menu (Codex's "More reasoning") stay in
+Terminal. Read-only viewers see the label without the choice.
+
 Chat follows changes to the recorded transcript while
 active. An unchanged transcript does not replace the displayed history.
 
@@ -223,6 +232,12 @@ ends; Chat keeps showing it until the next message, and the answer then goes as
 a normal message that repeats the question. An answer appears in the
 conversation with its question. Approvals and menus stay in Terminal.
 
+**A question from Claude's question tool** is answered in Terminal: Chat points
+there and holds back sending meanwhile. This is tested with recorded data only,
+not with a real session. Claude does not offer the tool in new sessions on the
+host where Chat was tried; the likely cause is the Claude setting
+`denyInsteadOfPrompting`. Claude then asks in plain text, and any message answers.
+
 Select message or activity text to quote it beside the attachment button or from its menu.
 On narrow screens the shortcut temporarily takes the model label’s space.
 Both quote actions capture the transcript selection before touch changes focus.
@@ -235,13 +250,22 @@ The activity summary shows elapsed time when available, otherwise the call count
 Only calls with recorded details expand. A child ID alone implies no status. Keyboard dictation and composition update the draft. Pressing Enter to confirm a composition never sends it. The phone
 keyboard can dictate text. Codex offers `$` completion from installed skill
 roots for Codex on this host. Choosing a skill inserts text. It never sends.
-Claude slash commands remain in Terminal.
+
+Typing `/` opens one list above the box: commands first, then, for Claude, the
+installed skills by name with the start of their description. More letters narrow
+it, names that begin with them first. Up and Down move the mark, Enter or Tab
+takes the marked row, Escape closes the list. "Skills and commands" in the add
+menu opens the same list without typing. Taking a row inserts its text and never
+sends. Commands are only those that finish without a menu in the terminal:
+shortening the conversation and starting a new one. `/model` opens Chat's own
+choice of model and effort. A `/` later in a message offers skills alone. Any
+other command stays in Terminal.
 
 A reply, including any attached picture paths, goes through the session's
 existing send route once. A failed send keeps the draft. A retry of the same
 submission reuses its delivery ID. After an uncertain send, a new matching history entry clears the unchanged draft without resending it, even when history arrived before the receipt. A later edit is preserved. Queued and recorded Codex replies are
 distinguished until the message appears in history. A message that has not appeared yet stays visible across navigation and reload in the same tab, for up to a day. Each history entry confirms only one submission, even when two replies are identical. Read-only viewers cannot
-send. Approvals, menus and slash commands use Terminal.
+send. Approvals and the agents' other menus use Terminal.
 The Codex startup description of `/permissions` does not count as an approval, even when it wraps after a terminal resize.
 A Claude reply requires an empty input box so it cannot submit a terminal draft or choose a dialog option.
 Until a conversation is shown, a failed or unusable reading, or no answer for 7
