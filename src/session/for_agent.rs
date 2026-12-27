@@ -255,6 +255,25 @@ impl Queue {
         out
     }
 
+    /// The reader listed its queue: every item so far is read.
+    pub fn mark_read(&mut self, now: DateTime<Utc>) {
+        if self.woken_at.is_some() || self.open().next().is_some() {
+            self.read_at = Some(now);
+        }
+    }
+
+    /// The reader opened one item, so the wake line reached it. The rest stays new.
+    pub fn opened(&mut self) {
+        self.woken_at = None;
+    }
+
+    /// The wake line of `at` did not arrive.
+    pub fn wake_failed(&mut self, at: DateTime<Utc>) {
+        if self.woken_at == Some(at) {
+            self.woken_at = None;
+        }
+    }
+
     /// The one line that wakes the reader, when items are new and no wake
     /// line went out since it last listed its queue.
     pub fn wake_line(&self) -> Option<String> {
