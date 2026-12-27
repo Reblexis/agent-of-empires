@@ -326,13 +326,15 @@ a message from you naming the item: `Re "<line>": <answer>`.
 For you has one box at its bottom, on desktop and phone, where you write
 anything, also when no card is open.
 
-- **Who it writes to.** The Assistant session by default; **To** picks another
-  one. On the phone one picker chooses both the session whose cards show and
-  the one the box writes to, and For you opens on the Assistant. On desktop
-  the open session's cards show as before and **To** stays as you left it.
+- **Who it writes to.** The session that is open, on desktop and phone. With no
+  session open it writes to the Assistant. The grey text in the box names it
+  (`Write to Block 2`); there is nothing to pick. An answer on a card still
+  goes to that card's session. The phone opens For you on the Assistant.
 - **It never sends by itself.** Enter makes a new line on a touch screen and
-  sends on desktop, as in Chat. The draft is kept like an answer's draft, per
-  session. The box takes pictures as an answer box does.
+  sends on desktop, as in Chat. The draft survives a reload. There is
+  one draft: open another session while you write and the words stay, and go to
+  the session named in the box when you send. The box takes pictures as an
+  answer box does, and an added picture stays with the words.
 - **The phone's top row** shows the open session's name while For you is open.
   Tap it to pick another session, the Assistant first. Cards read at 16 pixels
   there, and leave out the session's name, which stands above them.

@@ -746,13 +746,22 @@ const team = [
 const sentRow = (text: string) => screen.getAllByTestId("for-you-sent").find((r) => r.textContent?.includes(text))!;
 
 // The box for writing without a card.
-it("writes to the Assistant without a card, also when nothing is open, and keeps the draft", async () => {
+it("writes to the open session without a card, to the Assistant with none open, and keeps the draft", async () => {
   getGlobalForYou.mockImplementation(() => Promise.resolve({ items: [] }));
-  const first = render(<ForYouPane sessionId="s1" profile="main" sessions={team} />);
+  // A choice remembered by the row that is gone must not matter.
+  localStorage.setItem("aoe.forYouTo", "s1");
+  const pane = (sessionId: string | null) => <ForYouPane sessionId={sessionId} profile="main" sessions={team} />;
+  const first = render(pane("s1"));
   const box = () => screen.getByLabelText("Write to a session") as HTMLTextAreaElement;
+  expect(box().placeholder).toBe("Write to Block");
+  expect(screen.queryByLabelText("To")).toBeNull();
   fireEvent.change(box(), { target: { value: LONG } });
   first.unmount();
-  render(<ForYouPane sessionId="s1" profile="main" sessions={team} />);
+  const { rerender } = render(pane("s1"));
+  expect(box().value).toBe(LONG);
+  // Switching while something is typed keeps the words and names the new session.
+  rerender(pane("a1"));
+  expect(box().placeholder).toBe("Write to Assistant");
   expect(box().value).toBe(LONG);
   fireEvent.keyDown(box(), { key: "Enter", shiftKey: true });
   expect(sendForYouMessage).not.toHaveBeenCalled();
@@ -760,10 +769,17 @@ it("writes to the Assistant without a card, also when nothing is open, and keeps
   await waitFor(() => expect(sendForYouMessage).toHaveBeenCalledWith("a1", expect.any(String), LONG));
   expect(box().value).toBe("");
 
-  fireEvent.change(screen.getByLabelText("To"), { target: { value: "s1" } });
-  fireEvent.change(box(), { target: { value: "to the block" } });
-  fireEvent.keyDown(box(), { key: "Enter" });
-  await waitFor(() => expect(sendForYouMessage).toHaveBeenLastCalledWith("s1", expect.any(String), "to the block"));
+  for (const [open, to] of [
+    ["s1", "s1"],
+    [null, "a1"],
+  ] as const) {
+    rerender(pane(open));
+    fireEvent.change(box(), { target: { value: `with ${open} open` } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await waitFor(() =>
+      expect(sendForYouMessage).toHaveBeenLastCalledWith(to, expect.any(String), `with ${open} open`),
+    );
+  }
 });
 
 it("a message that did not go out keeps its words and is tried again as the same message", async () => {
