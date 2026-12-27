@@ -22,7 +22,7 @@
         "web/src/lib/forYouMessages.ts",
         "web/src/hooks/useLastSessionRestore.ts"
       ],
-      "notes": "The phone opens For you on the Assistant session. The box stays above the keyboard, Enter makes a new line, only Send sends, and one box shows at a time. Drafts are kept per session."
+      "notes": "The phone opens For you on the Assistant session. The box stays above the keyboard, Enter makes a new line, only Send sends, and one box shows at a time. The box writes to the open session, to the Assistant with none open, and keeps its one draft across a switch."
     },
     {
       "id": "right-panel.remember-current-tab",
