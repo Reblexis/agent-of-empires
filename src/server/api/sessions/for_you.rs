@@ -670,7 +670,8 @@ mod tests {
         let mut claude = Instance::new("synthetic", "/tmp");
         claude.id = "1111111111111111".into();
         claude.tool = "claude".into();
-        claude.source_profile = "default".into();
+        // The profile the test server runs in.
+        claude.source_profile = "test".into();
         let owner = claude.id.clone();
         let state = crate::server::test_support::build_test_app_state(vec![claude]);
         let at = chrono::Utc::now();
