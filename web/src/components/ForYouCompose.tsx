@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, ImagePlus } from "lucide-react";
 import { useIsCoarsePointer } from "../hooks/useIsCoarsePointer";
-import { loadWriteDraft, saveWriteDraft, type WriteTarget } from "../lib/forYouMessages";
+import { loadWriteDraft, saveWriteDraft } from "../lib/forYouMessages";
 import { usePastedImages, withImagePaths } from "../lib/usePastedImages";
 import { PastedImageChips } from "./PastedImageChips";
 
@@ -41,29 +41,18 @@ export function PictureButton({ onFiles, disabled }: { onFiles: (files: File[]) 
 
 /**
  * The box for anything, without a card. On a touch screen it is one row until it is touched or holds a draft.
- * Mount it with the session as `key`: its draft and its pictures belong to one session.
+ * `to` follows the open session; the words and the pictures stay.
  */
-export function ForYouCompose({
-  to,
-  sessions,
-  onPick,
-  onSend,
-}: {
-  to: string;
-  sessions: readonly WriteTarget[];
-  onPick: (id: string) => void;
-  onSend: (text: string) => void;
-}) {
+export function ForYouCompose({ to, title, onSend }: { to: string; title: string; onSend: (text: string) => void }) {
   const coarse = useIsCoarsePointer();
-  const [draft, setDraft] = useState(() => loadWriteDraft(to));
+  const [draft, setDraft] = useState(() => loadWriteDraft());
   const [focused, setFocused] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const pasted = usePastedImages(to);
   const open = !coarse || focused || draft !== "" || pasted.images.length > 0;
-  const title = sessions.find((s) => s.id === to)?.title ?? "this session";
   const edit = (text: string) => {
     setDraft(text);
-    saveWriteDraft(to, text);
+    saveWriteDraft(text);
   };
   useLayoutEffect(() => {
     const el = box.current;
@@ -94,23 +83,6 @@ export function ForYouCompose({
       }}
       className="rounded-lg border border-surface-700 bg-surface-950 transition-colors duration-200 ease-out focus-within:border-brand-600"
     >
-      {open && (
-        <label className="flex items-center gap-1.5 px-3 pt-1 text-[13px] text-text-secondary">
-          To
-          <select
-            aria-label="To"
-            value={to}
-            onChange={(e) => onPick(e.target.value)}
-            className="h-10 min-w-0 flex-1 cursor-pointer truncate bg-transparent font-medium text-text-primary focus:outline-none"
-          >
-            {sessions.map((s) => (
-              <option key={s.id} value={s.id} className="bg-surface-900">
-                {s.title}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
       <PastedImageChips images={pasted.images} onRemove={pasted.remove} />
       <div className={open ? "flex flex-wrap items-center" : "flex items-center"}>
         <textarea

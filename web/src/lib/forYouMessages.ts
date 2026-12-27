@@ -25,8 +25,7 @@ export interface OutboxMessage {
 }
 
 const OUTBOX = "aoe.forYouOutbox";
-const DRAFT = "aoe.forYouWrite.";
-const TO = "aoe.forYouTo";
+const DRAFT = "aoe.forYouWrite";
 
 export function loadOutbox(): OutboxMessage[] {
   try {
@@ -48,11 +47,11 @@ export function saveOutbox(rows: OutboxMessage[]) {
   else safeRemoveItem(OUTBOX);
 }
 
-export const loadWriteDraft = (sessionId: string) => safeGetItem(DRAFT + sessionId) ?? "";
+export const loadWriteDraft = () => safeGetItem(DRAFT) ?? "";
 
-export function saveWriteDraft(sessionId: string, text: string) {
-  if (text) safeSetItem(DRAFT + sessionId, text);
-  else safeRemoveItem(DRAFT + sessionId);
+export function saveWriteDraft(text: string) {
+  if (text) safeSetItem(DRAFT, text);
+  else safeRemoveItem(DRAFT);
 }
 
 export interface WriteTarget {
@@ -60,20 +59,11 @@ export interface WriteTarget {
   title: string;
 }
 
-/** The session he talks to when he has not picked another. */
+/** The session he talks to when none is open. */
 export const assistantOf = <T extends WriteTarget>(sessions: readonly T[]): T | undefined =>
   sessions.find((s) => s.title === "Assistant");
 
-/** Who the desktop box writes to: his pick while that session exists, else the Assistant, else the open session. */
-export function writeTarget(sessions: readonly WriteTarget[], openId: string | null): string | null {
-  const picked = safeGetItem(TO);
-  if (picked && sessions.some((s) => s.id === picked)) return picked;
-  return assistantOf(sessions)?.id ?? openId;
-}
-
-export const saveWriteTarget = (id: string) => safeSetItem(TO, id);
-
-/** Sessions the box can write to, the Assistant first: every shown one, and the open one even when it is hidden. */
+/** Sessions he can write to, the Assistant first: every shown one, and the open one even when it is hidden. */
 export function writeTargets(
   sessions: readonly {
     id: string;

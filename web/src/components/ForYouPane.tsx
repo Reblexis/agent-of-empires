@@ -31,10 +31,9 @@ import { ForYouCompose, PictureButton } from "./ForYouCompose";
 import { DocumentFrame } from "./ForYouDocument";
 import { SentMarker, SentRowView, type SentRow } from "./SentMarker";
 import {
+  assistantOf,
   loadOutbox,
   saveOutbox,
-  saveWriteTarget,
-  writeTarget,
   writeTargets,
   type ForYouMessage,
   type OutboxMessage,
@@ -895,9 +894,7 @@ export function ForYouPane({
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(leaving.current), []);
   const targets = writeTargets(sessions ?? [], profile, sessionId);
-  const [picked, setPicked] = useState<string | null>(null);
-  // On a phone one choice decides whose cards show and who the box writes to.
-  const to = coarse ? sessionId : (picked ?? writeTarget(targets, sessionId));
+  const to = sessionId ?? assistantOf(targets)?.id;
   const deliver = async (message: OutboxMessage) => {
     changeOutbox((rows) => [...rows.filter((r) => r.id !== message.id), { ...message, state: "sending" }]);
     const failure = await sendForYouMessage(message.session_id, message.id, message.text);
@@ -1230,14 +1227,8 @@ export function ForYouPane({
           )}
           {to && (
             <ForYouCompose
-              key={to}
               to={to}
-              sessions={targets}
-              onPick={(id) => {
-                if (coarse) return requestOpenSession(id);
-                saveWriteTarget(id);
-                setPicked(id);
-              }}
+              title={targets.find((s) => s.id === to)?.title ?? "this session"}
               onSend={(text) =>
                 void deliver({
                   id: submissionId(),
