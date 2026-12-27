@@ -206,7 +206,12 @@ never the default for new sessions, which lives in settings all sessions share.
 Under the input lock Excalibur opens the agent's menu, checks that the screen
 shows this menu and this choice, and only then presses the key. On any mismatch
 it leaves the menu without choosing and says to choose in Terminal. The label
-changes once the agent reports the new model, not when you press. A draft in the
+changes once the agent confirms the choice, not when you press. In a
+conversation under way Claude asks once more, because the next answer reads
+everything again; Chat says so above its models, and your press is the yes.
+A menu Chat opened is never left open: Enter there would save a default for all
+sessions. When Excalibur cannot see that the menu is closed, Chat says so and
+nothing is sent until it is closed in Terminal. A draft in the
 terminal's box stays: Chat then offers no change and says to finish it there.
 Levels the agent keeps in a further menu (Codex's "More reasoning") stay in
 Terminal. Read-only viewers see the label without the choice.
@@ -251,8 +256,9 @@ Only calls with recorded details expand. A child ID alone implies no status. Key
 keyboard can dictate text. Codex offers `$` completion from installed skill
 roots for Codex on this host. Choosing a skill inserts text. It never sends.
 
-Typing `/` opens one list above the box: commands first, then, for Claude, the
-installed skills by name with the start of their description. More letters narrow
+Typing `/` opens one list above the box: commands first, then the
+installed skills the agent reads, by name with the start of their description.
+A Codex skill is written as `$name`. More letters narrow
 it, names that begin with them first. Up and Down move the mark, Enter or Tab
 takes the marked row, Escape closes the list. "Skills and commands" in the add
 menu opens the same list without typing. Taking a row inserts its text and never

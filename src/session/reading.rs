@@ -364,6 +364,9 @@ impl ChatInfo {
                     .as_str()
                     .filter(|m| !m.starts_with('<'))
                     .map(str::to_owned);
+                if self.model.is_some() {
+                    self.effort = entry["effort"].as_str().map(str::to_owned);
+                }
             }
             if self.tokens.is_none() {
                 // Input alone leaves out the cached part, nearly all of a long conversation.
@@ -1216,7 +1219,7 @@ mod tests {
                 "claude",
                 vec![
                     json!({"type":"user","message":{"content":"edit"}}),
-                    json!({"type":"assistant","timestamp":"2026-01-01T00:00:00Z","message":{"model":"demo","usage":{"input_tokens":2,"cache_read_input_tokens":20,"cache_creation_input_tokens":3},"content":[{"type":"tool_use","id":"c","name":"Edit","input":{"new_string":"unverified"}}]}}),
+                    json!({"type":"assistant","timestamp":"2026-01-01T00:00:00Z","effort":"high","message":{"model":"demo","usage":{"input_tokens":2,"cache_read_input_tokens":20,"cache_creation_input_tokens":3},"content":[{"type":"tool_use","id":"c","name":"Edit","input":{"new_string":"unverified"}}]}}),
                     json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c","content":"ok"}]},"toolUseResult":{"filePath":"app.rs","structuredPatch":[{"oldStart":1,"newStart":1,"lines":["-old","+new"]}]}}),
                     json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Agent"}]}}),
                     json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"ok"}]},"toolUseResult":{"agentId":"child1","status":"completed"}}),
@@ -1237,11 +1240,11 @@ mod tests {
             assert!(!calls.to_string().contains("unverified"));
             let info = serde_json::to_value(&read.info).unwrap();
             assert_eq!(info["model"], "demo");
+            assert_eq!(info["effort"], "high");
             assert_eq!(info["tokens"], 25);
             if tool == "codex" {
                 assert_eq!(info["weekly"], 54.5);
                 assert_eq!(info["context"], 100);
-                assert_eq!(info["effort"], "high");
             } else {
                 assert!(info["weekly"].is_null() && info["context"].is_null());
             }

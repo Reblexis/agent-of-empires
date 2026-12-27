@@ -1137,12 +1137,18 @@
     },
     {
       "id": "terminal.session-chat",
-      "notes": "Composition Enter including key code 229 leaves the draft unsent. Stop, a Codex question, a first message and a waiting message over a reload.",
+      "notes": "Composition Enter including key code 229 leaves the draft unsent. Stop, a Codex question, a first message and a waiting message over a reload. Model and effort for the session, the list of commands and skills.",
       "kind": "vitest",
       "risk": "medium",
-      "specs": ["src/components/__tests__/ReadingPane.test.tsx", "src/lib/readingBox.test.ts"],
+      "specs": [
+        "src/components/__tests__/ReadingPane.test.tsx",
+        "src/components/__tests__/ReadingPaneModel.test.tsx",
+        "src/lib/readingBox.test.ts"
+      ],
       "components": [
+        "web/src/components/ChatModel.tsx",
         "web/src/components/ChatQuestion.tsx",
+        "web/src/components/ChatSlash.tsx",
         "web/src/components/CopyButton.tsx",
         "web/src/components/PhoneViewSwitch.tsx",
         "web/src/components/ChatFollowUps.tsx",

@@ -15,7 +15,9 @@ import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 
 import { ChatFollowUps } from "./ChatFollowUps";
+import { ChatModel, modelName, type Chosen } from "./ChatModel";
 import { ChatQuestion } from "./ChatQuestion";
+import { sendableSlash, SlashList, slashItems, useAgentSkills, type SlashItem } from "./ChatSlash";
 import { CopyButton } from "./CopyButton";
 import { submissionId, useFollowUps, type FollowUp } from "../hooks/useFollowUps";
 import { usePendingSends } from "../hooks/usePendingSends";
@@ -251,6 +253,7 @@ export function ReadingPane({
   const working = underway && stopped === null;
   if (!working && stopFailed) setStopFailed(false);
   const canSendNext = (idle || !!running) && !working && !waiting;
+  const agent = { codex: "Codex", claude: "Claude" }[tool ?? ""] ?? "";
   const contextShare =
     info?.tokens != null && info.context != null && info.context > 0
       ? Math.round((100 * info.tokens) / info.context) + "%"
@@ -270,11 +273,24 @@ export function ReadingPane({
   const field = useRef<HTMLTextAreaElement>(null);
   const skill = tool === "codex" ? /(?:^|\s)\$([^\s$]*)$/.exec(draft)?.[1] : undefined;
   const mention = /(?:^|\s)@([^\s@]*)$/.exec(draft)?.[1];
+  const skills = useAgentSkills(tool, active && !readOnly && /(?:^|\s)\//.test(draft));
+  const [closedAt, setClosedAt] = useState<string | null>(null);
+  const [mark, setMark] = useState(0);
+  const slash = active && !readOnly && closedAt !== draft ? slashItems(tool, draft, skills) : null;
+  const marked = slash?.length ? Math.min(mark, slash.length - 1) : 0;
+  const [choosing, setChoosing] = useState(false);
+  // What was chosen here holds until the agent's own record names something new.
+  const recorded = [info?.model, info?.effort].join();
+  const [chosen, setChosen] = useState<(Chosen & { over: string }) | null>(null);
+  if (chosen && chosen.over !== recorded) setChosen(null);
+  const model: Chosen | null =
+    chosen ?? (info?.model ? { model: modelName(info.model), effort: info.effort ?? null } : null);
   const [beforeQuote, setBeforeQuote] = useState<string | null>(null);
   const edit = useCallback(
     (text: string) => {
       recall.current = null;
       setBeforeQuote(null);
+      setMark(0);
       setDraft(text);
       try {
         if (text) sessionStorage.setItem(draftKey, text);
@@ -505,7 +521,17 @@ export function ReadingPane({
   };
 
   const deliveryUncertain = error?.startsWith("Delivery uncertain") === true;
-  const blocked = readOnly || waiting || draft.trimStart().startsWith("/");
+  const command = (text: string) => text.trimStart().startsWith("/");
+  const unsendable = command(draft) && !sendableSlash(tool, draft, skills);
+  const blocked = readOnly || waiting || unsendable;
+  const take = (item: SlashItem) => {
+    const before = draft.slice(0, draft.lastIndexOf("/"));
+    if (item.text === "/model") {
+      edit(before);
+      setChoosing(true);
+    } else edit(before + item.text + " ");
+    field.current?.focus();
+  };
   const stage = () => {
     const text = withImagePaths(draft, pasted.images);
     if (!text || readOnly || busy || pasted.uploading || !active || text.startsWith("/") || attempt.current) return;
@@ -517,7 +543,8 @@ export function ReadingPane({
     const written = draft;
     const text = item?.text ?? withImagePaths(draft, pasted.images);
     if (!item && queue.items[0]?.after != null && queue.items[0].text === text) return;
-    if (!text || busy || readOnly || waiting || pasted.uploading || !active || text.startsWith("/")) return;
+    if (!text || busy || readOnly || waiting || pasted.uploading || !active) return;
+    if (command(text) && !sendableSlash(tool, text, skills)) return;
     if (item && (!canSendNext || item !== queue.items[0] || item.after != null || attempt.current)) return;
     const after = messages?.at(-1)?.offset ?? (messages?.length ?? 0) - 1;
     if (!item && attempt.current?.text !== text) attempt.current = { text, after, id: submissionId() };
@@ -545,7 +572,8 @@ export function ReadingPane({
     attempt.current = null;
     lastSent.current = text;
     setStopped(null);
-    setPending((list) => [...list, { text, status: result.status, after, at: Date.now() }]);
+    // The record writes a command in its own form, so no entry would ever confirm it.
+    if (!command(text)) setPending((list) => [...list, { text, status: result.status, after, at: Date.now() }]);
     if (item) queue.update(queue.items.slice(1));
     else {
       // The box stays open while the message is on its way; keep what was added to it since.
@@ -557,6 +585,7 @@ export function ReadingPane({
     refresh((n) => n + 1);
   };
 
+  const modelLabel = model ? [model.model, model.effort].filter(Boolean).join(" · ") : agent;
   // A press must not take focus from the box, which would close the soft keyboard.
   const keepKeyboard = (e: React.PointerEvent) => e.preventDefault();
   const width = "mx-auto w-full max-w-[46rem] px-[clamp(18px,2.1vw,34px)] max-[660px]:px-3.5";
@@ -699,7 +728,7 @@ export function ReadingPane({
           </p>
         )}
         {stopped !== null && <p className="text-xs text-text-secondary">Stopped. The status has not caught up yet.</p>}
-        {blocked && !readOnly && (
+        {blocked && !readOnly && !slash?.length && (
           <button type="button" className="pb-2 text-sm text-brand-400" onClick={onShowTerminal}>
             {waiting ? "Respond in Terminal" : "Run commands in Terminal"}
           </button>
@@ -747,10 +776,15 @@ export function ReadingPane({
         <fieldset
           disabled={readOnly}
           onKeyDown={(e) => {
-            if (e.key === "Escape") setMenu(null);
+            if (e.key !== "Escape") return;
+            setMenu(null);
+            setChoosing(false);
+            setClosedAt(draft);
           }}
           onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget)) setMenu(null);
+            if (e.currentTarget.contains(e.relatedTarget)) return;
+            setMenu(null);
+            setChoosing(false);
           }}
           className="@container relative min-w-0 rounded-lg border border-surface-700 bg-surface-800/60 px-2.5 pt-2.5 pb-2 focus-within:border-text-dim"
         >
@@ -764,6 +798,7 @@ export function ReadingPane({
               }}
             />
           )}
+          {slash && <SlashList items={slash} marked={marked} take={take} />}
           {mention != null && !readOnly && active && (
             <FileMatches
               sessionId={sessionId}
@@ -784,7 +819,10 @@ export function ReadingPane({
             aria-label="Message"
             value={draft}
             rows={2}
-            onFocus={() => setMenu(null)}
+            onFocus={() => {
+              setMenu(null);
+              setClosedAt(null);
+            }}
             onChange={(e) => {
               setMenu(null);
               edit(e.target.value);
@@ -796,6 +834,16 @@ export function ReadingPane({
               if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
               const el = e.currentTarget;
               const up = e.key === "ArrowUp";
+              if (slash?.length && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+                if (up || e.key === "ArrowDown") {
+                  e.preventDefault();
+                  return setMark((marked + (up ? -1 : 1) + slash.length) % slash.length);
+                }
+                if (e.key === "Enter" || e.key === "Tab") {
+                  e.preventDefault();
+                  return take(slash[marked]!);
+                }
+              }
               if (
                 (up || e.key === "ArrowDown") &&
                 !e.shiftKey &&
@@ -855,7 +903,10 @@ export function ReadingPane({
               onPointerDown={captureQuote}
               data-testid="reading-picture"
               className="grid size-8 place-items-center rounded-md hover:bg-surface-700"
-              onClick={() => setMenu(menu === null ? quoteText : null)}
+              onClick={() => {
+                setChoosing(false);
+                setMenu(menu === null ? quoteText : null);
+              }}
             >
               <Plus size={18} />
             </button>
@@ -894,9 +945,9 @@ export function ReadingPane({
                     Quote selection
                   </button>
                 )}
-                {tool === "codex" && (
-                  <button type="button" onClick={() => appendText("$")}>
-                    Skills
+                {(tool === "claude" || tool === "codex") && (
+                  <button type="button" onClick={() => appendText("/")}>
+                    Skills and commands
                   </button>
                 )}
                 <button type="button" onClick={() => appendText("@")}>
@@ -915,13 +966,24 @@ export function ReadingPane({
             )}
             <span className="min-w-0 flex-1 text-xs text-text-secondary [overflow-wrap:anywhere]">
               <span className={showQuote || beforeQuote !== null ? "hidden @[318px]:inline" : undefined}>
-                {info?.model
-                  ? [info.model, info.effort].filter(Boolean).join(" · ")
-                  : tool === "codex"
-                    ? "Codex"
-                    : tool === "claude"
-                      ? "Claude"
-                      : ""}
+                {(tool === "claude" || tool === "codex") && !readOnly ? (
+                  <ChatModel
+                    sessionId={sessionId}
+                    tool={tool}
+                    label={modelLabel}
+                    current={model}
+                    underway={tool === "claude" && !!messages?.length}
+                    open={choosing}
+                    setOpen={(open) => {
+                      setMenu(null);
+                      setChoosing(open);
+                    }}
+                    onChosen={(now) => setChosen({ ...now, over: recorded })}
+                    onShowTerminal={onShowTerminal}
+                  />
+                ) : (
+                  modelLabel
+                )}
               </span>
             </span>
             {info?.measured_at && (
@@ -964,11 +1026,7 @@ export function ReadingPane({
               className="min-h-8 rounded-md bg-surface-700 px-2 text-xs disabled:opacity-40"
               onPointerDown={keepKeyboard}
               disabled={
-                !!busy ||
-                pasted.uploading ||
-                !(draft.trim() || pasted.ready) ||
-                draft.trimStart().startsWith("/") ||
-                deliveryUncertain
+                !!busy || pasted.uploading || !(draft.trim() || pasted.ready) || command(draft) || deliveryUncertain
               }
               onClick={stage}
             >

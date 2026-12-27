@@ -126,12 +126,15 @@ pub(crate) async fn send_terminal_message_with_images(
     }
 
     // Codex records its conversation only after a first message, so that one is typed.
+    // Its commands act only when typed; its queue would hand them over as text.
+    let command = matches!(message.trim(), "/compact" | "/new");
     let first = chat
         && prepared.images.is_empty()
-        && !instance
-            .agent_session_id
-            .as_deref()
-            .is_some_and(|sid| !sid.trim().is_empty());
+        && (command
+            || !instance
+                .agent_session_id
+                .as_deref()
+                .is_some_and(|sid| !sid.trim().is_empty()));
     let native = crate::session::automated_delivery::is_native_codex(&instance);
     if native && !first {
         let paths = prepared.images.to_vec();
@@ -229,15 +232,9 @@ pub(crate) async fn send_terminal_message_with_images(
             }
         };
         if chat && (tool == "claude" || native) {
-            use crate::session::send_queue::{claude_input_box, codex_input_box, InputBox};
-            let input_box = if native {
-                codex_input_box
-            } else {
-                claude_input_box
-            };
             let empty = tmux_session
                 .capture_pane(0)
-                .is_ok_and(|pane| input_box(&pane) == InputBox::Empty);
+                .is_ok_and(|pane| crate::session::chat_keys::box_takes_text(&tool, &pane));
             if !empty {
                 return Err(Box::new((
                     inst_owned,
@@ -827,6 +824,17 @@ async fn press_chat_keys(
             Ok(Ok(Pressed::Unconfirmed)) => {
                 return Json(serde_json::json!({"confirmed": false})).into_response()
             }
+            Ok(Ok(Pressed::Models(models, effort))) => {
+                return Json(serde_json::json!({"models": models, "effort": effort}))
+                    .into_response()
+            }
+            Ok(Ok(Pressed::Chosen(model, effort))) => {
+                return Json(
+                    serde_json::json!({"confirmed": true, "model": model, "effort": effort}),
+                )
+                .into_response()
+            }
+            Ok(Ok(Pressed::MenuOpen)) => "menu_open",
             Ok(Ok(Pressed::Refused)) => "not_on_screen",
             Ok(Err(e)) => {
                 tracing::warn!(target: "http.api.sessions", "chat keys for {id}: {e:#}");
@@ -853,6 +861,32 @@ pub async fn interrupt_turn(
 ) -> axum::response::Response {
     press_chat_keys(&state, &id, move |inst| {
         crate::session::chat_keys::stop(&inst, &request.sent)
+    })
+    .await
+}
+
+#[derive(serde::Deserialize)]
+pub struct ChooseModel {
+    model: String,
+    effort: Option<String>,
+}
+
+/// The models the agent's own menu offers (docs/guides/web/terminal.md, "Chat").
+pub async fn list_models(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    press_chat_keys(&state, &id, |inst| crate::session::chat_keys::models(&inst)).await
+}
+
+/// Choose model and effort for this session only.
+pub async fn choose_model(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(request): Json<ChooseModel>,
+) -> axum::response::Response {
+    press_chat_keys(&state, &id, move |inst| {
+        crate::session::chat_keys::choose_model(&inst, &request.model, request.effort.as_deref())
     })
     .await
 }

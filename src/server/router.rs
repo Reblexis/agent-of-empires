@@ -95,6 +95,8 @@ pub(super) fn build_router(state: Arc<AppState>) -> Router {
             "/api/sessions/{id}/answer-question",
             post(api::answer_question),
         )
+        .route("/api/sessions/{id}/models", post(api::list_models))
+        .route("/api/sessions/{id}/model", post(api::choose_model))
         .route("/api/sessions/{id}/send", post(api::send_message))
         .route(
             "/api/sessions/{id}/paste-image",

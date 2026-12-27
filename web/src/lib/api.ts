@@ -2333,6 +2333,47 @@ async function pressChatKeys(id: string, action: string, body: object): Promise<
  */
 export const stopChatTurn = (id: string, sent: string) => pressChatKeys(id, "interrupt-turn", { sent });
 
+export interface ChatModelRow {
+  name: string;
+  about: string;
+  current: boolean;
+}
+
+/** `menu_open`: the agent's menu may still be open, and the next Enter there could save a default. */
+export type ChatMenuFailure = "refused" | "unconfirmed" | "menu_open";
+
+async function chatMenu<T>(id: string, action: string, body: object, read: (p: Record<string, unknown>) => T | null) {
+  let failure: ChatMenuFailure = "unconfirmed";
+  try {
+    const result = await send(`/api/sessions/${encodeURIComponent(id)}/${action}`, jsonInit("POST", body));
+    const payload = (result.payload ?? {}) as Record<string, unknown>;
+    if (!result.ok) failure = payload.error === "menu_open" ? "menu_open" : "refused";
+    else {
+      const found = read(payload);
+      if (found) return found;
+    }
+  } catch {
+    /* Lost on the way: the choice may have been made. */
+  }
+  return { failure };
+}
+
+/** The models the agent's own menu offers, read from its terminal. */
+export const listChatModels = (id: string) =>
+  chatMenu(id, "models", {}, (p) =>
+    Array.isArray(p.models)
+      ? { models: p.models as ChatModelRow[], effort: typeof p.effort === "string" ? p.effort : null }
+      : null,
+  );
+
+/** Choose for this session only, through the agent's own menu. */
+export const chooseChatModel = (id: string, model: string, effort: string | null) =>
+  chatMenu(id, "model", { model, effort }, (p) =>
+    p.confirmed === true && typeof p.model === "string"
+      ? { model: p.model, effort: typeof p.effort === "string" ? p.effort : null }
+      : null,
+  );
+
 export interface ChatQuestion {
   call_id: string;
   index: number;
