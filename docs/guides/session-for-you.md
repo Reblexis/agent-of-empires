@@ -334,7 +334,9 @@ anything, also when no card is open.
   sends on desktop, as in Chat. The draft survives a reload. There is
   one draft: open another session while you write and the words stay, and go to
   the session named in the box when you send. The box takes pictures as an
-  answer box does, and an added picture stays with the words.
+  answer box does, and an added picture stays with the words. Its file lies in
+  the folder of the session it was added in, so a sandboxed session may not be
+  able to read a picture added before you switched to it.
 - **The phone's top row** shows the open session's name while For you is open.
   Tap it to pick another session, the Assistant first. Cards read at 16 pixels
   there, and leave out the session's name, which stands above them.

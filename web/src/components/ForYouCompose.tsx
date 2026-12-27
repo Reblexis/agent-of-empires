@@ -43,15 +43,7 @@ export function PictureButton({ onFiles, disabled }: { onFiles: (files: File[]) 
  * The box for anything, without a card. On a touch screen it is one row until it is touched or holds a draft.
  * `to` follows the open session; the words and the pictures stay.
  */
-export function ForYouCompose({
-  to,
-  title,
-  onSend,
-}: {
-  to: string;
-  title: string;
-  onSend: (text: string) => void;
-}) {
+export function ForYouCompose({ to, title, onSend }: { to: string; title: string; onSend: (text: string) => void }) {
   const coarse = useIsCoarsePointer();
   const [draft, setDraft] = useState(() => loadWriteDraft());
   const [focused, setFocused] = useState(false);
