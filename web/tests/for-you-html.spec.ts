@@ -222,15 +222,82 @@ for (const phone of [false, true])
       // On a phone Enter is a new line.
       if (phone) await pane.getByRole("button", { name: "Send", exact: true }).tap();
       else await box.press("Enter");
-      await expect(pane.getByText("Queued", { exact: true })).toBeVisible();
-      await expect(pane.getByText("Delivery unknown")).toBeVisible();
+      const marker = pane.getByRole("button", { name: /^Sent messages/ });
+      await expect(marker).toHaveAccessibleName("Sent messages: 1 on its way");
+      await expect(pane.getByTestId("for-you-sent")).toHaveCount(0);
+      await expect(marker).toHaveAccessibleName("Sent messages: 1 not confirmed");
       await open();
-      await pane.getByText("This session", { exact: true }).click();
-      await expect(pane.getByText("Received", { exact: true })).toBeVisible();
-      await pane.getByText("Global", { exact: true }).click();
-      await expect(pane.getByText("Received", { exact: true })).toBeVisible();
+      await expect(marker).toHaveAccessibleName("Sent messages: none on its way");
+      await marker.click();
+      const row = pane.getByTestId("for-you-sent");
+      await expect(row).toContainText("Delivered");
+      await expect(row).toContainText("One reply");
+      await expect(row).toBeInViewport({ ratio: 1 });
+      await marker.click();
+      await expect(row).toHaveCount(0);
       expect(sends).toBe(1);
       expect(checks).toEqual(Array(2).fill(`GET /api/sessions/pinch-test/for-you/receipt/${posted}/${digest}`));
+    });
+    test("a document in its own window has no more rights than in its card", async ({ page, context }) => {
+      const item = {
+        session_id: "pinch-test",
+        session_title: "Origin",
+        n: 8,
+        global_score: 5,
+        posted_at: "2026-12-10T18:00:00Z",
+        state: "answer",
+        score: 5,
+        line: "Compare plans",
+        html_revision: "one",
+      };
+      // What a page an agent wrote could try. Each line says what it got.
+      const body =
+        `<ul id="got"></ul><input name="B" data-aoe-reply><script>
+        const say = (k, v) => { const li = document.createElement("li"); li.textContent = k + "=" + v; got.append(li); };
+        const tries = {
+          origin: () => self.origin, cookie: () => document.cookie, storage: () => localStorage.length,
+          dashboard: () => top.document.title, opener: () => String(top.opener), popup: () => String(open("/")),
+        };
+        for (const k in tries) try { say(k, tries[k]()); } catch { say(k, "refused"); }
+        fetch("/api/sessions").then(() => say("fetch", "answered"), () => say("fetch", "refused"));
+        try { top.location = "/stolen"; } catch {}
+      </scr` + `ipt>`;
+      const got = async (doc: import("@playwright/test").FrameLocator) => {
+        await expect(doc.locator("#got li")).toHaveCount(7);
+        return (await doc.locator("#got li").allTextContents()).sort();
+      };
+      await context.route("**/api/for-you", (r) => r.fulfill({ json: { items: [item] } }));
+      await context.route("**/for-you/html/one", (r) => r.fulfill({ contentType: "text/plain", body }));
+      await mockTerminalApis(page, { sessionFields: { for_you: 1 } });
+      await page.goto("/session/pinch-test");
+      if (phone)
+        await page
+          .getByRole("navigation", { name: "Workspace views" })
+          .getByRole("button", { name: /For you/ })
+          .click();
+      const card = page.getByTestId("for-you-item");
+      const inCard = await got(card.frameLocator("iframe").frameLocator("iframe"));
+      const opened = context.waitForEvent("page");
+      await card.getByRole("link", { name: "Open in its own window" }).click();
+      const own = await opened;
+      await mockTerminalApis(own);
+      await own.route("**/api/for-you", (r) => r.fulfill({ json: { items: [item] } }));
+      await own.reload();
+      await expect(own).toHaveURL(/\/for-you\/pinch-test\/one(\?|$)/);
+      await expect(own.getByRole("heading", { name: "Compare plans" })).toBeVisible();
+      await expect(own).toHaveTitle("Compare plans");
+      await expect(own.getByText("Answer on the card.")).toBeVisible();
+      const alone = await got(own.frameLocator("iframe").frameLocator("iframe"));
+      expect(alone).toEqual(inCard);
+      expect(context.pages().map((p) => new URL(p.url()).pathname)).toEqual([
+        "/session/pinch-test",
+        "/for-you/pinch-test/one",
+      ]);
+      expect(alone).toContain("origin=null");
+      expect(
+        alone.filter((l) => /^(cookie|storage|dashboard|fetch)=/.test(l)).every((l) => l.endsWith("=refused")),
+      ).toBe(true);
+      await expect(own).toHaveURL(/\/for-you\/pinch-test\/one(\?|$)/);
     });
     test("clicks reach the dashboard after a full screen preview closes", async ({ page }) => {
       await mockTerminalApis(page, { sessionFields: { for_you: 1 } });

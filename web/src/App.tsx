@@ -194,6 +194,7 @@ import { SessionWizard } from "./components/session-wizard/SessionWizard";
 import type { WizardPrefill } from "./components/session-wizard/SessionWizard";
 import type { ProjectInfo, RepoGroup, SessionResponse, Workspace } from "./lib/types";
 import { Dashboard } from "./components/Dashboard";
+import { ForYouDocument } from "./components/ForYouDocument";
 import { LoginPage } from "./components/LoginPage";
 import { TokenEntryPage } from "./components/TokenEntryPage";
 import { LOGIN_REQUIRED_EVENT, TOKEN_EXPIRED_EVENT, resetTokenExpired } from "./lib/fetchInterceptor";
@@ -219,6 +220,7 @@ export default function App() {
   // sync with the server's view.
   const resolvedTheme = useResolvedTheme();
   useLook();
+  const documentMatch = useMatch("/for-you/:sessionId/:revision");
   const [loginRequired, setLoginRequired] = useState<boolean | null>(null);
   const [loginAuthenticated, setLoginAuthenticated] = useState(true);
   const [tokenExpired, setTokenExpired] = useState(false);
@@ -320,6 +322,12 @@ export default function App() {
     // Paint the app-shell chrome immediately instead of a blank surface while
     // loginStatus() resolves, so a PWA cold launch fills in progressively.
     return <AppShellSkeleton />;
+  }
+
+  if (documentMatch) {
+    return (
+      <ForYouDocument sessionId={documentMatch.params.sessionId ?? ""} revision={documentMatch.params.revision ?? ""} />
+    );
   }
 
   return (

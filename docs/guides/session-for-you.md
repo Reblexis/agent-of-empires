@@ -24,18 +24,16 @@ Opening or reordering the queue does not measure empty answer boxes. A draft
 grows to fit its text up to a third of the screen and shrinks when cleared.
 Refreshing the queue reuses unchanged card bodies.
 
-A reply leaves a dismissible receipt below the tabs in both views, with the
-original owner, card number and submission time. Receipts stay in this browser
-and profile across reloads. They do not count as open items. Seen and Done
-never create receipts. Queued means accepted for delivery. Sent means handed
-to a terminal. Received requires the exact reply in the original Codex
-thread history. None of these states means read. While For you is visible,
-both views automatically check saved and new Queued and Delivery unknown
-receipts with a reply digest. Checks run one at a time, spaced apart, with
-at most six attempts per receipt per visit. Returning to the page resumes
-checks. Check remains available manually. Neither path submits or starts
-anything. Missing proof shows Delivery unknown. Late results cannot replace
-a Received status, restore a dismissed receipt or cross profiles. A failed or uncertain send keeps the draft.
+A reply leaves a receipt in the [sent marker](#the-sent-marker), with the card
+number, the words sent and the time. Receipts stay in this browser and
+profile across reloads. They do not count as open items. Seen and Done
+never create receipts. While For you is visible, receipts that are still on
+their way are checked by themselves, one at a time and spaced apart, ever less
+often but never given up. Coming back to the page checks again at once.
+Checking neither submits nor starts anything. For Claude the check asks
+whether aoe's send queue still holds the reply, for Codex whether the exact
+reply is in the original thread. Missing Codex proof shows Not confirmed. Late results cannot take
+back Delivered, restore a dismissed receipt or cross profiles. A failed or uncertain send keeps the draft.
 An explicit Codex queue rejection says the queue rejected the reply. Only
 a busy lifecycle lock suggests trying again shortly. A lost acknowledgment
 stays unknown. Neither a rejection nor a missing acknowledgment triggers
@@ -197,7 +195,8 @@ An open card shows its document below the text at full inline height by
 default. Scroll the queue to read it. Above 70% of the queue height,
 **Show less** folds the document to that height and **Show all** restores it.
 The card's header stays in view while a tall card
-scrolls, and its Maximize preview icon fills the available screen. The expanded toolbar zooms only the document, from 50%
+scrolls. Its **Open in its own window** icon opens the document alone in a new
+browser window or tab, and its Maximize preview icon fills the available screen. The expanded toolbar zooms only the document, from 50%
 to 300% in 25-point steps. Scroll to reach magnified content. The percentage
 resets zoom to 100%. Restore or Escape returns to the same card and scroll
 position at its inline height, even from inside the preview. A close the browser
@@ -208,6 +207,14 @@ and reply draft intact and never sends a reply or marks the card Seen. Replies a
 when the document fails. Inline styles, scripts, SVG, canvas and embedded
 data work in a sandbox without dashboard access, persistent browser
 storage, network resources, form submission, popups or outer navigation.
+
+The document's own window is a dashboard page that holds nothing but the
+card's line and the same viewer. The document runs in the same sandbox as in
+the card, with no more rights: no dashboard access, network, storage, popups or
+navigation. The window asks for the sign-in like every dashboard page. It
+shows the revision that was open when you clicked, and says so when that
+document is gone. It sends nothing: a document with a reply form says to
+answer on the card, and what you fill in there stays there.
 
 ### Form replies
 
@@ -333,12 +340,13 @@ anything, also when no card is open.
   It gives way while you write in a card's own box, so one box shows at a time.
 - **How it arrives.** Like an answer: at once, never touching a terminal draft.
   It carries a number from the session's own series, `For you #387: <text>`.
-- **Its state** shows on a row above the box with the words you sent. aoe keeps
+- **Its state** shows in the sent marker, described below. aoe keeps
   it, so desktop and phone show the same:
   - **Sent**: aoe has it and the session has not taken it yet.
   - **Delivered**: it was handed to the session. This does not mean read.
   - **Answered**: a card answers it; **Open** goes to that card.
-  - **Not sent**: it did not go out. The words are kept; **Try again** sends them.
+  - **Not sent**: it did not go out. This row alone stays above the box by itself,
+    with your words; **Try again** sends them.
   - **Not confirmed**: it may have arrived. It is never sent again by itself.
 - **The answer is a card.** The session answers with
   `aoe session for-you add 5 --state info "<line>" --re 387 [--body-file <md>]`.
@@ -348,6 +356,23 @@ anything, also when no card is open.
   is needed from you.
 - aoe never writes an answer card itself. A message no session answered stays
   Delivered.
+
+## The sent marker
+
+One small marker at the top right of For you stands for everything you sent
+from it, answers to cards and messages from the box alike. No list of sent
+messages takes room above the box.
+
+- It shows how many are still on their way. With none on its way it is a quiet
+  check mark. It turns to a warning when one is Not confirmed.
+- It is there only while there is something to show.
+- A click opens the details below it: state, your words, the card or message
+  number and the time, newest first. A second click, Escape or a click elsewhere closes them.
+- An answer to a card uses the same words as a message: Sent, Delivered, Not
+  confirmed. Delivered is its last state, since no card is tied to an answer.
+- What arrived leaves the details after a day. **x** takes a row out earlier.
+- In This session it covers the session whose cards show and the one the box
+  writes to.
 
 ## Where it shows
 
@@ -408,9 +433,11 @@ The [Inbox](session-inbox.md) keeps its own rules.
   Form replies include `html_revision`. The server checks the original owner,
   open card and revision before delivery and rejects a stale or concurrent
   form submission. An uncertain delivery is never retried automatically.
-- `GET /api/sessions/{id}/for-you/receipt/{posted_at}/{digest}` checks the
-  original Codex delivery ID and content against the journal and native
-  queue or history. It returns queued, received or unknown.
+- `GET /api/sessions/{id}/for-you/receipt/{posted_at}/{digest}` checks a
+  reply that was queued. For Codex it compares the original delivery ID and content
+  with the journal and native queue or history, and returns queued, received or unknown.
+  For any other agent the digest is not used: it returns queued while the send queue holds the
+  reply, then sent.
 - `POST /api/sessions/{id}/for-you/message` with `{"id", "message"}`:
   delivers what you wrote without a card, as an answer is delivered, and
   returns its number and stage. A repeated `id` is never delivered again. A
