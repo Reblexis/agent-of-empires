@@ -762,6 +762,8 @@ it("writes to the open session without a card, to the Assistant with none open, 
   // Switching while something is typed keeps the words and names the new session.
   rerender(pane("a1"));
   expect(box().placeholder).toBe("Write to Assistant");
+  // The words cover the grey text, so the name stands above them.
+  expect(screen.getByText("Write to Assistant")).toBeTruthy();
   expect(box().value).toBe(LONG);
   fireEvent.keyDown(box(), { key: "Enter", shiftKey: true });
   expect(sendForYouMessage).not.toHaveBeenCalled();

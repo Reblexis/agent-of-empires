@@ -83,6 +83,7 @@ export function ForYouCompose({ to, title, onSend }: { to: string; title: string
       }}
       className="rounded-lg border border-surface-700 bg-surface-950 transition-colors duration-200 ease-out focus-within:border-brand-600"
     >
+      {draft !== "" && <p className="truncate px-3 pt-2 text-[13px] text-text-dim">Write to {title}</p>}
       <PastedImageChips images={pasted.images} onRemove={pasted.remove} />
       <div className={open ? "flex flex-wrap items-center" : "flex items-center"}>
         <textarea
