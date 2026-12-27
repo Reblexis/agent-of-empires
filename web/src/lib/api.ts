@@ -2468,7 +2468,9 @@ export async function checkForYouReceipt(id: string, postedAt: string, digest: s
     `/api/sessions/${encodeURIComponent(id)}/for-you/receipt/${encodeURIComponent(postedAt)}/${encodeURIComponent(digest)}`,
     { cache: "no-store" },
   );
-  return result?.stage === "received" || result?.stage === "queued" ? result.stage : "unknown";
+  return result?.stage === "received" || result?.stage === "queued" || result?.stage === "sent"
+    ? result.stage
+    : "unknown";
 }
 
 export async function answerForYou(

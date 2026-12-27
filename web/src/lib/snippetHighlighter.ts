@@ -1,5 +1,6 @@
-import { getSharedHighlighter, type DiffsHighlighter, type ThemedToken } from "@pierre/diffs";
+import { getSharedHighlighter, registerCustomTheme, type DiffsHighlighter, type ThemedToken } from "@pierre/diffs";
 import { bundledLanguages } from "shiki";
+import { CHARTER_PAPER_THEME } from "./look";
 // Shiki's bundled theme registry, used to validate names before `getSharedHighlighter` throws on them.
 import { bundledThemes, type BundledTheme } from "shiki/themes";
 
@@ -11,9 +12,30 @@ export function fallbackShikiTheme(appearance: "dark" | "light" | undefined): st
   return appearance === "light" ? DEFAULT_SHIKI_THEME_LIGHT : DEFAULT_SHIKI_THEME;
 }
 
+/** Code on Charter's paper: GitHub's high-contrast light theme with its comment grey darkened, because that grey
+ *  drops under 4.5:1 on the tinted grounds of added and removed lines. */
+const CHARTER_PAPER_BASE: BundledTheme = "github-light-high-contrast";
+const CHARTER_PAPER_BASE_COMMENT = "#66707b";
+/** Same value as `--look-paper-low` in charter-tokens.css; charterContrast.test.ts keeps the two equal. */
+export const CHARTER_PAPER_COMMENT = "#59584f";
+
+export async function charterPaperTheme() {
+  const base = (await bundledThemes[CHARTER_PAPER_BASE]()).default;
+  return {
+    ...base,
+    name: CHARTER_PAPER_THEME,
+    tokenColors: base.tokenColors?.map((rule) =>
+      rule.settings.foreground?.toLowerCase() === CHARTER_PAPER_BASE_COMMENT
+        ? { ...rule, settings: { ...rule.settings, foreground: CHARTER_PAPER_COMMENT } }
+        : rule,
+    ),
+  };
+}
+registerCustomTheme(CHARTER_PAPER_THEME, charterPaperTheme);
+
 /** `Object.hasOwn`, so an arbitrary name cannot reach an inherited property. */
-function isBundledTheme(name: string): name is BundledTheme {
-  return Object.hasOwn(bundledThemes, name);
+function isKnownTheme(name: string): boolean {
+  return name === CHARTER_PAPER_THEME || Object.hasOwn(bundledThemes, name);
 }
 
 const warnedUnknownThemes = new Set<string>();
@@ -26,7 +48,7 @@ function warnUnknownTheme(name: string): void {
 }
 
 export function resolveSnippetTheme(name: string, appearance?: "dark" | "light"): string {
-  if (!isBundledTheme(name)) {
+  if (!isKnownTheme(name)) {
     warnUnknownTheme(name);
     return fallbackShikiTheme(appearance);
   }

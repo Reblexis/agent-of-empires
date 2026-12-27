@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { CodeXml, Maximize2, Minimize2, Minus, Plus, SlidersHorizontal } from "lucide-react";
+import { AppWindow, CodeXml, Maximize2, Minimize2, Minus, Plus, SlidersHorizontal } from "lucide-react";
 import {
   getForYouHtml,
   answerForYou,
@@ -25,14 +25,15 @@ import {
 import { usePastedImages, withImagePaths } from "../lib/usePastedImages";
 import { PastedImageChips } from "./PastedImageChips";
 import { MissingInputNotice, OverdueNotice } from "./QueuedMessagesBand";
-import { collectForm, reviewForm, formDraftKey, readFormDraft, saveFormDraft } from "../lib/forYouForm";
-import { answerMessage } from "../lib/forYou";
-import { ForYouCompose, PictureButton, SentMessages } from "./ForYouCompose";
+import { collectForm, hasReplyForm, reviewForm, formDraftKey, readFormDraft, saveFormDraft } from "../lib/forYouForm";
+import { answerMessage, documentPath } from "../lib/forYou";
+import { ForYouCompose, PictureButton } from "./ForYouCompose";
+import { DocumentFrame } from "./ForYouDocument";
+import { SentMarker, SentRowView, type SentRow } from "./SentMarker";
 import {
+  assistantOf,
   loadOutbox,
   saveOutbox,
-  saveWriteTarget,
-  writeTarget,
   writeTargets,
   type ForYouMessage,
   type OutboxMessage,
@@ -280,7 +281,11 @@ function Interactive({
               zoom > 100 ? "min-h-0 min-w-0 overflow-auto overscroll-contain" : "min-h-0 min-w-0 overflow-hidden"
             }
           >
-            <iframe
+            <DocumentFrame
+              html={html}
+              title={title}
+              frame={frame}
+              className={maximized ? "h-full" : ""}
               style={
                 maximized
                   ? zoom === 100
@@ -294,13 +299,6 @@ function Interactive({
                       }
                   : { height: inline }
               }
-              ref={frame}
-              title={title}
-              src="/assets/for-you.html"
-              sandbox="allow-scripts"
-              referrerPolicy="no-referrer"
-              className={`block w-full border-0 ${maximized ? "h-full" : ""}`}
-              onLoad={(event) => event.currentTarget.contentWindow?.postMessage(html, "*")}
             />
           </div>
           {!maximized && folds && !all && (
@@ -374,7 +372,7 @@ function Item({
   const docHtml = html && revision === html.revision ? html.text : null;
   const frame = useRef<HTMLIFrameElement>(null);
   const loading = !!revision && revision !== html?.revision;
-  const form = !!docHtml && /<(?:input|select|textarea)\b[^<>]*\sdata-aoe-reply(?=[\s=/>])/i.test(docHtml);
+  const form = !!docHtml && hasReplyForm(docHtml);
   const submitting = useRef(false);
   const score = global ? item.global_score : item.score;
   const [draft, setDraftState] = useState(savedDraft);
@@ -548,6 +546,24 @@ function Item({
         <time dateTime={item.posted_at} title={timeOf(item.posted_at)} className="font-mono text-[11px] text-text-dim">
           {ago(item.posted_at, now)}
         </time>
+        {docHtml && revision && (
+          <a
+            href={documentPath(sessionId, revision)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Open in its own window"
+            title="Open in its own window"
+            onClick={(e) => {
+              // On a computer a window of its own; with a modifier key or on a phone, the browser's tab.
+              if (coarse || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
+              window.open(e.currentTarget.href, "_blank", "popup,noopener,noreferrer,width=1200,height=850");
+            }}
+            className="cursor-pointer rounded p-1 text-text-secondary hover:bg-surface-800 hover:text-text-primary"
+          >
+            <AppWindow size={14} aria-hidden />
+          </a>
+        )}
         {docHtml && (
           <button
             type="button"
@@ -701,8 +717,10 @@ function InitialCards({
   return children.filter((child) => first.has(String(child.key)));
 }
 
-type Receipt = ReplyReceipt & { owner: string; title: string; n: number; posted: string; time: string };
-const labels = { queued: "Queued", received: "Received", sent: "Sent", unknown: "Delivery unknown" };
+type Receipt = ReplyReceipt & { owner: string; title: string; n: number; posted: string; time: string; text?: string };
+/** `sent` was typed into the terminal and `received` is in the thread: both are delivered, and nothing follows. */
+const RECEIPT_STATE = { queued: "queued", received: "delivered", sent: "delivered", unknown: "unknown" } as const;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function loadReceipts(key: string): Receipt[] {
   try {
@@ -711,13 +729,14 @@ function loadReceipts(key: string): Receipt[] {
     return rows.filter(
       (r) =>
         r &&
-        Object.hasOwn(labels, r.stage) &&
+        Object.hasOwn(RECEIPT_STATE, r.stage) &&
         typeof r.owner === "string" &&
         typeof r.title === "string" &&
         typeof r.posted === "string" &&
         typeof r.time === "string" &&
         typeof r.n === "number" &&
         (!r.digest || typeof r.digest === "string") &&
+        (RECEIPT_STATE[r.stage] !== "delivered" || Date.now() - Date.parse(r.time) < DAY_MS) &&
         !seen.has(receiptId(r)) &&
         seen.add(receiptId(r)),
     );
@@ -730,31 +749,36 @@ function receiptId(r: Receipt) {
   return JSON.stringify([r.owner, r.posted, r.digest, r.time]);
 }
 
-const retryDelays = [1000, 4000, 10000, 20000, 45000, 90000];
+const retryDelays = [1000, 4000, 10000, 20000, 45000, 90000, 300000];
 
-function ReceiptList({ rows, change }: { rows: Receipt[]; change: (apply: (rows: Receipt[]) => Receipt[]) => void }) {
+/** Follows the answers on their way, one check at a time, until each is delivered. */
+function useReceiptChecks(scope: string, rows: Receipt[], change: (apply: (rows: Receipt[]) => Receipt[]) => void) {
   const [checking, setChecking] = useState<string | null>(null);
   const availableAt = useRef(0);
   const schedule = useRef(new Map<string, { attempt: number; due: number }>());
-  const mounted = useRef(false);
+  /** The profile on screen; `null` once the pane is gone. A late result of another one is dropped. */
+  const live = useRef<string | null>(null);
   useLayoutEffect(() => {
-    mounted.current = true;
+    live.current = scope;
     return () => {
-      mounted.current = false;
+      live.current = null;
     };
-  }, []);
+  }, [scope]);
 
   async function check(r: Receipt) {
     const id = receiptId(r);
     if (availableAt.current === Infinity) return;
     availableAt.current = Infinity;
     setChecking(id);
-    const stage = await checkForYouReceipt(r.owner, r.posted, r.digest!).catch(() => "unknown" as const);
-    if (!mounted.current) return;
+    const stage = await checkForYouReceipt(r.owner, r.posted, r.digest ?? "none").catch(() => "unknown" as const);
+    if (live.current === null) return;
     availableAt.current = Date.now() + 1000;
     setChecking(null);
+    if (live.current !== scope) return;
     change((current) =>
-      current.map((row) => (receiptId(row) === id && row.stage !== "received" ? { ...row, stage } : row)),
+      current.map((row) =>
+        receiptId(row) === id && RECEIPT_STATE[row.stage] !== "delivered" ? { ...row, stage } : row,
+      ),
     );
   }
 
@@ -769,7 +793,7 @@ function ReceiptList({ rows, change }: { rows: Receipt[]; change: (apply: (rows:
       let earliest = Infinity;
       const now = Date.now();
       for (const row of rows) {
-        if (!row.digest || (row.stage !== "queued" && row.stage !== "unknown")) continue;
+        if (RECEIPT_STATE[row.stage] === "delivered") continue;
         const id = receiptId(row);
         const entry = schedule.current.get(id) ?? { attempt: 0, due: now + retryDelays[0]! };
         schedule.current.set(id, entry);
@@ -784,7 +808,7 @@ function ReceiptList({ rows, change }: { rows: Receipt[]; change: (apply: (rows:
         () => {
           if (document.hidden || availableAt.current > Date.now()) return;
           const entry = schedule.current.get(receiptId(target))!;
-          entry.due = Date.now() + (retryDelays[++entry.attempt] ?? Infinity);
+          entry.due = Date.now() + (retryDelays[++entry.attempt] ?? retryDelays.at(-1)!);
           void check(target);
         },
         Math.max(earliest, availableAt.current) - now,
@@ -802,69 +826,7 @@ function ReceiptList({ rows, change }: { rows: Receipt[]; change: (apply: (rows:
     };
   });
 
-  return rows.map((r) => {
-    const id = receiptId(r);
-    return (
-      <ReceiptRow
-        key={id}
-        receipt={r}
-        checking={checking === id}
-        busy={checking !== null}
-        check={() => void check(r)}
-        dismiss={() => change((current) => current.filter((row) => receiptId(row) !== id))}
-      />
-    );
-  });
-}
-
-function ReceiptRow({
-  receipt: r,
-  checking,
-  busy,
-  check,
-  dismiss,
-}: {
-  receipt: Receipt;
-  checking: boolean;
-  busy: boolean;
-  check: () => void;
-  dismiss: () => void;
-}) {
-  return (
-    <div className="flex items-center gap-2 border-b border-surface-700 pb-2 text-xs">
-      <div className="min-w-0 flex-1">
-        <div role="status" className="text-text-primary">
-          <span className={r.stage === "received" ? "text-status-running" : "text-status-waiting"}>
-            <span aria-hidden>{r.stage === "received" ? "✓ " : r.stage === "queued" ? "◷ " : ""}</span>
-            <span>{labels[r.stage]}</span>
-          </span>{" "}
-          · <time dateTime={r.time}>{new Date(r.time).toLocaleTimeString([], { hour12: false })}</time>
-        </div>
-        <div className="flex gap-1 font-mono text-text-secondary">
-          <span className="truncate" title={r.title}>
-            {r.title}
-          </span>
-          {r.n > 0 && <span className="shrink-0">· #{r.n}</span>}
-        </div>
-      </div>
-      {r.digest && (r.stage === "queued" || r.stage === "unknown") && (
-        <button
-          className="h-9 cursor-pointer px-2 text-text-secondary hover:text-text-primary"
-          disabled={busy}
-          onClick={check}
-        >
-          {checking ? "Checking…" : "Check"}
-        </button>
-      )}
-      <button
-        className="size-9 cursor-pointer text-text-secondary hover:text-text-primary"
-        aria-label="Dismiss receipt"
-        onClick={dismiss}
-      >
-        ×
-      </button>
-    </div>
-  );
+  return { checking, check };
 }
 
 export function ForYouPane({
@@ -912,6 +874,8 @@ export function ForYouPane({
     safeSetItem(receiptKey, JSON.stringify(rows));
     setSaved({ key: receiptKey, rows });
   };
+  const shownReceipts = receipts.filter((r) => global || r.owner === sessionId);
+  const { checking, check } = useReceiptChecks(receiptKey, shownReceipts, changeReceipts);
   const coarse = useIsCoarsePointer();
   const { keyboardHeight, keyboardOpen } = useMobileKeyboard();
   const [messages, setMessages] = useState<ForYouMessage[]>([]);
@@ -930,9 +894,7 @@ export function ForYouPane({
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(leaving.current), []);
   const targets = writeTargets(sessions ?? [], profile, sessionId);
-  const [picked, setPicked] = useState<string | null>(null);
-  // On a phone one choice decides whose cards show and who the box writes to.
-  const to = coarse ? sessionId : (picked ?? writeTarget(targets, sessionId));
+  const to = sessionId ?? assistantOf(targets)?.id;
   const deliver = async (message: OutboxMessage) => {
     changeOutbox((rows) => [...rows.filter((r) => r.id !== message.id), { ...message, state: "sending" }]);
     const failure = await sendForYouMessage(message.session_id, message.id, message.text);
@@ -1022,6 +984,65 @@ export function ForYouPane({
     if (item.html_revision) saveFormDraft(formDraftKey(item.session_id, item.posted_at, item.html_revision), null);
     setItems((rows) => rows?.filter((i) => identity(i) !== identity(item)) ?? null);
   };
+  const openAnswer = (owner: string, postedAt: string) => {
+    if (owner !== sessionId) return requestOpenSession(owner);
+    const key = owner + ":" + postedAt;
+    const card = [...(scroll.current?.querySelectorAll<HTMLElement>("[data-card]") ?? [])].find(
+      (el) => el.dataset.card === key,
+    );
+    card?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+  const dismiss = (id: string) => {
+    changeOutbox((rows) => (rows.some((r) => r.id === id) ? rows.filter((r) => r.id !== id) : rows));
+    const next = new Set([...dismissed, id].slice(-100));
+    safeSetItem(DISMISSED_KEY, [...next].join(","));
+    setDismissed(next);
+  };
+  const outboxRow = (m: OutboxMessage): SentRow => ({
+    key: m.id,
+    state: m.state,
+    text: m.text,
+    n: 0,
+    at: m.sent_at,
+    why: m.why,
+    onRetry: m.state === "failed" || m.state === "unknown" ? () => void deliver(m) : undefined,
+    onDismiss: m.state === "failed" || m.state === "unknown" ? () => dismiss(m.id) : undefined,
+  });
+  const shows = (id: string) => global || id === to || id === sessionId;
+  const sentRows: SentRow[] = [
+    ...shownReceipts.map((r) => {
+      const id = receiptId(r);
+      const state = RECEIPT_STATE[r.stage];
+      return {
+        key: id,
+        state,
+        text: r.text ?? r.title,
+        n: r.n,
+        at: r.time,
+        onCheck: state === "delivered" ? undefined : () => void check(r),
+        checking: checking === id,
+        onDismiss: () => changeReceipts((current) => current.filter((row) => receiptId(row) !== id)),
+      };
+    }),
+    ...messages
+      .filter((m) => shows(m.session_id) && !dismissed.has(m.id) && !outbox.some((o) => o.id === m.id))
+      .map((m) => ({
+        key: m.id,
+        state: m.answered
+          ? ("answered" as const)
+          : m.stage === "received" || m.stage === "sent"
+            ? ("delivered" as const)
+            : m.stage,
+        text: m.text,
+        n: m.n,
+        at: m.sent_at,
+        onOpen: m.answered ? () => openAnswer(m.session_id, m.answered!) : undefined,
+        onDismiss: m.stage === "queued" ? undefined : () => dismiss(m.id),
+      })),
+    ...outbox.filter((m) => m.state !== "failed" && shows(m.session_id)).map(outboxRow),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+  // Only these stay in view by themselves, whichever session they were for.
+  const notSent = outbox.filter((m) => m.state === "failed");
   return (
     <div
       data-testid="for-you"
@@ -1039,38 +1060,41 @@ export function ForYouPane({
       style={keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : undefined}
       className="flex flex-col flex-1 min-h-0 min-w-0 bg-surface-900 text-left"
     >
-      <div
-        role="group"
-        aria-label="For you lanes"
-        className={`mx-3 my-2 grid h-11 shrink-0 ${showGlobal ? "grid-cols-3" : "grid-cols-2"} rounded-md bg-surface-950 p-[3px] md:h-9`}
-      >
-        {(["Global", "This session", "Agents"] as const).map((label, index) => {
-          if (index === 0 && !showGlobal) return null;
-          const selected = index === 2 ? agents : !agents && global === (index === 0);
-          return (
-            <button
-              key={label}
-              type="button"
-              aria-pressed={selected}
-              onClick={() => {
-                setAgents(index === 2);
-                if (index < 2) setGlobal(index === 0);
-              }}
-              className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-md text-xs font-medium ${selected ? "bg-surface-800 shadow-sm text-text-primary" : "text-text-secondary hover:bg-surface-850"}`}
-            >
-              <span>{label}</span>{" "}
-              <span className="font-mono tabular-nums text-text-secondary">
-                {index === 2
-                  ? (agentQueues?.reduce((sum, q) => sum + q.items.length, 0) ?? "")
-                  : items
-                    ? index === 0
-                      ? items.length
-                      : local.length
-                    : ""}
-              </span>
-            </button>
-          );
-        })}
+      <div className="relative mx-3 my-2 flex shrink-0 items-center gap-1.5">
+        <div
+          role="group"
+          aria-label="For you lanes"
+          className={`grid h-11 min-w-0 flex-1 ${showGlobal ? "grid-cols-3" : "grid-cols-2"} rounded-md bg-surface-950 p-[3px] md:h-9`}
+        >
+          {(["Global", "This session", "Agents"] as const).map((label, index) => {
+            if (index === 0 && !showGlobal) return null;
+            const selected = index === 2 ? agents : !agents && global === (index === 0);
+            return (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => {
+                  setAgents(index === 2);
+                  if (index < 2) setGlobal(index === 0);
+                }}
+                className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-md text-xs font-medium ${selected ? "bg-surface-800 shadow-sm text-text-primary" : "text-text-secondary hover:bg-surface-850"}`}
+              >
+                <span>{label}</span>{" "}
+                <span className="font-mono tabular-nums text-text-secondary">
+                  {index === 2
+                    ? (agentQueues?.reduce((sum, q) => sum + q.items.length, 0) ?? "")
+                    : items
+                      ? index === 0
+                        ? items.length
+                        : local.length
+                      : ""}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {!readOnly && <SentMarker rows={sentRows} />}
       </div>
       {global && (
         <div className="-mt-1 flex shrink-0 justify-end px-3 pb-1">
@@ -1170,6 +1194,7 @@ export function ForYouPane({
                         n: item.n,
                         posted: item.posted_at,
                         time,
+                        text: text || item.line,
                       };
                       changeReceipts((rows) => [
                         receipt,
@@ -1193,44 +1218,17 @@ export function ForYouPane({
       {!readOnly && !agents && !answering && (
         <div className="shrink-0 border-t border-surface-700/60 px-3 pt-2 pb-2">
           {/* The words he is writing need the room the keyboard leaves. */}
-          <div className="max-h-[30vh] overflow-y-auto" hidden={keyboardOpen}>
-            <ReceiptList
-              key={receiptKey}
-              rows={receipts.filter((r) => global || r.owner === sessionId)}
-              change={changeReceipts}
-            />
-            <SentMessages
-              messages={messages.filter(
-                (m) => m.session_id === to && !dismissed.has(m.id) && !outbox.some((o) => o.id === m.id),
-              )}
-              outbox={outbox.filter((m) => m.session_id === to)}
-              onOpen={(postedAt) => {
-                if (to && to !== sessionId) return requestOpenSession(to);
-                const key = to + ":" + postedAt;
-                const card = [...(scroll.current?.querySelectorAll<HTMLElement>("[data-card]") ?? [])].find(
-                  (el) => el.dataset.card === key,
-                );
-                card?.scrollIntoView({ block: "start", behavior: "smooth" });
-              }}
-              onRetry={(message) => void deliver(message)}
-              onDismiss={(id) => {
-                changeOutbox((rows) => (rows.some((r) => r.id === id) ? rows.filter((r) => r.id !== id) : rows));
-                const next = new Set([...dismissed, id].slice(-100));
-                safeSetItem(DISMISSED_KEY, [...next].join(","));
-                setDismissed(next);
-              }}
-            />
-          </div>
+          {!keyboardOpen && notSent.length > 0 && (
+            <div className="max-h-[30vh] overflow-y-auto">
+              {notSent.map((m) => (
+                <SentRowView key={m.id} row={outboxRow(m)} />
+              ))}
+            </div>
+          )}
           {to && (
             <ForYouCompose
-              key={to}
               to={to}
-              sessions={targets}
-              onPick={(id) => {
-                if (coarse) return requestOpenSession(id);
-                saveWriteTarget(id);
-                setPicked(id);
-              }}
+              title={targets.find((s) => s.id === to)?.title ?? "this session"}
               onSend={(text) =>
                 void deliver({
                   id: submissionId(),

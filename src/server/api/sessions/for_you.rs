@@ -38,6 +38,15 @@ pub async fn get_global_for_you(State(state): State<Arc<AppState>>) -> axum::res
     }
 }
 
+/// The times of the replies aoe's send queue still holds for session `id`. One
+/// it no longer holds has reached its session.
+fn held_replies(id: &str) -> anyhow::Result<Vec<chrono::DateTime<chrono::Utc>>> {
+    Ok(send_queue::pending_in(&send_queue::queue_root()?, id)
+        .iter()
+        .filter_map(|file| send_queue::read(file).ok()?.reply_to)
+        .collect())
+}
+
 /// What the user wrote without a card, in every queue of `owners`. One the
 /// send queue no longer holds has reached its session.
 fn messages(root: &std::path::Path, owners: &[Instance]) -> anyhow::Result<Vec<serde_json::Value>> {
@@ -47,10 +56,7 @@ fn messages(root: &std::path::Path, owners: &[Instance]) -> anyhow::Result<Vec<s
         let items = for_you::load_in(root, &owner.id)?;
         let mut mine = for_you::messages_json(&items, &owner.id, now);
         if mine.iter().any(|m| m["stage"] == "queued") {
-            let held: Vec<_> = send_queue::pending_in(&send_queue::queue_root()?, &owner.id)
-                .iter()
-                .filter_map(|file| send_queue::read(file).ok()?.reply_to)
-                .collect();
+            let held = held_replies(&owner.id)?;
             for message in mine.iter_mut().filter(|m| m["stage"] == "queued") {
                 if !held
                     .iter()
@@ -226,13 +232,22 @@ pub async fn get_for_you_receipt(
     else {
         return session_not_found();
     };
-    let stage = crate::session::automated_delivery::check_receipt(
-        &owner,
-        &reply_id(&id, posted_at),
-        &digest,
-    )
-    .await
-    .unwrap_or("unknown");
+    let stage = if crate::session::automated_delivery::is_native_codex(&owner) {
+        crate::session::automated_delivery::check_receipt(
+            &owner,
+            &reply_id(&id, posted_at),
+            &digest,
+        )
+        .await
+        .unwrap_or("unknown")
+    } else {
+        let held = tokio::task::spawn_blocking(move || held_replies(&id)).await;
+        match held {
+            Ok(Ok(held)) if held.contains(&posted_at) => "queued",
+            Ok(Ok(_)) => "sent",
+            _ => "unknown",
+        }
+    };
     (
         [(axum::http::header::CACHE_CONTROL, "no-store")],
         Json(serde_json::json!({"stage":stage})),
@@ -646,6 +661,38 @@ mod tests {
                 "{claude} {channel} {input_box:?} {behind}"
             );
         }
+    }
+
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn a_claude_answer_is_queued_while_the_send_queue_holds_it_then_sent() {
+        let _app = crate::session::test_support::isolate_app_dir();
+        let mut claude = Instance::new("synthetic", "/tmp");
+        claude.id = "1111111111111111".into();
+        claude.tool = "claude".into();
+        claude.source_profile = "default".into();
+        let owner = claude.id.clone();
+        let state = crate::server::test_support::build_test_app_state(vec![claude]);
+        let at = chrono::Utc::now();
+        let stage = || async {
+            let path = Path((owner.clone(), at, "none".to_string()));
+            let resp = get_for_you_receipt(State(state.clone()), path).await;
+            let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["stage"].clone()
+        };
+        let item = Queued {
+            message: "synthetic answer".into(),
+            sender: None,
+            reply_to: Some(at),
+        };
+        let file = send_queue::enqueue_in(&send_queue::queue_root().unwrap(), &owner, &item)
+            .unwrap()
+            .unwrap();
+        assert_eq!(stage().await, "queued");
+        std::fs::remove_file(file).unwrap();
+        assert_eq!(stage().await, "sent");
     }
 
     /// Viktor's answer to a Codex session's For you card failed with 409

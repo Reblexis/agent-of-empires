@@ -23,6 +23,10 @@ export function formFields(rows: unknown): Record<string, string | boolean> {
   return fields;
 }
 
+/** Whether a document asks for a reply. */
+export const hasReplyForm = (html: string) =>
+  /<(?:input|select|textarea)\b[^<>]*\sdata-aoe-reply(?=[\s=/>])/i.test(html);
+
 // No shared response listener. Only the viewer of this mounted card gets
 // the single-use port. Neither the draft nor any session metadata crosses it.
 export async function collectForm(viewer: Window) {

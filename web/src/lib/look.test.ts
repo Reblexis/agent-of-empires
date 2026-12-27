@@ -94,7 +94,7 @@ describe("look", () => {
   });
 
   it("charter by day reads code on a light ground; today's look keeps the theme's syntax", () => {
-    expect(lookSyntax("charter", "day")).toEqual({ theme: "github-light", appearance: "light" });
+    expect(lookSyntax("charter", "day")).toEqual({ theme: "charter-paper", appearance: "light" });
     expect(lookSyntax("charter", "evening")?.appearance).toBe("dark");
     expect(lookSyntax("today", "day")).toBeNull();
   });

@@ -140,7 +140,9 @@ const sendForYouMessage = vi.fn(
   async (_to: string, _id: string, _text: string) => null as { error: string; unsure: boolean } | null,
 );
 const pasteImage = vi.fn((_id: string) => Promise.resolve("/p/shot one.png" as string | null));
+const getForYouHtml = vi.fn(async () => null as string | null);
 vi.mock("../../lib/api", () => ({
+  getForYouHtml: () => getForYouHtml(),
   checkForYouReceipt: (...args: Parameters<typeof checkForYouReceipt>) => checkForYouReceipt(...args),
   getGlobalForYou: () => getGlobalForYou(),
   getForAgent: () => getForAgent(),
@@ -451,28 +453,70 @@ it("opens a long queue without waiting for every card and keeps the first answer
   }
 });
 
-it("shows whether my For you answer reached the owner after the card disappears", async () => {
+const marker = () => screen.getByRole("button", { name: /^Sent messages/ });
+const openDetails = () => {
+  if (marker().getAttribute("aria-expanded") === "false") fireEvent.click(marker());
+};
+
+it("an answer leaves only a marker, whose details follow it until it is delivered", async () => {
   const digest = "a".repeat(64);
   answerForYou.mockResolvedValueOnce({ stage: "queued", digest });
   const first = render(<ForYouPane sessionId="s1" profile="main" />);
+  await screen.findAllByTestId("for-you-item");
+  expect(screen.queryByRole("button", { name: /^Sent messages/ })).toBeNull();
   fireEvent.click(await screen.findByText("Build it as drawn"));
-  expect(await screen.findByText("Queued")).toBeTruthy();
-  expect(screen.queryByText("Received")).toBeNull();
+  await waitFor(() => expect(marker().getAttribute("aria-label")).toBe("Sent messages: 1 on its way"));
+  expect(screen.queryByTestId("for-you-sent")).toBeNull();
   first.unmount();
   getGlobalForYou.mockResolvedValue({ items: [] });
   render(<ForYouPane sessionId="s1" profile="main" />);
-  fireEvent.click(screen.getByText("This session"));
+  openDetails();
+  expect(sentRow("Build it as drawn").textContent).toMatch(/^Sent/);
   checkForYouReceipt.mockResolvedValueOnce("unknown");
-  fireEvent.click(await screen.findByText("Check"));
-  expect(await screen.findByText("Delivery unknown")).toBeTruthy();
   fireEvent.click(screen.getByText("Check"));
-  expect(await screen.findByText("Received")).toBeTruthy();
+  await waitFor(() => expect(sentRow("Build it as drawn").textContent).toMatch(/^Not confirmed/));
+  expect(marker().getAttribute("aria-label")).toBe("Sent messages: 1 not confirmed");
+  fireEvent.click(screen.getByText("Check"));
+  await waitFor(() => expect(sentRow("Build it as drawn").textContent).toMatch(/^Delivered/));
+  expect(marker().getAttribute("aria-label")).toBe("Sent messages: none on its way");
   expect(checkForYouReceipt).toHaveBeenCalledWith("s1", items[0]!.posted_at, digest);
-  fireEvent.click(screen.getByText("Global"));
-  expect(screen.getByText("Received")).toBeTruthy();
   expect(answerForYou).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByLabelText("Dismiss receipt"));
-  expect(screen.queryByText("Received")).toBeNull();
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByTestId("for-you-sent")).toBeNull();
+  openDetails();
+  fireEvent.click(screen.getByLabelText("Dismiss message"));
+  expect(screen.queryByRole("button", { name: /^Sent messages/ })).toBeNull();
+});
+
+it("an answer typed into a terminal is delivered, and rows of yesterday go", async () => {
+  const row = (n: number, stage: string, hours: number) => ({
+    owner: "s1",
+    title: "Owner",
+    n,
+    posted: `2026-12-26T0${n}:00:00Z`,
+    time: new Date(Date.now() - hours * 3600_000).toISOString(),
+    stage,
+  });
+  localStorage.setItem(
+    "aoe.forYouReceipts.main",
+    JSON.stringify([row(1, "sent", 1), row(2, "sent", 25), row(3, "received", 30), row(4, "unknown", 48)]),
+  );
+  render(<ForYouPane sessionId="s1" profile="main" />);
+  openDetails();
+  expect(screen.getAllByTestId("for-you-sent").map((r) => r.textContent)).toEqual([
+    expect.stringMatching(/^Delivered.*#1/),
+    expect.stringMatching(/^Not confirmed.*#4/),
+  ]);
+});
+
+it("opens a document in its own window, on a dashboard page and never as a page of its own origin", async () => {
+  getGlobalForYou.mockResolvedValue({ items: globalItems([{ ...items[0]!, html_revision: "rev-1" }]) });
+  getForYouHtml.mockResolvedValue("<p>Plan</p>");
+  render(<ForYouPane sessionId="s1" profile="main" />);
+  const link = await screen.findByRole("link", { name: "Open in its own window" });
+  expect(link.getAttribute("href")).toBe("/for-you/s1/rev-1");
+  expect(link.getAttribute("rel")).toContain("noopener");
+  expect(link.getAttribute("target")).toBe("_blank");
 });
 
 it("opens on This session for the selected session and keeps Global one tap away", async () => {
@@ -524,7 +568,7 @@ const stale = {
   title: "Owner",
   n: 39,
   posted: items[0]!.posted_at,
-  time: items[0]!.posted_at,
+  time: new Date().toISOString(),
   digest: "b".repeat(64),
   stage: "queued",
 };
@@ -534,57 +578,51 @@ const advance = async (ms: number) => {
   });
 };
 
-it("refreshes stale Queued and Delivery unknown receipts without replaying replies or losing drafts", async () => {
+it("refreshes stale receipts without replaying replies or losing drafts", async () => {
   vi.useFakeTimers();
   const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
-  localStorage.setItem(
-    receiptKey,
-    JSON.stringify([
-      stale,
-      stale,
-      { ...stale, owner: "s2", stage: "unknown" },
-      { ...stale, owner: "s3", stage: "sent" },
-      { ...stale, owner: "s4", digest: undefined },
-    ]),
-  );
+  localStorage.setItem(receiptKey, JSON.stringify([stale, stale, { ...stale, owner: "s2", stage: "unknown" }]));
   saveForYouDraft("s1", items[0]!, LONG);
   const pane = render(<ForYouPane sessionId="s1" profile="main" />);
   fireEvent.click(screen.getByText("Global"));
   await advance(5000);
   expect(checkForYouReceipt).not.toHaveBeenCalled();
+  openDetails();
+  const delivered = () => screen.queryAllByText("Delivered");
   hidden.mockReturnValue(false);
   fireEvent(document, new Event("visibilitychange"));
   await advance(1000);
   expect(checkForYouReceipt).toHaveBeenCalledTimes(1);
-  expect(screen.getAllByText("Received")).toHaveLength(1);
+  expect(delivered()).toHaveLength(1);
   await advance(3000);
-  expect(screen.getAllByText("Received")).toHaveLength(2);
+  expect(delivered()).toHaveLength(2);
   fireEvent.click(screen.getByText("This session"));
-  expect(screen.getAllByText("Received")).toHaveLength(1);
+  expect(delivered()).toHaveLength(1);
   expect((screen.getAllByLabelText("Answer")[0] as HTMLTextAreaElement).value).toBe(LONG);
   pane.unmount();
   render(<ForYouPane sessionId="s1" profile="main" />);
   fireEvent.click(screen.getByText("Global"));
   await advance(5000);
-  expect(screen.getAllByText("Received")).toHaveLength(2);
+  openDetails();
+  expect(delivered()).toHaveLength(2);
   expect(checkForYouReceipt).toHaveBeenCalledTimes(2);
   expect(answerForYou).not.toHaveBeenCalled();
   expect(closeForYou).not.toHaveBeenCalled();
 });
 
-it("bounds automatic checks after errors and keeps Check available", async () => {
+it("keeps checking a reply that waits, ever less often, until it is handed over", async () => {
   vi.useFakeTimers();
-  localStorage.setItem(receiptKey, JSON.stringify([stale]));
+  localStorage.setItem(receiptKey, JSON.stringify([{ ...stale, digest: undefined }]));
   checkForYouReceipt.mockRejectedValueOnce(new Error("offline"));
-  for (let i = 1; i < 6; i++) checkForYouReceipt.mockResolvedValueOnce("queued");
+  for (let i = 1; i < 9; i++) checkForYouReceipt.mockResolvedValueOnce("queued");
+  checkForYouReceipt.mockResolvedValueOnce("sent");
   render(<ForYouPane sessionId="s1" profile="main" />);
+  openDetails();
   await advance(1000);
-  expect(screen.getByText("Delivery unknown")).toBeTruthy();
-  for (let i = 0; i < 8; i++) await advance(130000);
-  expect(checkForYouReceipt).toHaveBeenCalledTimes(6);
-  fireEvent.click(screen.getByText("Check"));
-  await advance(0);
-  expect(screen.getByText("Received")).toBeTruthy();
+  expect(sentRow("Owner").textContent).toMatch(/^Not confirmed/);
+  for (let i = 0; i < 12; i++) await advance(310_000);
+  expect(checkForYouReceipt).toHaveBeenCalledTimes(10);
+  expect(sentRow("Owner").textContent).toMatch(/^Delivered/);
 });
 
 it("ignores late receipt checks after dismissal or switching profiles", async () => {
@@ -597,7 +635,8 @@ it("ignores late receipt checks after dismissal or switching profiles", async ()
   fireEvent.click(screen.getByText("Global"));
   await advance(5000);
   expect(checkForYouReceipt).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getAllByLabelText("Dismiss receipt")[0]!);
+  openDetails();
+  fireEvent.click(screen.getAllByLabelText("Dismiss message")[0]!);
   first.resolve("received");
   await advance(0);
   await advance(4000);
@@ -605,7 +644,7 @@ it("ignores late receipt checks after dismissal or switching profiles", async ()
   pane.rerender(<ForYouPane sessionId="s1" profile="other" />);
   second.resolve("received");
   await advance(0);
-  expect(screen.queryByText("Received")).toBeNull();
+  expect(screen.queryByText("Delivered")).toBeNull();
   expect(JSON.parse(localStorage.getItem(receiptKey)!)).toEqual([{ ...stale, owner: "s2" }]);
   expect(localStorage.getItem("aoe.forYouReceipts.other")).toBeNull();
 });
@@ -623,7 +662,8 @@ it("keeps the refresh deadline through rerenders and never downgrades proof from
   localStorage.setItem(receiptKey, JSON.stringify([{ ...stale, stage: "received" }]));
   pending.resolve("unknown");
   await advance(0);
-  expect(screen.getByText("Received")).toBeTruthy();
+  openDetails();
+  expect(screen.getByText("Delivered")).toBeTruthy();
 });
 
 it("hides Global unless the browser flag brings it back", async () => {
@@ -706,13 +746,22 @@ const team = [
 const sentRow = (text: string) => screen.getAllByTestId("for-you-sent").find((r) => r.textContent?.includes(text))!;
 
 // The box for writing without a card.
-it("writes to the Assistant without a card, also when nothing is open, and keeps the draft", async () => {
+it("writes to the open session without a card, to the Assistant with none open, and keeps the draft", async () => {
   getGlobalForYou.mockImplementation(() => Promise.resolve({ items: [] }));
-  const first = render(<ForYouPane sessionId="s1" profile="main" sessions={team} />);
+  // A choice remembered by the row that is gone must not matter.
+  localStorage.setItem("aoe.forYouTo", "s1");
+  const pane = (sessionId: string | null) => <ForYouPane sessionId={sessionId} profile="main" sessions={team} />;
+  const first = render(pane("s1"));
   const box = () => screen.getByLabelText("Write to a session") as HTMLTextAreaElement;
+  expect(box().placeholder).toBe("Write to Block");
+  expect(screen.queryByLabelText("To")).toBeNull();
   fireEvent.change(box(), { target: { value: LONG } });
   first.unmount();
-  render(<ForYouPane sessionId="s1" profile="main" sessions={team} />);
+  const { rerender } = render(pane("s1"));
+  expect(box().value).toBe(LONG);
+  // Switching while something is typed keeps the words and names the new session.
+  rerender(pane("a1"));
+  expect(box().placeholder).toBe("Write to Assistant");
   expect(box().value).toBe(LONG);
   fireEvent.keyDown(box(), { key: "Enter", shiftKey: true });
   expect(sendForYouMessage).not.toHaveBeenCalled();
@@ -720,10 +769,17 @@ it("writes to the Assistant without a card, also when nothing is open, and keeps
   await waitFor(() => expect(sendForYouMessage).toHaveBeenCalledWith("a1", expect.any(String), LONG));
   expect(box().value).toBe("");
 
-  fireEvent.change(screen.getByLabelText("To"), { target: { value: "s1" } });
-  fireEvent.change(box(), { target: { value: "to the block" } });
-  fireEvent.keyDown(box(), { key: "Enter" });
-  await waitFor(() => expect(sendForYouMessage).toHaveBeenLastCalledWith("s1", expect.any(String), "to the block"));
+  for (const [open, to] of [
+    ["s1", "s1"],
+    [null, "a1"],
+  ] as const) {
+    rerender(pane(open));
+    fireEvent.change(box(), { target: { value: `with ${open} open` } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await waitFor(() =>
+      expect(sendForYouMessage).toHaveBeenLastCalledWith(to, expect.any(String), `with ${open} open`),
+    );
+  }
 });
 
 it("a message that did not go out keeps its words and is tried again as the same message", async () => {
@@ -735,7 +791,11 @@ it("a message that did not go out keeps its words and is tried again as the same
   await waitFor(() => expect(sentRow("hello").textContent).toContain("Not sent"));
   sendForYouMessage.mockResolvedValueOnce({ error: "network_error", unsure: true });
   fireEvent.click(within(sentRow("hello")).getByText("Try again"));
-  await waitFor(() => expect(sentRow("hello").textContent).toContain("Not confirmed"));
+  await waitFor(() => expect(marker().getAttribute("aria-label")).toBe("Sent messages: 1 not confirmed"));
+  // Only a message that did not go out stays in view by itself.
+  expect(screen.queryByTestId("for-you-sent")).toBeNull();
+  openDetails();
+  expect(sentRow("hello").textContent).toContain("Not confirmed");
   const [one, two] = sendForYouMessage.mock.calls;
   expect(two).toEqual(one);
 });
@@ -757,13 +817,17 @@ it("shows where each message is, and the answer card carries his words", async (
   const scrolled = vi.fn();
   Element.prototype.scrollIntoView = scrolled;
   render(<ForYouPane sessionId="a1" profile="main" sessions={team} />);
-  await waitFor(() => expect(screen.getAllByTestId("for-you-sent")).toHaveLength(3));
+  await waitFor(() => expect(marker().getAttribute("aria-label")).toBe("Sent messages: 1 on its way"));
+  expect(screen.queryByTestId("for-you-sent")).toBeNull();
+  openDetails();
+  expect(screen.getAllByTestId("for-you-sent")).toHaveLength(3);
   expect(sentRow("waiting").textContent).toContain("Sent");
   expect(sentRow("there").textContent).toContain("Delivered");
   expect(sentRow("replied").textContent).toContain("Answered");
   expect((await screen.findByTestId("for-you-re")).textContent).toBe("replied");
   fireEvent.click(within(sentRow("replied")).getByText("Open"));
   expect(scrolled).toHaveBeenCalled();
+  openDetails();
   fireEvent.click(within(sentRow("there")).getByLabelText("Dismiss message"));
   expect(screen.getAllByTestId("for-you-sent")).toHaveLength(2);
 });

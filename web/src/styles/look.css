@@ -607,3 +607,336 @@ html[data-look="charter"][data-look-term="light"] [data-live-terminal] {
     color: oklch(from var(--tfg) 0.45 min(c * 0.5, 0.06) h) !important;
   }
 }
+
+/* ==== Paper: the day's grounds, selection, text levels and states ====
+   Two grounds. Chrome is where you choose (top bar, sidebar, dock, settings list); sheet is what you read or type into
+   (terminal, chat, cards, inputs, menus, search). One tint and one bar say where you are, one solid stands for each
+   meaning. Colours only, nothing moves. The evening keeps the rules above. ":root" is there for its weight: these win
+   over the rules above that serve both tones. */
+html[data-look="charter"]:root[data-look-tone="day"] {
+  /* ---- Areas ---- */
+
+  /* Chrome: what is a fill on the sheet would vanish here, so it goes one step down. */
+  [role="navigation"][aria-label="Sessions sidebar"] > *,
+  [data-pane-dock] > *,
+  [data-testid="for-you"],
+  [data-testid="planner-timeline"],
+  header[data-tour="topbar"] {
+    --color-surface-800: var(--look-paper-hover) !important;
+  }
+
+  [data-pane-dock],
+  [data-pane-dock] > [role="tablist"],
+  [data-pane-dock] > [role="tablist"] [role="tab"] ~ button,
+  [data-testid="for-you"],
+  [data-testid="planner-timeline"],
+  [data-testid="planner-timeline"] .sticky {
+    background-color: var(--look-paper-chrome);
+  }
+
+  nav.border-r.bg-surface-850,
+  [data-testid="settings-header"] {
+    background-color: var(--look-paper-chrome);
+  }
+
+  header[data-tour="topbar"] > div {
+    background-color: var(--look-paper-chrome);
+  }
+
+  /* What is read in full is ink; what stands beside it is the low level. */
+  .acp-markdown,
+  [data-testid="reading-user"] {
+    --color-text-secondary: var(--look-paper-reading);
+  }
+
+  /* ---- Where you are: one tint and one bar, everywhere ---- */
+
+  [data-testid="sidebar-session-row"][data-active-session-row] {
+    --color-text-secondary: var(--look-paper-on-selected);
+    --color-text-dim: var(--look-paper-on-selected);
+    background-color: var(--look-paper-selected);
+    box-shadow:
+      inset 5px 0 0 var(--look-paper-yours),
+      inset 0 0 0 1px var(--look-paper-yours);
+  }
+
+  /* A tab opens onto a sheet: sheet on chrome, chrome on the sheet, with the same bar. The tint stays rare, so the
+     open session is the one that is found first. */
+  [role="group"][aria-label="View"] button,
+  [role="group"][aria-label="For you lanes"] button,
+  [aria-label="Session activity view"] button,
+  [aria-label="Result categories"] [role="tab"] {
+    &:is([aria-pressed="true"], [aria-selected="true"]) {
+      background-color: var(--look-paper-sheet);
+      box-shadow: inset 0 -3px 0 var(--look-paper-yours);
+    }
+
+    &:not([aria-pressed="true"], [aria-selected="true"]):hover {
+      background-color: var(--look-paper-hover);
+    }
+  }
+
+  :is([role="group"][aria-label="View"] button, [aria-label="Result categories"] [role="tab"]):is(
+    [aria-pressed="true"],
+    [aria-selected="true"]
+  ) {
+    background-color: var(--look-paper-chrome);
+  }
+
+  [data-pane-dock] > [role="tablist"] div:has(> [role="tab"][aria-selected="true"]) {
+    background-color: var(--look-paper-sheet);
+    box-shadow: inset 0 -3px 0 var(--look-paper-yours);
+
+    > button:not([role="tab"]) {
+      background-color: var(--look-paper-sheet);
+    }
+  }
+
+  nav[aria-label="Workspace views"] button[aria-pressed="true"] {
+    background-color: var(--look-paper-selected);
+    box-shadow: inset 0 3px 0 var(--look-paper-yours);
+  }
+
+  nav button.border-r-2.border-brand-500 {
+    border-right-color: transparent;
+    background-color: var(--look-paper-selected);
+    box-shadow: inset 5px 0 0 var(--look-paper-yours);
+  }
+
+  [cmdk-item][data-selected="true"] {
+    background-color: var(--look-paper-selected);
+    box-shadow: inset 5px 0 0 var(--look-paper-yours);
+    --color-text-muted: var(--look-paper-on-selected);
+  }
+
+  /* An open pane is a switch that is on, not the place you are: a neutral fill under the same bar. */
+  [data-testid="activity-bar"] button[aria-pressed="true"] {
+    background-color: var(--look-paper-hover);
+  }
+
+  /* Bare icon buttons get their ground under the pointer. */
+  [data-testid="activity-bar"] button:hover,
+  [role="navigation"][aria-label="Sessions sidebar"] button.w-8.h-8:hover:not(:disabled) {
+    background-color: var(--look-paper-hover);
+  }
+
+  /* The status inks one step darker on the tint. */
+  [data-testid="sidebar-session-row"][data-active-session-row],
+  [data-pane-dock] button.w-full.bg-surface-850.text-text-primary {
+    --color-status-waiting: var(--look-paper-waiting-deep);
+    --color-status-unread: var(--look-paper-news-deep);
+    --color-status-fresh-idle: var(--look-paper-unset-deep);
+  }
+
+  /* ---- States: fill, ring and glyph, never hue alone ---- */
+
+  [data-testid="sidebar-session-signal"] {
+    &[data-signal="answer"] ~ div [data-testid="sidebar-session-priority"] {
+      background-color: var(--look-paper-needs);
+      color: var(--look-paper-sheet) !important;
+    }
+
+    &[data-signal="info"] ~ div [data-testid="sidebar-session-priority"] {
+      background-color: var(--look-paper-sheet);
+      box-shadow: inset 0 0 0 1px var(--look-paper-info);
+      color: var(--look-paper-info) !important;
+    }
+
+    &[data-signal="waiting"] ~ div [data-testid="sidebar-session-priority"] {
+      background-color: var(--look-paper-waiting-soft);
+      box-shadow: inset 0 0 0 1px var(--color-status-waiting);
+      color: var(--look-paper-waiting-deep) !important;
+    }
+  }
+
+  [data-active-session-row] .bg-status-warning\/10 {
+    background-color: var(--look-paper-waiting-soft);
+    border-color: var(--color-status-warning);
+  }
+
+  [data-testid="sidebar-session-for-you"] {
+    background-color: var(--look-paper-yours);
+    color: var(--look-paper-sheet);
+  }
+
+  [data-testid="task-ring"] {
+    circle.stroke-surface-700 {
+      stroke: var(--look-paper-edge);
+      fill: var(--look-paper-sheet);
+    }
+
+    &[data-running] circle.stroke-surface-700 {
+      stroke: var(--look-paper-info);
+      fill: var(--look-paper-info-soft);
+    }
+
+    &[data-needs-you] circle.stroke-surface-700 {
+      stroke: var(--look-paper-needs);
+      fill: var(--look-paper-needs-soft);
+    }
+
+    /* Done is the one full disc. */
+    circle.stroke-status-running[r="7"] {
+      fill: var(--look-paper-info);
+    }
+
+    path.stroke-status-running {
+      stroke: var(--look-paper-sheet);
+    }
+  }
+
+  /* The joints of the tree are not states. */
+  [data-tree-marker].bg-text-dim {
+    background-color: var(--color-surface-600);
+  }
+
+  [data-testid="for-you-item"],
+  [data-testid="for-agent-item"] {
+    border-color: var(--look-paper-card-edge);
+
+    &[data-state="answer"] {
+      border-top-color: var(--look-paper-needs);
+
+      > .sticky {
+        background-color: var(--look-paper-needs-soft);
+      }
+    }
+
+    &[data-state="info"] {
+      border-top-color: var(--look-paper-info);
+
+      > .sticky {
+        background-color: var(--look-paper-info-soft);
+      }
+    }
+  }
+
+  [data-testid="for-you-section"] .bg-surface-800.px-1\.5 {
+    background-color: var(--look-paper-hover);
+    color: var(--look-paper-high);
+  }
+
+  [data-testid="for-you-section"][data-state="answer"] .bg-surface-800.px-1\.5 {
+    background-color: var(--look-paper-needs);
+    color: var(--look-paper-sheet);
+  }
+
+  [data-testid="for-you-section"][data-state="info"] .bg-surface-800.px-1\.5 {
+    background-color: var(--look-paper-sheet);
+    box-shadow: inset 0 0 0 1px var(--look-paper-info);
+    color: var(--look-paper-info);
+  }
+
+  /* ---- Lists on chrome lie on a sheet ---- */
+
+  li[data-testid^="timeline-task-"] {
+    background-color: var(--look-paper-sheet);
+    border-top-color: var(--look-paper-line);
+  }
+
+  /* ---- Edges of what can be pressed or typed into ---- */
+
+  button[aria-label="Open command palette"].border {
+    background-color: var(--look-paper-sheet);
+    border-color: var(--look-paper-edge);
+  }
+
+  /* ---- Rows outside the task cards ---- */
+
+  /* A title is ink here too. A hidden or archived row steps back by level, never by opacity. */
+  [data-testid="sidebar-session-name"].text-text-secondary:not(.opacity-70) {
+    color: var(--look-paper-high);
+  }
+
+  [data-testid="sidebar-hidden-section"] {
+    .opacity-60 {
+      opacity: 1;
+    }
+
+    [data-testid="sidebar-session-name"].text-text-secondary {
+      color: var(--look-paper-low);
+    }
+  }
+
+  [data-testid="sidebar-session-name"].opacity-70 {
+    opacity: 1;
+    color: var(--look-paper-low);
+  }
+
+  /* ---- Diff and files: the list is chrome, the code is a sheet ---- */
+
+  [data-pane-dock] .bg-surface-900:not(:has(diffs-container, .acp-markdown)) {
+    background-color: var(--look-paper-chrome);
+  }
+
+  [data-pane-dock] button.w-full.bg-surface-850.text-text-primary {
+    --color-text-dim: var(--look-paper-on-selected);
+    background-color: var(--look-paper-selected);
+    box-shadow: inset 5px 0 0 var(--look-paper-yours);
+  }
+
+  /* The renderer draws in a shadow root and reads these from its host. The code colours come from its theme. */
+  diffs-container {
+    --diffs-bg: var(--look-paper-sheet);
+    --diffs-fg: var(--look-paper-high);
+    --diffs-fg-number-override: var(--look-paper-low);
+    --diffs-bg-context-override: var(--look-paper-sheet);
+    --diffs-bg-context-gutter-override: var(--look-paper-sheet);
+    --diffs-bg-separator-override: var(--look-paper-chrome);
+    --diffs-addition-color-override: var(--look-paper-info);
+    --diffs-deletion-color-override: var(--look-paper-needs);
+    --diffs-modified-color-override: var(--look-paper-yours);
+    /* The renderer mixes 12% of these into the sheet: pale lines, so every code colour keeps 4.5:1. */
+    --diffs-bg-addition-override: var(--look-paper-added-line);
+    --diffs-bg-addition-number-override: var(--look-paper-added-line);
+    --diffs-bg-deletion-override: var(--look-paper-removed-line);
+    --diffs-bg-deletion-number-override: var(--look-paper-removed-line);
+    --diffs-bg-addition-emphasis-override: var(--look-paper-added-word);
+    --diffs-bg-deletion-emphasis-override: var(--look-paper-removed-word);
+    --diffs-fg-number-addition-override: var(--look-paper-info);
+    --diffs-fg-number-deletion-override: var(--look-paper-needs);
+    background-color: var(--look-paper-sheet);
+  }
+
+  /* ---- Toasts: an error is filled, a message is a plain sheet ---- */
+
+  .fixed > [role="alert"].shadow-lg {
+    border-color: var(--look-paper-needs);
+    background-color: var(--look-paper-needs-soft);
+  }
+
+  .fixed > [role="status"].shadow-lg {
+    border-color: var(--look-paper-edge);
+  }
+
+  /* ---- Menus and search are a sheet; a form dialog is chrome with its fields on it ---- */
+
+  [role="dialog"] h2 {
+    color: var(--look-paper-high);
+  }
+
+  :is(.shadow-lg, .shadow-xl, .shadow-2xl, [role="menu"]).bg-surface-800 {
+    background-color: var(--look-paper-sheet);
+    border-color: var(--look-paper-edge);
+  }
+
+  .fixed.shadow-lg button:hover:not(:disabled),
+  [role="menu"] :is(button, a, [role^="menuitem"]):hover:not(:disabled),
+  [role="dialog"] button.hover\:bg-surface-850:hover:not(:disabled) {
+    background-color: var(--look-paper-chrome);
+  }
+}
+
+/* One line between areas, at full strength wherever the app writes a see-through one. Weak on purpose: any rule of
+   the look about a control's edge wins over it. */
+html:where([data-look="charter"][data-look-tone="day"])
+  :where(
+    .border-surface-700,
+    .border-surface-700\/20,
+    .border-surface-700\/40,
+    .border-surface-700\/50,
+    .border-surface-700\/60,
+    .border-surface-700\/70
+  ):where(:not(:focus, :focus-within)) {
+  border-color: var(--look-paper-line);
+}
