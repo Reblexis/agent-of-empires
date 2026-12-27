@@ -255,6 +255,25 @@ impl Queue {
         out
     }
 
+    /// The reader listed its queue: every item so far is read.
+    pub fn mark_read(&mut self, now: DateTime<Utc>) {
+        if self.woken_at.is_some() || self.open().next().is_some() {
+            self.read_at = Some(now);
+        }
+    }
+
+    /// The reader opened one item, so the wake line reached it. The rest stays new.
+    pub fn opened(&mut self) {
+        self.woken_at = None;
+    }
+
+    /// The wake line of `at` did not arrive.
+    pub fn wake_failed(&mut self, at: DateTime<Utc>) {
+        if self.woken_at == Some(at) {
+            self.woken_at = None;
+        }
+    }
+
     /// The one line that wakes the reader, when items are new and no wake
     /// line went out since it last listed its queue.
     pub fn wake_line(&self) -> Option<String> {
@@ -731,6 +750,48 @@ mod tests {
             news.len() == 1 && news[0].contains("other: Rollback ready ("),
             "{listing}"
         );
+    }
+
+    /// On 27 Dec 2026 five live sessions were never woken again: they had opened an item with
+    /// `show`, emptied the queue with `done`, or their one wake line had failed.
+    #[test]
+    fn using_the_queue_or_a_failed_wake_line_allows_the_next_one() {
+        let woken = || {
+            let mut q = sample();
+            q.woken_at = Some(at(4));
+            assert_eq!(q.wake_line(), None);
+            q
+        };
+        let arrives = |q: &mut Queue| {
+            q.add(
+                post("other", SessionState::Info, 4, "Rollback ready"),
+                at(9),
+            );
+            q.wake_line()
+        };
+
+        let mut shown = woken();
+        shown.opened();
+        assert!(arrives(&mut shown).unwrap().contains("5 new item(s)"));
+
+        let mut emptied = woken();
+        emptied.close(&[1, 2, 3, 4], How::Done, at(5)).unwrap();
+        emptied.mark_read(at(5));
+        assert!(arrives(&mut emptied).unwrap().contains("1 new item(s)"));
+
+        let mut failed = woken();
+        failed.wake_failed(at(4));
+        assert!(arrives(&mut failed).unwrap().contains("5 new item(s)"));
+
+        // a late failure report never cancels a newer wake line
+        let mut newer = woken();
+        newer.wake_failed(at(3));
+        assert_eq!(arrives(&mut newer), None);
+
+        // a queue that never held anything stays untouched
+        let mut empty = Queue::default();
+        empty.mark_read(at(5));
+        assert_eq!(empty, Queue::default());
     }
 
     #[test]
