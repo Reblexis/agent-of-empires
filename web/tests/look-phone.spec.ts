@@ -85,6 +85,10 @@ test("Charter on paper reads on a phone: For you, its details, Chat, the session
   expect(await faults(page)).toEqual([]);
   await views.getByRole("button", { name: /Sessions/ }).tap();
   expect(await faults(page)).toEqual([]);
+  // Settings asks for one profile's values (`?profile=`) and shows nothing without them and the schema.
+  await page.route(/\/api\/settings(\/schema)?(\?.*)?$/, (r) =>
+    r.fulfill({ json: r.request().url().includes("/schema") ? [] : { theme: {} } }),
+  );
   await page.goto("/settings/theme");
   await expect(page.getByText("Look", { exact: true }).first()).toBeVisible();
   expect(await faults(page)).toEqual([]);
