@@ -328,7 +328,10 @@ pub fn drain_recovery_pending(
 /// Run the recovery cascade for one instance.
 pub fn run_recovery_for_instance(inst: &mut Instance) -> Result<StartOutcome> {
     let _scope = HookTimeoutScope::new(recovery_hook_timeout());
-    let result = inst.restart_with_size_opts(None, false);
+    // Nobody asked for this restart, so `auto_resume_on_restart` does not apply: a blank launch
+    // here would replace the recorded conversation of every session a crash took down.
+    let result =
+        inst.restart_with_resume_policy(None, false, super::instance::ResumeAttemptPolicy::Allow);
     if let Err(ref e) = result {
         // A peer archived or trashed the row after the candidate filter; that is not a failure.
         if e.downcast_ref::<super::StartBlocked>().is_none() {
