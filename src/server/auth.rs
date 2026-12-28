@@ -232,6 +232,7 @@ fn is_login_session_exempt(path: &str) -> bool {
         || path == "/login"
         || path.starts_with("/session/")
         || path.starts_with("/ask/")
+        || path.starts_with("/for-you/")
         || path.starts_with("/plugins/")
         || path == "/api/login"
         || path == "/api/login/status"
@@ -1380,6 +1381,8 @@ mod tests {
             "/session/2626c6af68754732",
             // An ask page opened by its URL (a push, a shared link) loads like a session.
             "/ask/2626c6af68754732",
+            // A card's document in its own window: a page load cannot carry the device binding.
+            "/for-you/2626c6af68754732/abc",
             "/plugins/github/prs",
             "/api/login",
             "/api/login/status",
@@ -1417,6 +1420,9 @@ mod tests {
             "/sessions/abc/ws",
             "/api/sessions/abc/ws",
             "/api/sessions/abc/ask/page",
+            "/api/sessions/abc/for-you/html/abc",
+            "/api/for-you",
+            "/for-youx",
             "/askx",
             "/api/login/foo",
             "/api/login/passkey",
