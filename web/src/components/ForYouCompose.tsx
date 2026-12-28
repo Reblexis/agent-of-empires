@@ -99,7 +99,7 @@ export function ForYouCompose({ to, title, onSend }: { to: string; title: string
           }}
           placeholder={`Write to ${title}`}
           style={{ fontSize: "16px" }}
-          className={`block max-h-[33vh] min-h-11 resize-none bg-transparent px-3 py-2.5 leading-snug text-text-primary placeholder:text-text-dim focus:outline-none ${open ? "w-full" : "order-2 min-w-0 flex-1 pl-0"}`}
+          className={`block max-h-[33vh] min-h-11 resize-none bg-transparent px-3 py-2.5 leading-snug text-text-primary placeholder:truncate placeholder:text-text-dim focus:outline-none ${open ? "w-full" : "order-2 min-w-0 flex-1 pl-0"}`}
         />
         <PictureButton onFiles={pasted.add} />
         {open && (
