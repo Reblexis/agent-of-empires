@@ -61,6 +61,12 @@ enum ForAgentCommands {
     Restore { number: u32 },
     #[command(name = "__wake", hide = true)]
     Wake { id: String },
+    #[command(name = "__ring", hide = true)]
+    Ring {
+        id: String,
+        at: chrono::DateTime<chrono::Utc>,
+        line: String,
+    },
     #[command(name = "__organize", hide = true)]
     Organize { id: String },
 }
@@ -96,6 +102,9 @@ pub fn run(profile: &str, args: ForAgentArgs) -> Result<()> {
     let now = chrono::Utc::now();
     let command = match args.command {
         Some(ForAgentCommands::Wake { id }) => return wake_after_turn(&id),
+        Some(ForAgentCommands::Ring { id, at, line }) => {
+            return ring(profile, &root, &id, at, &line)
+        }
         Some(ForAgentCommands::Organize { id }) => return organize(&id),
         Some(ForAgentCommands::Add {
             target,
@@ -161,7 +170,11 @@ pub fn run(profile: &str, args: ForAgentArgs) -> Result<()> {
         super::session_priority::resolve_home(profile, args.session.as_deref(), env_id.as_deref())?;
     match command {
         Some(ForAgentCommands::Show { number }) => {
-            let queue = for_agent::load_in(&root, &id)?;
+            let queue = for_agent::update_in(&root, &id, |q| {
+                q.show(number)?;
+                q.opened();
+                anyhow::Ok(q.clone())
+            })??;
             let item = queue.show(number)?;
             println!("#{} from {}: {}", item.n, item.from, item.line);
             if let Some(body) = &item.body {
@@ -209,6 +222,7 @@ pub fn run(profile: &str, args: ForAgentArgs) -> Result<()> {
         Some(
             ForAgentCommands::Add { .. }
             | ForAgentCommands::Wake { .. }
+            | ForAgentCommands::Ring { .. }
             | ForAgentCommands::Organize { .. },
         ) => unreachable!(),
     }
@@ -225,9 +239,7 @@ pub fn read(
 ) -> Result<String> {
     let (listing, queue) = for_agent::update_in(root, id, |q| {
         let listing = q.listing();
-        if q.open().next().is_some() {
-            q.read_at = Some(now);
-        }
+        q.mark_read(now);
         (listing, q.clone())
     })?;
     if queue.open().count() >= 2 {
@@ -291,20 +303,45 @@ fn wake(root: &std::path::Path, reader: &Instance) -> Result<()> {
         line
     })?;
     if let Some(line) = line {
-        let delivery = format!("for-agent-{}-{}", reader.id, now.timestamp());
         super::send::spawn_helper(
             &reader.source_profile,
             &[
-                "send",
+                "session",
+                "for-agent",
+                "__ring",
                 &reader.id,
+                &now.to_rfc3339(),
+                "--",
                 &line,
-                "--no-revive",
-                // Without it the wake line would itself be queued.
-                "--direct",
-                "--delivery-id",
-                &delivery,
             ],
         )?;
+    }
+    Ok(())
+}
+
+/// Deliver the wake line of `at`; one that does not arrive counts as not sent.
+fn ring(
+    profile: &str,
+    root: &std::path::Path,
+    id: &str,
+    at: chrono::DateTime<chrono::Utc>,
+    line: &str,
+) -> Result<()> {
+    let mut send = std::process::Command::new(std::env::current_exe()?);
+    if !profile.is_empty() {
+        send.args(["-p", profile]);
+    }
+    let sent = send
+        // `--direct`: without it the wake line would itself be queued.
+        .args(["send", "--no-revive", "--direct", "--delivery-id"])
+        .arg(format!("for-agent-{id}-{}", at.timestamp()))
+        .args(["--", id, line])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+    if !sent.is_ok_and(|status| status.success()) {
+        for_agent::update_in(root, id, |q| q.wake_failed(at))?;
     }
     Ok(())
 }

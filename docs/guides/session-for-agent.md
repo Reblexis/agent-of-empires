@@ -93,8 +93,12 @@ aoe session for-agent restore 4       # back in the queue, as it was
   <sender>: <line>. Read: aoe session for-agent`.
 - A reader that is running gets nothing. If it ends its turn with new items
   still unread, it gets that line then.
-- One wake line covers every item new since the reader last listed its queue;
-  a second is sent only after a read.
+- One wake line covers every item new since the reader last read its queue;
+  no second one goes out until the reader has used the queue in any way:
+  listing it, `show`, `done`, `reply` or `restore`. After `show`, items it has
+  not listed still count as new, so the next arrival wakes it again.
+- A wake line that could not be delivered (the reader sleeps, or its agent
+  takes no input) counts as not sent: the next arrival tries again.
 - An item scored 9 or 10 sends the wake line at once, whatever the reader is
   doing.
 - A reader that is stopped, archived or trashed is never woken, and a wake
