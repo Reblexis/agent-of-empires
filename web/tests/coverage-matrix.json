@@ -6,7 +6,7 @@
       "id": "sessions.for-you-html",
       "kind": "mocked-playwright",
       "risk": "high",
-      "specs": ["tests/for-you-html.spec.ts"],
+      "specs": ["tests/for-you-html.spec.ts", "tests/live/for-you-document.spec.ts"],
       "components": [
         "web/src/components/ForYouDocument.tsx",
         "web/src/components/ForYouPane.tsx",
