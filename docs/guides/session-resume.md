@@ -118,6 +118,10 @@ Trackability:
 - **Pointer journal.** Every change and every refusal is appended to `<AoE config dir>/pointer-journal.jsonl`, one JSON object per line: `ts`, `instance_id`, `title`, `old`, `new`, `source` (`launch`, `hook`, `user`, `repair`), and `refused` with the reason. Append-only, never rotated.
 - **Verifier.** `aoe session verify-pointers` checks every non-archived tab and exits non-zero on any violation: an ID recorded on two tabs, an ID that is a one-shot run, or a running pane launched with a different ID than recorded while no hook has reported since its launch. With no violation it prints `✓ every tab records the conversation it runs`. The daemon runs the same check at startup and every 5 minutes and logs each violation at ERROR under `session.pointer_invariant`.
 
+## Recovery after a crash
+
+When the daemon or the TUI starts and finds sessions whose panes are gone (a reboot, a killed tmux server), it relaunches them. Nobody asked for that restart, so it always resumes the recorded conversation, whatever `session.auto_resume_on_restart` says: that setting covers only a restart or reattach a person asks for. A session whose resume fails keeps its recorded ID and shows an error instead of opening empty.
+
 ## Pinning or resetting a conversation
 
 Pin a terminal session to a specific native conversation:

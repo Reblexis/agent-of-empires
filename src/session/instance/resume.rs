@@ -1276,6 +1276,51 @@ mod tests {
         }
     }
 
+    /// Recovery relaunches panes nobody asked to restart, so it resumes the recorded conversation
+    /// even with `auto_resume_on_restart = false`. On 27 Dec 2026 it opened 30 sessions empty.
+    #[test]
+    #[serial]
+    fn recovery_resumes_the_conversation_with_auto_resume_off() {
+        if crate::tmux::tmux_command().arg("-V").output().is_err() {
+            eprintln!("skipping: tmux unavailable");
+            return;
+        }
+        let temp = tempdir().unwrap();
+        let _env = isolate_resume_environment(temp.path());
+        let sid = "45454545-4545-4545-8545-454545454545";
+        let _claude = install_fake_claude(temp.path(), "#!/bin/sh\nexec sleep 30\n");
+        let project = temp.path().join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        let profile = "recovery-auto-resume-off";
+        let config =
+            crate::session::config::profile_config::get_profile_config_path(profile).unwrap();
+        std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+        std::fs::write(config, "[session]\nauto_resume_on_restart = false\n").unwrap();
+        let mut inst = Instance::new("recovered", project.to_str().unwrap());
+        inst.source_profile = profile.into();
+        inst.tool = "claude".into();
+        inst.command = "claude".into();
+        seed_claude_transcript(&mut inst, sid);
+        let storage = crate::session::storage::Storage::new_unwatched(profile).unwrap();
+        storage
+            .update(|rows, _| {
+                rows.push(inst.clone());
+                Ok(())
+            })
+            .unwrap();
+        let name = crate::tmux::Session::generate_name(&inst.id, &inst.title);
+        let _pane = crate::tmux::test_helpers::TmuxTestSession::from_name(name);
+
+        let outcome = crate::session::recovery::run_recovery_for_instance(&mut inst).unwrap();
+
+        assert_eq!(outcome, StartOutcome::Resumed);
+        assert_eq!(
+            storage.load().unwrap()[0].agent_session_id.as_deref(),
+            Some(sid)
+        );
+        inst.kill_clean().unwrap();
+    }
+
     /// A sid whose resume probe already failed is never retried automatically (#2609).
     #[test]
     #[serial]

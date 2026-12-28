@@ -1287,8 +1287,8 @@ pub struct SessionConfig {
     /// or reattaching (`Enter`) a terminal-mode session with a stored session
     /// id. Disable to always start these sessions fresh instead, e.g. to
     /// resume manually via the agent's own `/resume` picker. Does not affect
-    /// Send Message or Live Send, which always try to preserve context when
-    /// respawning a dead pane. See #2609.
+    /// Send Message, Live Send or recovery after a crash, which always try to
+    /// preserve context when respawning a dead pane. See #2609.
     #[serde(default = "default_true")]
     #[setting(
         label = "Auto-resume on restart/reattach",
