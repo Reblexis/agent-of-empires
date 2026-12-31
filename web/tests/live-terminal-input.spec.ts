@@ -65,6 +65,8 @@ test.describe("Live terminal mouse forwarding (mobile)", () => {
       mouse: true,
       mouseSgr: true,
     });
+    // A press that only focuses the terminal is not forwarded, so it has the focus already.
+    await page.getByLabel("Live terminal input").focus();
     const secondRow = page.getByText("second", { exact: true });
     await expect(secondRow).toBeVisible();
     const box = (await secondRow.boundingBox())!;

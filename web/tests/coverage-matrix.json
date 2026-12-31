@@ -374,6 +374,20 @@
       "components": ["web/src/components/MobileLiveTerminal.tsx", "web/src/components/live-terminal/TermRow.tsx"]
     },
     {
+      "id": "terminal.focus-click",
+      "kind": "mocked-playwright",
+      "risk": "high",
+      "specs": [
+        "tests/live-terminal-focus-click.spec.ts",
+        "src/components/__tests__/MobileLiveTerminal.focusClick.test.tsx"
+      ],
+      "components": [
+        "web/src/components/MobileLiveTerminal.tsx",
+        "web/src/components/live-terminal/useForwardInput.ts"
+      ],
+      "notes": "A left click that only focuses the terminal, or brings the browser window back, sends a full-screen mouse app nothing; the next click, a first drag and a right click are forwarded; a cancelled press sends nothing."
+    },
+    {
       "id": "terminal.live-clickable-urls-e2e",
       "kind": "mocked-playwright",
       "risk": "high",

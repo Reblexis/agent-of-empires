@@ -153,12 +153,14 @@ describe("MobileLiveTerminal mouse button forwarding", () => {
 
   it("maps split-window mouse input into pane 0", () => {
     const clamped = term({ ...alt, pane0: { cols: 1, rows: 1 } });
+    clamped.input().focus();
     fireEvent.pointerDown(clamped.scroller, mouse({ clientX: 500, clientY: 500 }));
     expect(clamped.button.mock.calls[0]!.slice(4)).toEqual([1, 1]);
     clamped.unmount();
 
     const rowAt = (top: number) => {
       const view = term({ ...alt, pane0: { cols: 80, rows: 24, left: 0, top } });
+      view.input().focus();
       fireEvent.pointerDown(view.scroller, mouse({ clientX: 100, clientY: 100 }));
       const row = view.button.mock.calls[0]![5] as number;
       view.unmount();
@@ -245,7 +247,8 @@ describe("MobileLiveTerminal link clicks in forward mode", () => {
   });
 
   it("still forwards a press on plain output and a right-click on a link", () => {
-    const { scroller, anchor, button } = linked();
+    const { scroller, anchor, button, input } = linked();
+    input().focus();
     fireEvent.pointerDown(scroller, mouse());
     expect(button).toHaveBeenCalled();
     button.mockClear();

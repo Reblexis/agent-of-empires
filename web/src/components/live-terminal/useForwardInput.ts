@@ -9,6 +9,9 @@ export const FORWARD_TOUCH_GAIN = 1.25;
 const MOMENTUM_DECAY_PER_MS = 0.992;
 const MOMENTUM_STOP_VELOCITY = 0.05;
 
+/** A press this soon after the browser window came back is the click that brought it back. */
+const WINDOW_RETURN_MS = 300;
+
 type Cell = { col: number; row: number };
 
 /** Wheel, paced touch-notch, momentum, and mouse-button forwarding to a full-screen mouse app. */
@@ -49,6 +52,16 @@ export function useForwardInput({
   // The pressed button of a forwarded mouse drag and its last reported cell (one motion report per cell).
   const forwardBtnRef = useRef<number | null>(null);
   const lastForwardCellRef = useRef<{ col: number; row: number } | null>(null);
+  // A primary press that only focuses the terminal, held back until a drag shows it was meant for the app.
+  const heldPressRef = useRef<Cell | null>(null);
+  const windowReturnRef = useRef(-Infinity);
+  useEffect(() => {
+    const onFocus = () => {
+      windowReturnRef.current = performance.now();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, []);
   const onWheel = useCallback(
     (e: React.WheelEvent) => {
       if (!forwardModeRef.current) return;
@@ -125,9 +138,13 @@ export function useForwardInput({
       // A primary press on a link belongs to the browser; capture would retarget the click away from it.
       if (base < 0 || (base === 0 && (e.target as Element | null)?.closest?.("a[href]"))) return;
       e.preventDefault();
+      const focuses =
+        document.activeElement !== inputRef.current || performance.now() - windowReturnRef.current < WINDOW_RETURN_MS;
+      windowReturnRef.current = -Infinity;
       inputRef.current?.focus();
       const { col, row } = pointerCell(e.clientX, e.clientY);
-      forwardButton(base, false, false, mouseSgrRef.current, col, row);
+      heldPressRef.current = base === 0 && focuses ? { col, row } : null;
+      if (!heldPressRef.current) forwardButton(base, false, false, mouseSgrRef.current, col, row);
       forwardBtnRef.current = base;
       lastForwardCellRef.current = { col, row };
       try {
@@ -146,6 +163,9 @@ export function useForwardInput({
       if (last && last.col === col && last.row === row) return;
       e.preventDefault();
       lastForwardCellRef.current = { col, row };
+      const held = heldPressRef.current;
+      heldPressRef.current = null;
+      if (held) forwardButton(0, false, false, mouseSgrRef.current, held.col, held.row);
       forwardButton(forwardBtnRef.current, false, true, mouseSgrRef.current, col, row);
     },
     [pointerCell, forwardButton, mouseSgrRef],
@@ -156,9 +176,15 @@ export function useForwardInput({
       e.preventDefault();
       const { col, row } = pointerCell(e.clientX, e.clientY);
       const button = forwardBtnRef.current;
-      // Agents emit OSC 52 after the release ending a selection; arm while this is still a user gesture.
-      if (button === 0) armAgentClipboard?.();
-      forwardButton(button, true, false, mouseSgrRef.current, col, row);
+      const held = heldPressRef.current;
+      heldPressRef.current = null;
+      // A held press that never moved, or that the browser took away, was not meant for the app.
+      if (!held || (e.type !== "pointercancel" && (held.col !== col || held.row !== row))) {
+        if (held) forwardButton(0, false, false, mouseSgrRef.current, held.col, held.row);
+        // Agents emit OSC 52 after the release ending a selection; arm while this is still a user gesture.
+        if (button === 0) armAgentClipboard?.();
+        forwardButton(button, true, false, mouseSgrRef.current, col, row);
+      }
       forwardBtnRef.current = null;
       lastForwardCellRef.current = null;
       try {
