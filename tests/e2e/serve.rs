@@ -11,7 +11,8 @@ use serde_json::{json, Value};
 use serial_test::parallel;
 
 use crate::harness::{
-    app_dir_in, pick_free_port, require_node, require_tmux, wait_for_port, TuiTestHarness,
+    app_dir_in, pick_free_port, require_node, require_tmux, wait_for_port, wait_until,
+    TuiTestHarness,
 };
 
 fn app_file(h: &TuiTestHarness, name: &str) -> PathBuf {
@@ -693,6 +694,98 @@ fn cli_serve_controls_skip_migrations_and_lock() {
             "{flag}"
         );
     }
+}
+
+/// `AOE_SERVE_PASSPHRASE` signs people in but reaches no pane, neither through
+/// a tmux server that already held it nor through one that aoe starts.
+#[test]
+#[parallel]
+fn cli_serve_passphrase_env_reaches_no_session() {
+    require_tmux!();
+    const KEY: &str = "AOE_SERVE_PASSPHRASE";
+    const SECRET: &str = "e2e-env-pass";
+
+    let mut h = TuiTestHarness::new("serve_passphrase_env");
+    h.remove_env("AOE_DAEMON_URL");
+    h.set_env(KEY, SECRET);
+    h.stop_daemon_on_drop();
+
+    let global_env = || {
+        let out = h.tmux().args(["show-environment", "-g"]).output().unwrap();
+        assert!(out.status.success(), "no tmux server to ask");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let pane_env = |name: &str| {
+        let dump = h.home_path().join(format!("{name}.env"));
+        let partial = dump.with_extension("partial");
+        let command = format!(
+            "env > '{0}'; mv '{0}' '{1}'; sleep 60",
+            partial.display(),
+            dump.display()
+        );
+        let started = h
+            .tmux()
+            .args(["new-session", "-d", "-s", name, &command])
+            .status()
+            .unwrap();
+        assert!(started.success(), "{name}: new-session failed");
+        wait_until(
+            Duration::from_secs(10),
+            Duration::from_millis(50),
+            || std::fs::read_to_string(&dump).map_err(|e| format!("{name}: {e}")),
+        )
+    };
+
+    let held = h
+        .tmux()
+        .env(KEY, SECRET)
+        .args(["new-session", "-d", "-s", "held", "sleep", "60"])
+        .status()
+        .unwrap();
+    assert!(held.success());
+    assert!(global_env().contains(SECRET), "the old state was not set up");
+
+    let port = h.start_daemon_with(&["--auth", "passphrase"]);
+    let login = block_on(
+        Client::new()
+            .post(format!("http://127.0.0.1:{port}/api/login"))
+            .json(&json!({
+                "passphrase": SECRET,
+                "device_binding_secret": device_binding()
+            }))
+            .send(),
+    )
+    .expect("POST /api/login");
+    assert!(login.status().is_success(), "login: {}", login.status());
+
+    assert!(!global_env().contains(KEY), "the running tmux server kept it");
+    assert!(!pane_env("after_serve").contains(KEY));
+
+    #[cfg(target_os = "linux")]
+    {
+        let pid = read_pid(&app_file(&h, "serve.pid"));
+        let environ = std::fs::read(format!("/proc/{pid}/environ")).unwrap();
+        assert!(
+            !String::from_utf8_lossy(&environ).contains(SECRET),
+            "the server's process listing shows the passphrase"
+        );
+    }
+
+    h.run_cli_ok(&["serve", "--restart"]);
+    assert!(!global_env().contains(KEY), "a restart brought it back");
+
+    let help = h.run_cli_ok(&["serve", "--help"]);
+    assert!(!help.contains(SECRET), "--help prints the passphrase");
+
+    h.run_cli_ok(&["serve", "--stop"]);
+    assert!(h.tmux().arg("kill-server").status().unwrap().success());
+    let project = h.project_path();
+    let id = h.add_session(&[project.to_str().unwrap(), "-t", "fresh", "-c", "claude"]);
+    h.run_cli_ok(&["session", "start", &id]);
+    assert!(
+        !global_env().contains(KEY),
+        "a tmux server started by aoe inherited it"
+    );
 }
 
 /// A replacement daemon that fails its own startup migration makes
