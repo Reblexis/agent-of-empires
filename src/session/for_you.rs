@@ -56,6 +56,10 @@ pub struct Message {
     /// Chosen by the browser: the same id is the same message, sent once.
     pub id: String,
     pub stage: Stage,
+    /// An answer to a card or a line written in Terminal: kept only so that a
+    /// repeated id is known, never listed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unlisted: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -234,6 +238,7 @@ pub fn keep_message(
     id: &str,
     text: &str,
     now: DateTime<Utc>,
+    unlisted: bool,
 ) -> Option<u32> {
     if message_mut(items, id).is_some() {
         return None;
@@ -258,6 +263,7 @@ pub fn keep_message(
             id: id.to_string(),
             // Until its delivery answers, it may or may not have arrived.
             stage: Stage::Unknown,
+            unlisted,
         }),
         re: None,
     });
@@ -306,7 +312,7 @@ pub fn messages_json(items: &[Item], owner: &str, now: DateTime<Utc>) -> Vec<ser
         .iter()
         .filter(|i| now - i.posted_at < chrono::Duration::days(1))
         .filter_map(|i| {
-            let message = i.message.as_ref()?;
+            let message = i.message.as_ref().filter(|m| !m.unlisted)?;
             let answers: Vec<&Item> = items.iter().filter(|a| a.re == Some(i.n)).collect();
             let open = answers.iter().find(|a| a.is_open());
             if open.is_none() && !answers.is_empty() {
@@ -936,9 +942,12 @@ mod tests {
     fn a_message_without_a_card_gets_one_answer_card_and_never_counts_as_a_card() -> Result<()> {
         let mut items = Vec::new();
         add(&mut items, item(0, SessionState::Info, 3, "a card"));
-        let n = keep_message(&mut items, "m1", "where are we?", t(10)).unwrap();
+        let n = keep_message(&mut items, "m1", "where are we?", t(10), false).unwrap();
         assert_eq!(n, 2, "messages and cards share one series");
-        assert_eq!(keep_message(&mut items, "m1", "where are we?", t(11)), None);
+        assert_eq!(
+            keep_message(&mut items, "m1", "where are we?", t(11), false),
+            None
+        );
         assert_eq!(open_lines(&items), ["a card"]);
         message_mut(&mut items, "m1").unwrap().stage = Stage::Sent;
         let rows = |items: &[Item]| messages_json(items, "s", t(100));
@@ -954,12 +963,19 @@ mod tests {
         assert!(close(&mut items, t(20), How::Seen, t(40)));
         assert!(rows(&items).is_empty(), "read, so nothing is left to show");
 
-        keep_message(&mut items, "m2", "refused", t(50));
+        keep_message(&mut items, "m2", "refused", t(50), false);
         forget_message(&mut items, "m2");
-        keep_message(&mut items, "m3", "old", t(60));
+        keep_message(&mut items, "m3", "old", t(60), false);
         assert!(messages_json(&items, "s", t(60 + 86_400)).is_empty());
+        keep_message(&mut items, "t1", "typed in Terminal", t(65), true);
+        assert!(!rows(&items).iter().any(|r| r["id"] == "t1"), "not listed");
+        assert_eq!(
+            keep_message(&mut items, "t1", "typed in Terminal", t(66), true),
+            None,
+            "but its id is known"
+        );
         for i in 0..60 {
-            keep_message(&mut items, &format!("x{i}"), "x", t(70));
+            keep_message(&mut items, &format!("x{i}"), "x", t(70), false);
         }
         add(&mut items, item(80, SessionState::Info, 3, "another card"));
         assert!(

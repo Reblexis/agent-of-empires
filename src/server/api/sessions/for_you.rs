@@ -173,6 +173,9 @@ pub struct AnswerRequest {
     posted_at: chrono::DateTime<chrono::Utc>,
     message: String,
     html_revision: Option<String>,
+    /// Chosen by the browser; the same id is the same answer, delivered once.
+    #[serde(default)]
+    id: Option<String>,
 }
 
 /// How an answer from the queue reaches the session's agent.
@@ -389,6 +392,86 @@ async fn deliver(
     Ok((stage, native_queue.then_some(digest)))
 }
 
+/// What an answer's id says before anything is delivered.
+#[derive(Debug, PartialEq, Eq)]
+enum Claim {
+    New,
+    Repeated(for_you::Stage),
+    /// The card was closed or replaced while the answer waited on a device.
+    Closed,
+}
+
+fn claim_answer(
+    items: &mut Vec<for_you::Item>,
+    id: &str,
+    posted_at: chrono::DateTime<chrono::Utc>,
+    text: &str,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Claim {
+    // The id first: an answer that arrived has closed its own card.
+    if let Some(known) = for_you::message_mut(items, id) {
+        return Claim::Repeated(known.stage);
+    }
+    if !items
+        .iter()
+        .any(|i| i.posted_at == posted_at && i.is_open())
+    {
+        return Claim::Closed;
+    }
+    for_you::keep_message(items, id, text, now, true);
+    Claim::New
+}
+
+fn repeated(stage: for_you::Stage) -> axum::response::Response {
+    Json(serde_json::json!({"repeated": true, "stage": stage})).into_response()
+}
+
+async fn change_items<R: Send + 'static>(
+    id: &str,
+    apply: impl FnOnce(&mut Vec<for_you::Item>) -> R + Send + 'static,
+) -> Option<R> {
+    let id = id.to_string();
+    tokio::task::spawn_blocking(move || for_you::update_in(&for_you::root()?, &id, apply))
+        .await
+        .ok()?
+        .ok()
+}
+
+/// Save how far a kept message came. Returns its stage, or none when it was
+/// refused: it is then forgotten, so the same id can be tried again.
+async fn settle_message(
+    session: &str,
+    message_id: String,
+    delivered: &Result<(&'static str, Option<String>), axum::response::Response>,
+) -> Option<for_you::Stage> {
+    use crate::session::for_you::Stage;
+    let stage = match delivered {
+        // Codex's own queue already belongs to the session.
+        Ok(("queued", None)) => Some(Stage::Queued),
+        Ok(("received", _)) => Some(Stage::Received),
+        Ok(("queued" | "sent", _)) => Some(Stage::Sent),
+        Ok(_) => Some(Stage::Unknown),
+        // Held by the native helper: it may have arrived, so it stays known.
+        Err(resp) => resp
+            .extensions()
+            .get::<Unconfirmed>()
+            .map(|_| Stage::Unknown),
+    };
+    let saved = change_items(session, move |items| match stage {
+        None => for_you::forget_message(items, &message_id),
+        Some(stage) => {
+            if let Some(message) = for_you::message_mut(items, &message_id) {
+                message.stage = stage;
+            }
+        }
+    })
+    .await;
+    if saved.is_none() {
+        tracing::warn!(target: "http.api.sessions", "For you message state not saved");
+    }
+    stage
+}
+
 /// Deliver an answer typed into the queue and close its item as answered if
 /// it is still open.
 pub async fn post_for_you_answer(
@@ -411,6 +494,23 @@ pub async fn post_for_you_answer(
             "An answer has text",
         );
     }
+    if let Some(answer_id) = req.id.clone() {
+        if answer_id.is_empty() || answer_id.len() > 128 {
+            return api_error(
+                StatusCode::BAD_REQUEST,
+                "bad_id",
+                "An id has 1 to 128 characters",
+            );
+        }
+        // Before the form check: an answer that arrived has closed its own form.
+        let known = change_items(&id, move |items| {
+            for_you::message_mut(items, &answer_id).map(|m| m.stage)
+        })
+        .await;
+        if let Some(Some(stage)) = known {
+            return repeated(stage);
+        }
+    }
     let _form_claim = if let Some(revision) = req.html_revision.clone() {
         let owner = id.clone();
         let posted_at = req.posted_at;
@@ -432,8 +532,31 @@ pub async fn post_for_you_answer(
     } else {
         None
     };
+    if let Some(answer_id) = req.id.clone() {
+        let (posted_at, words) = (req.posted_at, message.clone());
+        let claim = change_items(&id, move |items| {
+            claim_answer(items, &answer_id, posted_at, &words, chrono::Utc::now())
+        })
+        .await;
+        match claim {
+            Some(Claim::New) => {}
+            Some(Claim::Repeated(stage)) => return repeated(stage),
+            Some(Claim::Closed) => {
+                return api_error(
+                    StatusCode::CONFLICT,
+                    "card_closed",
+                    "This card is no longer open",
+                )
+            }
+            None => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        }
+    }
     let delivery_id = reply_id(&id, req.posted_at);
-    let (stage, digest) = match deliver(&state, &id, message, req.posted_at, &delivery_id).await {
+    let delivered = deliver(&state, &id, message, req.posted_at, &delivery_id).await;
+    if let Some(answer_id) = req.id.clone() {
+        settle_message(&id, answer_id, &delivered).await;
+    }
+    let (stage, digest) = match delivered {
         Ok(delivered) => delivered,
         Err(resp) => return resp,
     };
@@ -469,6 +592,9 @@ pub async fn post_for_you_answer(
 pub struct MessageRequest {
     id: String,
     message: String,
+    /// Written in Terminal: it arrives as written and is not listed.
+    #[serde(default)]
+    terminal: bool,
 }
 
 /// Deliver what the user wrote without a card. A repeated `id` is the same
@@ -498,56 +624,28 @@ pub async fn post_for_you_message(
         return session_not_found();
     }
     let at = chrono::Utc::now();
-    let change = |apply: Box<dyn FnOnce(&mut Vec<for_you::Item>) -> Option<u32> + Send>| {
-        let id = id.clone();
-        tokio::task::spawn_blocking(move || for_you::update_in(&for_you::root()?, &id, apply))
-    };
-    let (message_id, words) = (req.id.clone(), text.clone());
-    let kept = change(Box::new(move |items| {
-        for_you::keep_message(items, &message_id, &words, at)
-    }))
+    let (message_id, words, terminal) = (req.id.clone(), text.clone(), req.terminal);
+    let kept = change_items(&id, move |items| {
+        for_you::keep_message(items, &message_id, &words, at, terminal).ok_or_else(|| {
+            for_you::message_mut(items, &message_id).map_or(Stage::Unknown, |m| m.stage)
+        })
+    })
     .await;
     let n = match kept {
-        Ok(Ok(Some(n))) => n,
-        Ok(Ok(None)) => return Json(serde_json::json!({"repeated": true})).into_response(),
-        _ => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        Some(Ok(n)) => n,
+        Some(Err(stage)) => return repeated(stage),
+        None => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
     let delivery_id = format!("for-you-message:{id}:{}", req.id);
-    let delivered = deliver(
-        &state,
-        &id,
-        format!("For you #{n}: {text}"),
-        at,
-        &delivery_id,
-    )
-    .await;
-    let (stage, refused) = match &delivered {
-        // Codex's own queue already belongs to the session.
-        Ok(("queued", None)) => (Stage::Queued, false),
-        Ok(("received", _)) => (Stage::Received, false),
-        Ok(("queued" | "sent", _)) => (Stage::Sent, false),
-        Ok(_) => (Stage::Unknown, false),
-        // Held by the native helper: it may have arrived, so it stays known.
-        Err(resp) => (
-            Stage::Unknown,
-            resp.extensions().get::<Unconfirmed>().is_none(),
-        ),
+    let words = if terminal {
+        text
+    } else {
+        format!("For you #{n}: {text}")
     };
-    let message_id = req.id;
-    let saved = change(Box::new(move |items| {
-        if refused {
-            for_you::forget_message(items, &message_id);
-        } else if let Some(message) = for_you::message_mut(items, &message_id) {
-            message.stage = stage;
-        }
-        None
-    }))
-    .await;
-    if !matches!(saved, Ok(Ok(_))) {
-        tracing::warn!(target: "http.api.sessions", "For you message state not saved");
-    }
-    match delivered {
-        Err(resp) if refused => resp,
+    let delivered = deliver(&state, &id, words, at, &delivery_id).await;
+    let stage = settle_message(&id, req.id, &delivered).await;
+    match (delivered, stage) {
+        (Err(resp), None) => resp,
         _ => Json(serde_json::json!({"n": n, "stage": stage})).into_response(),
     }
 }
@@ -648,6 +746,7 @@ mod tests {
             // his draft is in the box: held, never merged into it
             ((true, false, Some(InputBox::Draft), false), Hold),
             ((true, false, Some(InputBox::NotFound), false), Hold),
+            ((true, false, Some(InputBox::Menu), false), Hold),
             // answers arrive in the order sent
             ((true, false, Some(InputBox::Empty), true), Hold),
             // a stopped pane is revived by typing
@@ -661,6 +760,30 @@ mod tests {
                 "{claude} {channel} {input_box:?} {behind}"
             );
         }
+    }
+
+    /// A device that lost the reply sends the same answer again.
+    #[test]
+    fn an_answer_sent_again_is_known_and_a_closed_card_takes_none() {
+        let at = |s| chrono::DateTime::from_timestamp(s, 0).unwrap();
+        let card = |s| {
+            serde_json::from_value::<for_you::Item>(serde_json::json!({
+                "posted_at": at(s), "n": 0, "state": "answer", "score": 5, "line": format!("card {s}"),
+            }))
+            .unwrap()
+        };
+        let mut items = Vec::new();
+        for_you::add(&mut items, card(1));
+        for_you::add(&mut items, card(2));
+        let mut claim = |id, card| claim_answer(&mut items, id, at(card), "yes", at(9));
+        assert_eq!(claim("a", 1), Claim::New);
+        assert_eq!(claim("a", 1), Claim::Repeated(for_you::Stage::Unknown));
+        for_you::close(&mut items, at(1), How::Answered, at(10));
+        let mut claim = |id, card| claim_answer(&mut items, id, at(card), "yes", at(11));
+        // Its own card is closed by then: still the same answer, not a stale one.
+        assert_eq!(claim("a", 1), Claim::Repeated(for_you::Stage::Unknown));
+        assert_eq!(claim("b", 1), Claim::Closed);
+        assert_eq!(claim("b", 2), Claim::New, "a refused id is not used up");
     }
 
     #[tokio::test]
@@ -773,6 +896,7 @@ else console.log(JSON.stringify({deliveryId:p.deliveryId,textSha256:crypto.creat
                         posted_at,
                         message,
                         html_revision,
+                        id: None,
                     }),
                 )
                 .await;

@@ -28,6 +28,8 @@ pub struct Queued {
 pub enum InputBox {
     Empty,
     Draft,
+    /// Empty, with a menu open above it that would take the keys.
+    Menu,
     /// No input box on screen (a dialog, a menu, still booting).
     NotFound,
 }
@@ -267,9 +269,29 @@ fn input_box(capture: &str, marker: char) -> InputBox {
         .any(|t| t.chars().any(|c| !c.is_whitespace()));
     if has_text {
         InputBox::Draft
+    } else if menu_open(&lines[..start - 1]) {
+        InputBox::Menu
     } else {
         InputBox::Empty
     }
+}
+
+/// During a turn an agent draws a menu above its box. The last thing a menu
+/// draws is the line naming its keys, wrapped over up to three rows when narrow.
+fn menu_open(above: &[&str]) -> bool {
+    let rows: Vec<String> = above.iter().map(|l| strip_escapes(l, true)).collect();
+    let mut last: Vec<&str> = rows
+        .iter()
+        .rev()
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty())
+        .take(3)
+        .collect();
+    last.reverse();
+    let keys = last.join(" ");
+    let keys = keys.split_whitespace().collect::<Vec<_>>().join(" ");
+    // The separator keeps a reply that ends in these words from holding a message.
+    (keys.ends_with("Esc to cancel") || keys.ends_with("esc back")) && keys.contains(" · ")
 }
 
 /// Visible text of one captured line. With `keep_dim` false, text drawn with
@@ -573,6 +595,30 @@ mod tests {
         let dialog =
             format!("{RULE} Accessing workspace:\n ❯ No, exit\n   Yes, I trust this folder\n");
         assert_eq!(claude_input_box(&dialog), InputBox::NotFound);
+    }
+
+    /// #3565: the Enter of a message that arrived while the model menu was open
+    /// would have saved a new default model.
+    #[test]
+    fn a_menu_open_above_an_empty_box_takes_no_message() {
+        let screen =
+            |above: &str| format!("{above}\n\n{RULE}\x1b[38;5;246m❯\u{a0}\x1b[39m\n{RULE}{FOOTER}");
+        for (above, expected) in [
+            (
+                "  Select model\n  \x1b[38;5;246ms to use this session only · Enter to save · Esc to cancel\x1b[39m",
+                InputBox::Menu,
+            ),
+            // Wrapped on a phone.
+            (
+                "  Select model\n  s to use this session only ·\n  Enter to save · Esc to\n  cancel",
+                InputBox::Menu,
+            ),
+            ("✻ Working… (12s · esc to interrupt)", InputBox::Empty),
+            ("● A finished reply.\n\n✻ Worked for 3s", InputBox::Empty),
+            ("● Press Esc to cancel", InputBox::Empty),
+        ] {
+            assert_eq!(claude_input_box(&screen(above)), expected, "{above}");
+        }
     }
 
     #[test]
