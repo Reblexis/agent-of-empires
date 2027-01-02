@@ -729,11 +729,9 @@ fn cli_serve_passphrase_env_reaches_no_session() {
             .status()
             .unwrap();
         assert!(started.success(), "{name}: new-session failed");
-        wait_until(
-            Duration::from_secs(10),
-            Duration::from_millis(50),
-            || std::fs::read_to_string(&dump).map_err(|e| format!("{name}: {e}")),
-        )
+        wait_until(Duration::from_secs(10), Duration::from_millis(50), || {
+            std::fs::read_to_string(&dump).map_err(|e| format!("{name}: {e}"))
+        })
     };
 
     let held = h
@@ -743,7 +741,10 @@ fn cli_serve_passphrase_env_reaches_no_session() {
         .status()
         .unwrap();
     assert!(held.success());
-    assert!(global_env().contains(SECRET), "the old state was not set up");
+    assert!(
+        global_env().contains(SECRET),
+        "the old state was not set up"
+    );
 
     let port = h.start_daemon_with(&["--auth", "passphrase"]);
     let login = block_on(
@@ -758,7 +759,10 @@ fn cli_serve_passphrase_env_reaches_no_session() {
     .expect("POST /api/login");
     assert!(login.status().is_success(), "login: {}", login.status());
 
-    assert!(!global_env().contains(KEY), "the running tmux server kept it");
+    assert!(
+        !global_env().contains(KEY),
+        "the running tmux server kept it"
+    );
     assert!(!pane_env("after_serve").contains(KEY));
 
     #[cfg(target_os = "linux")]
