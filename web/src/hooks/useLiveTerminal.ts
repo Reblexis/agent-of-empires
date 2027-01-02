@@ -36,6 +36,10 @@ const SILENT_REDIAL_MIN_GAP_MS = 2_000;
 /** A drop that heals within this long shows no banner. */
 const BANNER_DELAY_MS = 1_000;
 const MAX_PENDING_INPUT_BYTES = 64 * 1024;
+/** Keys older than this were meant for a screen that may have changed: dropped, never typed. */
+const MAX_PENDING_INPUT_MS = 3_000;
+/** The server's heartbeat comes every 3 s; without one for this long a message waits on the device instead. */
+const REACHES_MS = 4_500;
 /** Floor between two scrollback downloads, so a pane whose history keeps failing to align cannot hold the server on
  *  the wide, slow window. */
 const MIN_REDOWNLOAD_MS = 2000;
@@ -123,6 +127,8 @@ export function useLiveTerminal(
   const telemetrySeenRef = useRef(false);
   // Binary keystrokes and JSON paste messages, in send order.
   const pendingInputRef = useRef<(Uint8Array<ArrayBuffer> | string)[]>([]);
+  const pendingSinceRef = useRef(0);
+  const reachesRef = useRef<() => boolean>(() => false);
   // Key messages (binary) put on the current socket, which the server counts back in each frame's `ack`.
   const inputSeqRef = useRef(0);
   // Local copy of the pane's scrollback (lib/liveHistory.ts). While it is incomplete the wire window is widened to the
@@ -305,6 +311,8 @@ export function useLiveTerminal(
         if (wsRef.current !== ws || ws.readyState !== WebSocket.OPEN) return;
         const pending = pendingInputRef.current;
         pendingInputRef.current = [];
+        // All or nothing: half a word is worse than none.
+        if (Date.now() - pendingSinceRef.current > MAX_PENDING_INPUT_MS) return;
         for (const data of pending) {
           if (typeof data !== "string") inputSeqRef.current += 1;
           ws.send(data);
@@ -538,6 +546,8 @@ export function useLiveTerminal(
       };
     }
     connectRef.current = connect;
+    reachesRef.current = () =>
+      wsRef.current?.readyState === WebSocket.OPEN && (!heartbeatSeen || Date.now() - lastMessageAt < REACHES_MS);
     connect();
 
     // A socket can stay OPEN long after its network path died (sleep, a changed network): the browser reports
@@ -591,6 +601,7 @@ export function useLiveTerminal(
       }
       wsRef.current = null;
       connectRef.current = null;
+      reachesRef.current = () => false;
     };
   }, [sessionId, wsPath, setState, syncWindow]);
 
@@ -626,6 +637,8 @@ export function useLiveTerminal(
       const size = (item: Uint8Array | string) =>
         typeof item === "string" ? new TextEncoder().encode(item).byteLength : item.byteLength;
       const pending = pendingInputRef.current;
+      if (pending.length === 0) pendingSinceRef.current = Date.now();
+      else if (Date.now() - pendingSinceRef.current > MAX_PENDING_INPUT_MS) return false;
       const used = pending.reduce((total, item) => total + size(item), 0);
       if (size(message) > MAX_PENDING_INPUT_BYTES - used) return false;
       pending.push(message);
@@ -710,6 +723,9 @@ export function useLiveTerminal(
     }
   }, [setState]);
 
+  /** Whether what is sent now gets to the server: a socket can stay open long after its network died. */
+  const reaches = useCallback(() => reachesRef.current(), []);
+
   /** The number of the key message sent last on the current connection. */
   const inputSeq = useCallback(() => inputSeqRef.current, []);
 
@@ -717,6 +733,7 @@ export function useLiveTerminal(
     state: state.reading && state.readingFrame ? { ...state, frame: state.readingFrame } : state,
     sendData,
     inputSeq,
+    reaches,
     sendPaste,
     forwardWheel,
     forwardButton,

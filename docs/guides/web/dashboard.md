@@ -215,7 +215,9 @@ do waits for an answer from the server.
 - Only the server's answer takes a message out of the queue. Every try carries
   the same id, and the server delivers one id once, so a lost answer never
   makes a message arrive twice. Of several open tabs, one sends.
-- A waiting message can be changed or taken back. Once a try has started it may
+- A waiting message can be taken back, or changed: **Change** puts the words back
+  where they were written. Before each try the page checks that the server
+  answers, so without a connection nothing starts. Once a try has started it may
   have arrived, so from then on it can no longer be changed.
 - A card that was closed or replaced meanwhile does not take the answer. The
   words stay, marked **Not sent**, with the reason, and can be sent as a message

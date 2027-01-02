@@ -374,12 +374,16 @@ async fn deliver(
                     }
                     _ => (StatusCode::CONFLICT, "session_not_ready", None),
                 };
+                let busy = why
+                    .as_deref()
+                    .is_some_and(|w| w.ends_with("Session is busy. Try again shortly."));
                 let message = why.map_or_else(
                     || "The answer was not delivered".to_string(),
                     |why| format!("Delivery unconfirmed: {why}"),
                 );
                 let mut resp = api_error(status, code, message);
-                if code == "native_delivery_held" {
+                // A busy session took nothing, so the same id may come again.
+                if code == "native_delivery_held" && !busy {
                     resp.extensions_mut().insert(Unconfirmed);
                 }
                 return Err(resp);

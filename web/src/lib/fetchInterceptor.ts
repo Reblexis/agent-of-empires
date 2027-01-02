@@ -37,7 +37,7 @@ export function isLoginAttemptPath(path: string): boolean {
 }
 
 // For you keeps the failure with the draft or receipt, even after switching lanes.
-const FOR_YOU_REPLY_PATH = /^\/api\/sessions\/[^/]+\/for-you\/(?:answer|receipt\/[^/]+\/[^/]+)$/;
+const FOR_YOU_REPLY_PATH = /^\/api\/sessions\/[^/]+\/for-you\/(?:answer|message|receipt\/[^/]+\/[^/]+)$/;
 const ACP_PROMPT_PATH = /^\/api\/sessions\/[^/]+\/acp\/prompt$/;
 
 /** The retryable `worker_not_ready` 503 of a prompt POST to a resuming worker. Reads a clone. */
@@ -66,7 +66,8 @@ export function installFetchErrorToasts(): void {
     const path = toPath(rawUrl);
     const isApi = path.startsWith("/api/");
     const sameOrigin = isSameOrigin(rawUrl);
-    const toastFailure = isApi && !FOR_YOU_REPLY_PATH.test(path);
+    // Waiting messages and their check of the server show their own state.
+    const toastFailure = isApi && !FOR_YOU_REPLY_PATH.test(path) && path !== "/api/login/status";
 
     // X-Request-Id correlates a devtools entry with the backend `http.request` span.
     let patchedInit = attachAuthHeader(sameOrigin, init);

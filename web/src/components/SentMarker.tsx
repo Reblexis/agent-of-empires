@@ -5,20 +5,23 @@ import { useOutsideDismiss } from "./useOutsideDismiss";
 /** One thing he sent from For you, an answer to a card or a message from the box. */
 export interface SentRow {
   key: string;
-  state: "sending" | "queued" | "delivered" | "answered" | "unknown" | "failed";
+  state: "waiting" | "queued" | "delivered" | "answered" | "unknown" | "failed";
   text: string;
   n: number;
   at: string;
   why?: string;
   onOpen?: () => void;
   onRetry?: () => void;
+  retryLabel?: string;
+  /** Takes a waiting message back to where it was written. */
+  onChange?: () => void;
   onCheck?: () => void;
   checking?: boolean;
   onDismiss?: () => void;
 }
 
 const STATE = {
-  sending: { label: "Sending", text: "text-text-secondary", Icon: Clock },
+  waiting: { label: "Waiting", text: "text-status-waiting", Icon: Clock },
   queued: { label: "Sent", text: "text-text-secondary", Icon: Clock },
   delivered: { label: "Delivered", text: "text-status-running", Icon: Check },
   answered: { label: "Answered", text: "text-status-running", Icon: Check },
@@ -51,24 +54,26 @@ export function SentRowView({ row }: { row: SentRow }) {
             <Icon size={14} aria-hidden />
             {label}
           </span>
-          <span className="ml-auto font-mono text-[11px] text-text-dim">
+          {row.why && <span className="truncate text-text-dim">{row.why}</span>}
+          <span className="ml-auto shrink-0 font-mono text-[11px] text-text-dim">
             {row.n > 0 && `#${row.n} · `}
             <time dateTime={row.at}>{time(row.at)}</time>
           </span>
         </div>
-        <div className="truncate text-text-secondary" title={[row.why, row.text].filter(Boolean).join("\n")}>
+        <div className="truncate text-text-secondary" title={row.text}>
           {row.text}
         </div>
       </div>
       {row.onOpen && <Action label="Open" onClick={row.onOpen} />}
-      {row.onRetry && <Action label="Try again" onClick={row.onRetry} />}
+      {row.onRetry && <Action label={row.retryLabel ?? "Try again"} onClick={row.onRetry} />}
+      {row.onChange && <Action label="Change" onClick={row.onChange} />}
       {row.onCheck && (
         <Action label={row.checking ? "Checking…" : "Check"} onClick={row.onCheck} disabled={row.checking} />
       )}
       {row.onDismiss && (
         <button
           type="button"
-          aria-label="Dismiss message"
+          aria-label={row.state === "waiting" ? "Take back message" : "Dismiss message"}
           onClick={row.onDismiss}
           className="grid h-11 w-8 shrink-0 cursor-pointer place-items-center text-text-secondary hover:text-text-primary"
         >
@@ -92,7 +97,7 @@ export function SentMarker({ rows }: { rows: SentRow[] }) {
     return () => window.removeEventListener("blur", close);
   }, [open]);
   if (!rows.length) return null;
-  const waiting = rows.filter((r) => r.state === "sending" || r.state === "queued").length;
+  const waiting = rows.filter((r) => r.state === "waiting" || r.state === "queued").length;
   const unsure = rows.filter((r) => r.state === "unknown").length;
   const said = [unsure && `${unsure} not confirmed`, (waiting || !unsure) && `${waiting || "none"} on its way`];
   const Icon = unsure ? CircleAlert : waiting ? Clock : Check;

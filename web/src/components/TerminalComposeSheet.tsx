@@ -1,10 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import { composeDrafts } from "../lib/composeDrafts";
 import { shrinkImage } from "../lib/shrinkImage";
 import { escapePastePath } from "./live-terminal/keySequences";
-
-// Per terminal, in memory: closing keeps the draft and a delivered send clears it.
-const drafts = new Map<string, string>();
 
 interface Props {
   draftKey: string;
@@ -15,16 +13,18 @@ interface Props {
   onClose: (refocusTerminal: boolean) => void;
   /** Uploads one picture and resolves to the path the agent can read, or null. Without it there is no Picture button. */
   uploadImage?: (file: File) => Promise<string | null>;
+  /** Without a connection the text waits as a whole message, so it cannot be put into the agent's box unsent. */
+  offline?: boolean;
 }
 
 /**
  * A native textarea for writing a prompt with autocorrect, dictation, and long-press paste, delivered as one paste.
  * It is uncontrolled so a React re-render never rewrites text iOS dictation is still inserting.
  */
-export function TerminalComposeSheet({ draftKey, bottomInset, onSubmit, onClose, uploadImage }: Props) {
+export function TerminalComposeSheet({ draftKey, bottomInset, onSubmit, onClose, uploadImage, offline }: Props) {
   const textRef = useRef<HTMLTextAreaElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const [empty, setEmpty] = useState(() => !drafts.get(draftKey)?.trim());
+  const [empty, setEmpty] = useState(() => !composeDrafts.get(draftKey)?.trim());
   const fileRef = useRef<HTMLInputElement>(null);
   const [attaching, setAttaching] = useState(false);
   const [attachError, setAttachError] = useState<string | null>(null);
@@ -40,7 +40,7 @@ export function TerminalComposeSheet({ draftKey, bottomInset, onSubmit, onClose,
     if (ta && ok.length > 0) {
       const lead = ta.value && !/\s$/.test(ta.value) ? " " : "";
       ta.value = `${ta.value}${lead}${ok.join(" ")} `;
-      drafts.set(draftKey, ta.value);
+      composeDrafts.set(draftKey, ta.value);
       setEmpty(false);
       grow();
     }
@@ -67,7 +67,7 @@ export function TerminalComposeSheet({ draftKey, bottomInset, onSubmit, onClose,
   const deliver = (submit: boolean, keepTyping = !submit) => {
     const text = textRef.current?.value ?? "";
     if (!text.trim() || !onSubmit(text, submit)) return;
-    drafts.delete(draftKey);
+    composeDrafts.delete(draftKey);
     // A tapped Send drops the keyboard; Insert and the hardware chord keep typing in the terminal.
     if (!keepTyping) textRef.current?.blur();
     onClose(keepTyping);
@@ -112,12 +112,12 @@ export function TerminalComposeSheet({ draftKey, bottomInset, onSubmit, onClose,
         <textarea
           ref={textRef}
           aria-label="Message"
-          defaultValue={drafts.get(draftKey) ?? ""}
+          defaultValue={composeDrafts.get(draftKey) ?? ""}
           placeholder="Type, dictate, or long-press to paste"
           rows={2}
           onInput={(e) => {
             const value = e.currentTarget.value;
-            drafts.set(draftKey, value);
+            composeDrafts.set(draftKey, value);
             setEmpty(!value.trim());
             grow();
           }}
@@ -164,7 +164,7 @@ export function TerminalComposeSheet({ draftKey, bottomInset, onSubmit, onClose,
           <span className="flex-1" />
           <button
             type="button"
-            disabled={empty}
+            disabled={empty || offline}
             className={`${action} border border-surface-700 text-text-primary active:bg-surface-800`}
             onClick={() => deliver(false)}
           >

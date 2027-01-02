@@ -13,39 +13,7 @@ export interface ForYouMessage {
   answered: string | null;
 }
 
-/** One this browser sent and the server has not confirmed. */
-export interface OutboxMessage {
-  id: string;
-  session_id: string;
-  text: string;
-  sent_at: string;
-  /** `queued`: the server took it and the next refresh shows it. */
-  state: "sending" | "queued" | "failed" | "unknown";
-  why?: string;
-}
-
-const OUTBOX = "aoe.forYouOutbox";
 const DRAFT = "aoe.forYouWrite";
-
-export function loadOutbox(): OutboxMessage[] {
-  try {
-    const rows: unknown = JSON.parse(safeGetItem(OUTBOX) ?? "[]");
-    if (!Array.isArray(rows)) return [];
-    return rows
-      .filter(
-        (r: OutboxMessage) =>
-          typeof r?.id === "string" && typeof r.session_id === "string" && typeof r.text === "string",
-      )
-      .map((r: OutboxMessage) => ({ ...r, state: r.state === "failed" ? "failed" : "unknown" }));
-  } catch {
-    return [];
-  }
-}
-
-export function saveOutbox(rows: OutboxMessage[]) {
-  if (rows.length) safeSetItem(OUTBOX, JSON.stringify(rows));
-  else safeRemoveItem(OUTBOX);
-}
 
 export const loadWriteDraft = () => safeGetItem(DRAFT) ?? "";
 

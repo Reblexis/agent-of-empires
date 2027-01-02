@@ -6,11 +6,13 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { LiveTerminalView } from "../LiveTerminalView";
 import { HIDDEN_INPUT_SENTINEL } from "../../lib/hiddenInputDiff";
 import { toastBus } from "../../lib/toastBus";
+import { waitingRows } from "../../lib/waitingQueue";
 import { makeSession } from "./fixtures";
 
 const live = vi.hoisted(() => ({
   state: {
     connected: true,
+    disconnectedLong: false,
     reconnecting: false,
     retryCount: 0,
     retryCountdown: 0,
@@ -22,6 +24,8 @@ const live = vi.hoisted(() => ({
   },
   sendData: vi.fn<(data: string) => boolean>(),
   sendPaste: vi.fn<(text: string, submit: boolean) => boolean>(),
+  reaches: vi.fn(() => true),
+  claimSize: vi.fn(),
 }));
 
 vi.mock("../../hooks/useLiveTerminal", () => ({
@@ -37,8 +41,18 @@ vi.mock("../../lib/api", () => ({
   pasteImage: vi.fn(),
 }));
 vi.mock("../MobileLiveTerminal", () => ({
-  MobileLiveTerminal: ({ inputRef }: { inputRef: RefObject<HTMLTextAreaElement | null> }) => (
-    <textarea aria-label="Live terminal input" ref={inputRef} />
+  MobileLiveTerminal: ({
+    inputRef,
+    sendData,
+  }: {
+    inputRef: RefObject<HTMLTextAreaElement | null>;
+    sendData: (data: string) => boolean;
+  }) => (
+    <textarea
+      aria-label="Live terminal input"
+      ref={inputRef}
+      onKeyDown={(e) => sendData(e.key === "Enter" ? "\r" : e.key)}
+    />
   ),
 }));
 
@@ -46,6 +60,10 @@ afterEach(() => {
   cleanup();
   toastBus.handler = null;
   live.state.isOwner = true;
+  live.state.connected = true;
+  live.state.disconnectedLong = false;
+  live.reaches.mockReturnValue(true);
+  localStorage.clear();
 });
 
 async function openCompose(sessionId: string, delivered: boolean) {
@@ -86,5 +104,40 @@ describe("LiveTerminalView compose", () => {
     expect(error).toHaveBeenCalledWith(expect.stringContaining("queue is full"));
     expect(screen.getByRole("dialog", { name: "Compose" })).toBeTruthy();
     expect(text.value).toBe("ship it");
+  });
+
+  it("without a connection a key opens the box, and the text waits as one message that can be taken back", async () => {
+    live.state.connected = false;
+    live.state.disconnectedLong = true;
+    live.reaches.mockReturnValue(false);
+    live.sendData.mockReset();
+    live.sendPaste.mockReset();
+    const view = () => render(<LiveTerminalView session={makeSession({ id: "compose-offline" })} />);
+    const first = view();
+    const input = await screen.findByLabelText("Live terminal input");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.queryByRole("dialog", { name: "Compose" })).toBeNull();
+    fireEvent.keyDown(input, { key: "s" });
+    const text = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    expect(text.value).toBe("s");
+    fireEvent.input(text, { target: { value: "ship it" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(live.sendData).not.toHaveBeenCalled();
+    expect(live.sendPaste).not.toHaveBeenCalled();
+    expect(waitingRows()).toMatchObject([{ kind: "terminal", session_id: "compose-offline", text: "ship it" }]);
+    first.unmount();
+
+    view();
+    expect((await screen.findByTestId("for-you-sent")).textContent).toMatch(/^Waiting/);
+    fireEvent.click(screen.getByText("Change"));
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Message").value).toBe("ship it");
+    expect(waitingRows()).toEqual([]);
+  });
+
+  it("a socket that is open but dead counts as no connection", async () => {
+    live.reaches.mockReturnValue(false);
+    await openCompose("compose-half-dead", true);
+    expect(live.sendPaste).not.toHaveBeenCalled();
+    expect(waitingRows()).toMatchObject([{ kind: "terminal", text: "ship it" }]);
   });
 });

@@ -88,12 +88,12 @@ The **Container** tab launches the container user's preferred shell, resolved in
 
 - Every connected dashboard receives the same terminal output. Typing, paste, and mouse input work on every device without a takeover prompt, including before the size-owner response arrives.
 - One connection controls the shared terminal dimensions: the one you used last, so the pane fits the panel you are looking at. Typing or pasting into a terminal, pressing in it, or showing it in the desktop browser window you are using (opening it there, or bringing that window to the front) hands the size to that browser, once; a phone or a background tab you are not using never keeps a desktop's pane small. Other connections keep their own scroll position and render that same screen; reconnecting, or opening a session where you are not using it, never takes the size lock from a connection that holds it.
-- Input queued while connecting is sent once, in order, when that connection opens. Session changes discard unsent input for the previous session. The pending queue stays bounded, and keys older than a second are dropped rather than typed into a screen that may have changed.
+- Input queued while connecting is sent once, in order, when that connection opens. Session changes discard unsent input for the previous session. The pending queue stays bounded, and when its first key is older than three seconds it is dropped as a whole rather than typed into a screen that may have changed.
 - Read-only servers still reject all terminal input from every device.
 
 ## Reconnect
 
-If the WebSocket drops (network blip, tunnel re-auth, daemon restart), the terminal redials on a fast ladder (200 ms through 10 s) and then every 10 s until it is back; it never gives up on a network failure. Keys typed during a drop of less than a second are sent, in order, when the connection opens, and such a drop shows no banner. After that single keys are no longer kept, and the compose box takes whole messages that wait on the device ([Without a connection](dashboard.md#without-a-connection)).
+If the WebSocket drops (network blip, tunnel re-auth, daemon restart), the terminal redials on a fast ladder (200 ms through 10 s) and then every 10 s until it is back; it never gives up on a network failure. Keys typed while the connection is gone for at most three seconds are sent, in order, when it opens. A drop that heals within a second shows no banner. After that single keys are no longer kept, and the compose box takes whole messages that wait on the device ([Without a connection](dashboard.md#without-a-connection)).
 
 | Code | Reason | What the terminal does |
 | ---- | ------ | ---------------------- |

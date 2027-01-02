@@ -2,10 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearWaiting,
-  editWaiting,
   enqueue,
   kick,
-  sendAsMessage,
+  onDelivered,
+  resend,
   startSending,
   takeBack,
   waitingRows,
@@ -16,13 +16,15 @@ import {
 const put = (id: string, session_id = "s1", text = id) => enqueue({ id, kind: "message", session_id, text });
 const ids = () => waitingRows().map((r) => r.id);
 let stop = () => {};
+let online = true;
 const start = (send: (row: Waiting) => Promise<SendResult>) => {
-  stop = startSending(send);
+  stop = startSending({ ready: async () => online, send });
 };
 
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
+  online = true;
 });
 afterEach(() => {
   stop();
@@ -31,11 +33,11 @@ afterEach(() => {
 
 describe("messages waiting on the device", () => {
   it("keeps a message with no answer, then sends it by itself under the same id, in order per session", async () => {
-    let online = false;
+    let answers = false;
     const tries: string[] = [];
     start(async (row) => {
       tries.push(row.id);
-      if (!online) throw new TypeError("network");
+      if (!answers) throw new TypeError("network");
       return { done: true };
     });
     put("a");
@@ -45,7 +47,7 @@ describe("messages waiting on the device", () => {
     expect(ids()).toEqual(["a", "b", "c"]);
     expect(tries).not.toContain("b");
 
-    online = true;
+    answers = true;
     tries.length = 0;
     await vi.advanceTimersByTimeAsync(10_000);
     expect(tries).toEqual(["a", "b", "c"]);
@@ -54,35 +56,36 @@ describe("messages waiting on the device", () => {
 
   it("is read back from the device half way through a try, and a try without an answer ends", async () => {
     put("a");
-    expect(JSON.parse(localStorage.getItem("aoe.waiting")!)).toMatchObject([{ id: "a", tried: false }]);
+    expect(JSON.parse(localStorage.getItem("aoe.waiting")!)).toMatchObject([{ id: "a", text: "a" }]);
     const send = vi.fn(() => new Promise<SendResult>(() => {}));
     start(send);
     await vi.advanceTimersByTimeAsync(0);
-    expect(JSON.parse(localStorage.getItem("aoe.waiting")!)).toMatchObject([{ id: "a", tried: true }]);
+    expect(JSON.parse(localStorage.getItem("aoe.waiting")!)).toMatchObject([{ id: "a", tried_at: expect.any(String) }]);
     send.mockResolvedValue({ done: true });
     await vi.advanceTimersByTimeAsync(20_000);
     expect(ids()).toEqual([]);
   });
 
-  it("can be changed or taken back only until a try has started", async () => {
+  it("can be taken back without a connection, but not once a try has started", async () => {
+    online = false;
+    const send = vi.fn(async (): Promise<SendResult> => ({ again: true }));
+    start(send);
     put("a");
     put("b");
-    expect(editWaiting("a", "other words")).toBe(true);
-    expect(takeBack("b")).toBe(true);
-    expect(waitingRows()).toMatchObject([{ id: "a", text: "other words" }]);
-    const sent: string[] = [];
-    start(async (row) => {
-      sent.push(row.text);
-      return { again: true };
-    });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(sent).toEqual(["other words"]);
-    expect(editWaiting("a", "too late")).toBe(false);
-    expect(takeBack("a")).toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(send).not.toHaveBeenCalled();
+    expect(takeBack("a")).toMatchObject({ text: "a" });
+    online = true;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(send).toHaveBeenCalled();
+    expect(takeBack("b")).toBeNull();
+    expect(ids()).toEqual(["b"]);
   });
 
-  it("keeps a refused answer's words without holding back later ones, and can send them as a message", async () => {
+  it("keeps a refused answer's words without holding back later ones, and sends them as a message when asked", async () => {
     const sent: Waiting[] = [];
+    const told = vi.fn();
+    const quiet = onDelivered(told);
     start(async (row) => {
       sent.push(row);
       return row.kind === "answer" ? { refused: "card_closed" } : { done: true };
@@ -92,15 +95,50 @@ describe("messages waiting on the device", () => {
       kind: "answer",
       session_id: "s1",
       text: "yes",
-      card: { posted_at: "2027-01-02T10:00:00Z", line: "Merge it?" },
+      card: { posted_at: "2027-01-02T10:00:00Z", line: "Merge it?", n: 3 },
     });
     put("b");
     await vi.advanceTimersByTimeAsync(0);
     expect(waitingRows()).toMatchObject([{ id: "a", text: "yes", state: "refused", why: "card_closed" }]);
-    sendAsMessage("a", "new");
+    resend("a", "new");
     await vi.advanceTimersByTimeAsync(0);
-    expect(sent.at(-1)).toMatchObject({ id: "new", kind: "message", text: "yes" });
+    expect(sent.at(-1)).toMatchObject({ id: "new", kind: "message", text: 'Re "Merge it?": yes' });
     expect(ids()).toEqual([]);
+    expect(told.mock.calls.map(([row]) => row.id)).toEqual(["b", "new"]);
+    quiet();
+  });
+
+  it("asks again while an earlier try may still arrive, then says it is not confirmed", async () => {
+    const send = vi.fn(async (_row: Waiting): Promise<SendResult> => ({ unconfirmed: true }));
+    start(send);
+    put("a");
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(waitingRows()).toMatchObject([{ id: "a", state: "waiting" }]);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(waitingRows()).toMatchObject([{ id: "a", state: "refused", why: "unconfirmed" }]);
+    expect(new Set(send.mock.calls.map(([row]) => row.id))).toEqual(new Set(["a"]));
+    send.mockResolvedValue({ done: true });
+    resend("a", "new");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send.mock.lastCall![0].id).toBe("new");
+  });
+
+  it("takes over what the old outbox of For you still held", async () => {
+    const old = (id: string, state: string) => ({
+      id,
+      session_id: "s1",
+      text: id,
+      sent_at: "2027-01-02T10:00:00Z",
+      state,
+    });
+    localStorage.setItem("aoe.forYouOutbox", JSON.stringify([old("a", "unknown"), old("b", "failed")]));
+    online = false;
+    start(async () => ({ done: true }));
+    expect(waitingRows()).toMatchObject([
+      { id: "a", state: "waiting" },
+      { id: "b", state: "refused" },
+    ]);
+    expect(localStorage.getItem("aoe.forYouOutbox")).toBeNull();
   });
 
   it("tells the caller when the device has no room, and sends nothing it could not mark", async () => {

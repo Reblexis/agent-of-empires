@@ -41,9 +41,9 @@ export function PictureButton({ onFiles, disabled }: { onFiles: (files: File[]) 
 
 /**
  * The box for anything, without a card. On a touch screen it is one row until it is touched or holds a draft.
- * `to` follows the open session; the words and the pictures stay.
+ * `to` follows the open session; the words and the pictures stay. `onSend` says whether the words are safe.
  */
-export function ForYouCompose({ to, title, onSend }: { to: string; title: string; onSend: (text: string) => void }) {
+export function ForYouCompose({ to, title, onSend }: { to: string; title: string; onSend: (text: string) => boolean }) {
   const coarse = useIsCoarsePointer();
   const [draft, setDraft] = useState(() => loadWriteDraft());
   const [focused, setFocused] = useState(false);
@@ -63,7 +63,7 @@ export function ForYouCompose({ to, title, onSend }: { to: string; title: string
   const ready = !pasted.uploading && (draft.trim() !== "" || pasted.ready);
   const send = () => {
     if (!ready) return;
-    onSend(withImagePaths(draft, pasted.images));
+    if (!onSend(withImagePaths(draft, pasted.images))) return;
     edit("");
     pasted.clear();
   };

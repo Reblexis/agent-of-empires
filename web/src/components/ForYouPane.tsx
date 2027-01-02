@@ -2,9 +2,9 @@ import {
   memo,
   type ReactElement,
   type RefObject,
-  useCallback,
   startTransition,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -12,12 +12,10 @@ import {
 import { AppWindow, CodeXml, Maximize2, Minimize2, Minus, Plus, SlidersHorizontal } from "lucide-react";
 import {
   getForYouHtml,
-  answerForYou,
   checkForYouReceipt,
   type ReplyReceipt,
   closeForYou,
   getGlobalForYou,
-  sendForYouMessage,
   type GlobalForYouItem,
   type ForYouItem,
   type ForAgentQueue,
@@ -30,20 +28,17 @@ import { answerMessage, documentPath } from "../lib/forYou";
 import { ForYouCompose, PictureButton } from "./ForYouCompose";
 import { DocumentFrame } from "./ForYouDocument";
 import { SentMarker, SentRowView, type SentRow } from "./SentMarker";
-import {
-  assistantOf,
-  loadOutbox,
-  saveOutbox,
-  writeTargets,
-  type ForYouMessage,
-  type OutboxMessage,
-} from "../lib/forYouMessages";
+import { assistantOf, loadWriteDraft, saveWriteDraft, writeTargets, type ForYouMessage } from "../lib/forYouMessages";
+import { enqueue, onDelivered, type Taken, type Waiting } from "../lib/waitingQueue";
+import { waitingRow } from "../lib/waitingRow";
+import { useWaiting } from "../hooks/useWaiting";
 import { submissionId } from "../hooks/useFollowUps";
 import { useIsCoarsePointer } from "../hooks/useIsCoarsePointer";
 import { useMobileKeyboard } from "../hooks/useMobileKeyboard";
 import { clearForYouDraft, forYouDrafts, saveForYouDraft } from "../lib/forYouDrafts";
 import { requestOpenSession } from "../lib/sessionRoute";
 import { safeGetItem, safeSetItem } from "../lib/safeStorage";
+import { reportError } from "../lib/toastBus";
 import { ago } from "../lib/forYouChart";
 import { ForYouBody } from "./ForYouBody";
 import { ForAgentLane } from "./ForAgentLane";
@@ -54,6 +49,7 @@ const ALL_OPEN_KEY = "aoe.forYouAllOpen";
 // Global is hidden until this browser flag is "1". Spec: docs/guides/session-for-you.md.
 const GLOBAL_KEY = "aoe.forYouGlobal";
 const DISMISSED_KEY = "aoe.forYouSentDismissed";
+const NO_ROOM = "This device has no room to keep it";
 
 /** The selected session's queue and its agents' queues: children by parent, and sessions it sent an item to. */
 function scopedQueues(
@@ -856,7 +852,13 @@ export function ForYouPane({
   overdue?: boolean;
   onInspectQueue?: () => void;
 }) {
-  const [items, setItems] = useState<GlobalForYouItem[] | null>(null);
+  const [allItems, setItems] = useState<GlobalForYouItem[] | null>(null);
+  const waiting = useWaiting();
+  // An answered card is gone at once; it comes back only when the server refuses the answer.
+  const answered = new Set(
+    waiting.rows.filter((r) => r.card && r.state === "waiting").map((r) => r.session_id + ":" + r.card!.posted_at),
+  );
+  const items = allItems && answered.size ? allItems.filter((i) => !answered.has(identity(i))) : allItems;
   // Until a lane is picked, This session opens first; Global only while no session is selected.
   const [lane, setGlobal] = useState<boolean | null>(null);
   const [showGlobal] = useState(() => safeGetItem(GLOBAL_KEY) === "1");
@@ -879,15 +881,9 @@ export function ForYouPane({
   const coarse = useIsCoarsePointer();
   const { keyboardHeight, keyboardOpen } = useMobileKeyboard();
   const [messages, setMessages] = useState<ForYouMessage[]>([]);
-  const [outbox, setOutbox] = useState(loadOutbox);
-  const outboxRef = useRef(outbox);
-  const changeOutbox = useCallback((apply: (rows: OutboxMessage[]) => OutboxMessage[]) => {
-    const rows = apply(outboxRef.current);
-    if (rows === outboxRef.current) return;
-    outboxRef.current = rows;
-    saveOutbox(rows);
-    setOutbox(rows);
-  }, []);
+  /** Taken by the server and not yet in its list, so a message never blinks out in between. */
+  const [taken, setTaken] = useState<Waiting[]>([]);
+  const [composeKey, setComposeKey] = useState(0);
   const [dismissed, setDismissed] = useState(() => new Set((safeGetItem(DISMISSED_KEY) ?? "").split(",")));
   // While he writes in a card on a touch screen, that box is the only one.
   const [answering, setAnswering] = useState(false);
@@ -895,13 +891,6 @@ export function ForYouPane({
   useEffect(() => () => clearTimeout(leaving.current), []);
   const targets = writeTargets(sessions ?? [], profile, sessionId);
   const to = sessionId ?? assistantOf(targets)?.id;
-  const deliver = async (message: OutboxMessage) => {
-    changeOutbox((rows) => [...rows.filter((r) => r.id !== message.id), { ...message, state: "sending" }]);
-    const failure = await sendForYouMessage(message.session_id, message.id, message.text);
-    const state = !failure ? "queued" : failure.unsure ? "unknown" : "failed";
-    changeOutbox((rows) => rows.map((r) => (r.id === message.id ? { ...r, state, why: failure?.error } : r)));
-    refreshNow.current();
-  };
   const refreshNow = useRef(() => {});
   const version = useRef(0);
   const scroll = useRef<HTMLDivElement>(null);
@@ -923,10 +912,8 @@ export function ForYouPane({
         if (response) {
           setItems(response.items);
           setMessages(response.messages ?? []);
-          // While a send is under way its own answer decides, not a refresh that saw it half done.
           const known = new Set(response.messages?.map((m) => m.id));
-          const settled = (r: OutboxMessage) => known.has(r.id) && r.state !== "sending";
-          changeOutbox((rows) => (rows.some(settled) ? rows.filter((r) => !settled(r)) : rows));
+          setTaken((rows) => (rows.some((r) => known.has(r.id)) ? rows.filter((r) => !known.has(r.id)) : rows));
           setNow(Date.now());
         }
       }
@@ -941,7 +928,7 @@ export function ForYouPane({
       ctrl.abort();
       clearTimeout(timer);
     };
-  }, [changeOutbox]);
+  }, []);
 
   const local = (items ?? []).filter((i) => i.session_id === sessionId);
   const open = new Set(items?.map(identity));
@@ -978,11 +965,42 @@ export function ForYouPane({
     opened && visibleKeys.includes(opened.key)
       ? opened.key
       : visibleKeys[Math.min(opened?.at ?? 0, visibleKeys.length - 1)];
-  const drop = (item: GlobalForYouItem) => {
+  const drop = (owner: string, card: { posted_at: string; html_revision?: string | null }) => {
     version.current++;
-    clearForYouDraft(item.session_id, item.posted_at);
-    if (item.html_revision) saveFormDraft(formDraftKey(item.session_id, item.posted_at, item.html_revision), null);
-    setItems((rows) => rows?.filter((i) => identity(i) !== identity(item)) ?? null);
+    clearForYouDraft(owner, card.posted_at);
+    if (card.html_revision) saveFormDraft(formDraftKey(owner, card.posted_at, card.html_revision), null);
+    setItems((rows) => rows?.filter((i) => i.session_id !== owner || i.posted_at !== card.posted_at) ?? null);
+  };
+  const arrived = useEffectEvent((row: Waiting, result: Taken) => {
+    if (row.kind === "message") {
+      setTaken((rows) => [...rows, row]);
+      refreshNow.current();
+    }
+    if (row.card) {
+      const { posted_at: posted, line, n } = row.card;
+      const receipt: Receipt = {
+        stage: result.stage ?? "queued",
+        digest: result.digest,
+        owner: row.session_id,
+        title: line,
+        n,
+        posted,
+        time: row.at,
+        text: row.text || line,
+      };
+      changeReceipts((rows) => [receipt, ...rows.filter((r) => r.owner !== receipt.owner || r.posted !== posted)]);
+      drop(row.session_id, row.card);
+    }
+  });
+  useEffect(() => onDelivered((row, result) => arrived(row, result)), []);
+
+  /** The words of a message taken back go where they were written. */
+  const putBack = (row: Waiting) => {
+    const card =
+      row.card && allItems?.find((i) => i.session_id === row.session_id && i.posted_at === row.card!.posted_at);
+    if (card) return saveForYouDraft(row.session_id, card, row.text);
+    saveWriteDraft([loadWriteDraft(), row.text].filter(Boolean).join("\n"));
+    setComposeKey((key) => key + 1);
   };
   const openAnswer = (owner: string, postedAt: string) => {
     if (owner !== sessionId) return requestOpenSession(owner);
@@ -993,21 +1011,10 @@ export function ForYouPane({
     card?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
   const dismiss = (id: string) => {
-    changeOutbox((rows) => (rows.some((r) => r.id === id) ? rows.filter((r) => r.id !== id) : rows));
     const next = new Set([...dismissed, id].slice(-100));
     safeSetItem(DISMISSED_KEY, [...next].join(","));
     setDismissed(next);
   };
-  const outboxRow = (m: OutboxMessage): SentRow => ({
-    key: m.id,
-    state: m.state,
-    text: m.text,
-    n: 0,
-    at: m.sent_at,
-    why: m.why,
-    onRetry: m.state === "failed" || m.state === "unknown" ? () => void deliver(m) : undefined,
-    onDismiss: m.state === "failed" || m.state === "unknown" ? () => dismiss(m.id) : undefined,
-  });
   const shows = (id: string) => global || id === to || id === sessionId;
   const sentRows: SentRow[] = [
     ...shownReceipts.map((r) => {
@@ -1025,7 +1032,7 @@ export function ForYouPane({
       };
     }),
     ...messages
-      .filter((m) => shows(m.session_id) && !dismissed.has(m.id) && !outbox.some((o) => o.id === m.id))
+      .filter((m) => shows(m.session_id) && !dismissed.has(m.id))
       .map((m) => ({
         key: m.id,
         state: m.answered
@@ -1039,10 +1046,13 @@ export function ForYouPane({
         onOpen: m.answered ? () => openAnswer(m.session_id, m.answered!) : undefined,
         onDismiss: m.stage === "queued" ? undefined : () => dismiss(m.id),
       })),
-    ...outbox.filter((m) => m.state !== "failed" && shows(m.session_id)).map(outboxRow),
+    ...taken
+      .filter((m) => shows(m.session_id) && !messages.some((known) => known.id === m.id))
+      .map((m) => ({ key: m.id, state: "queued" as const, text: m.text, n: 0, at: m.at })),
+    ...waiting.rows.filter((r) => shows(r.session_id)).map((r) => waitingRow(r, putBack)),
   ].sort((a, b) => b.at.localeCompare(a.at));
-  // Only these stay in view by themselves, whichever session they were for.
-  const notSent = outbox.filter((m) => m.state === "failed");
+  // These stay in view by themselves. Terminal shows its own.
+  const notSent = waiting.shown.filter((r) => r.kind !== "terminal");
   return (
     <div
       data-testid="for-you"
@@ -1162,7 +1172,7 @@ export function ForYouPane({
               );
             })}
           {items && (
-            <InitialCards snapshot={items} view={view} lead={(key) => positions.has(key)}>
+            <InitialCards snapshot={allItems} view={view} lead={(key) => positions.has(key)}>
               {[...gone, ...items].map((item) => {
                 const key = identity(item);
                 const isGone = !open.has(key);
@@ -1181,31 +1191,28 @@ export function ForYouPane({
                     now={now}
                     onDraft={(text) => saveForYouDraft(owner, item, text)}
                     onAnswer={async (text, revision) => {
-                      const time = new Date().toISOString();
-                      const message = answerMessage(item.line, text);
-                      const result = await (revision
-                        ? answerForYou(owner, item.posted_at, message, revision)
-                        : answerForYou(owner, item.posted_at, message));
-                      if (typeof result === "string") return result;
-                      const receipt = {
-                        ...result,
-                        owner,
-                        title: item.session_title,
+                      const card = {
+                        posted_at: item.posted_at,
+                        line: item.line,
                         n: item.n,
-                        posted: item.posted_at,
-                        time,
-                        text: text || item.line,
+                        html_revision: revision,
                       };
-                      changeReceipts((rows) => [
-                        receipt,
-                        ...rows.filter((r) => r.owner !== owner || r.posted !== item.posted_at),
-                      ]);
-                      drop(item);
+                      // A card that is no longer open takes no answer; the words go as a message naming it.
+                      const kept = enqueue({
+                        id: submissionId(),
+                        session_id: owner,
+                        ...(isGone
+                          ? { kind: "message", text: answerMessage(item.line, text) }
+                          : { kind: "answer", text, card }),
+                      });
+                      if (!kept) return NO_ROOM;
+                      if (isGone) drop(owner, item);
+                      else clearForYouDraft(owner, item.posted_at);
                       return null;
                     }}
                     onClose={async (how) => {
                       const err = isGone ? null : await closeForYou(owner, item.posted_at, how);
-                      if (!err) drop(item);
+                      if (!err) drop(owner, item);
                       return err;
                     }}
                   />
@@ -1220,24 +1227,21 @@ export function ForYouPane({
           {/* The words he is writing need the room the keyboard leaves. */}
           {!keyboardOpen && notSent.length > 0 && (
             <div className="max-h-[30vh] overflow-y-auto">
-              {notSent.map((m) => (
-                <SentRowView key={m.id} row={outboxRow(m)} />
+              {notSent.map((r) => (
+                <SentRowView key={r.id} row={waitingRow(r, putBack)} />
               ))}
             </div>
           )}
           {to && (
             <ForYouCompose
+              key={composeKey}
               to={to}
               title={targets.find((s) => s.id === to)?.title ?? "this session"}
-              onSend={(text) =>
-                void deliver({
-                  id: submissionId(),
-                  session_id: to,
-                  text,
-                  sent_at: new Date().toISOString(),
-                  state: "sending",
-                })
-              }
+              onSend={(text) => {
+                const kept = enqueue({ id: submissionId(), kind: "message", session_id: to, text });
+                if (!kept) reportError(`Not sent: ${NO_ROOM}`);
+                return kept;
+              }}
             />
           )}
         </div>

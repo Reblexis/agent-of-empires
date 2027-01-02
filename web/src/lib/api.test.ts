@@ -743,7 +743,7 @@ describe("ensureSession", () => {
     fetchSpy.mockRejectedValueOnce(Object.assign(new Error("x"), { name: "AbortError" }));
     expect(await api.ensureSession("s1")).toEqual({ ok: false, error: "aborted" });
     offline();
-    expect(await api.ensureSession("s1")).toEqual({ ok: false, message: "offline" });
+    expect(await api.ensureSession("s1")).toEqual({ ok: false, error: "no_answer", message: "offline" });
   });
 });
 describe("ensureTerminal", () => {
@@ -761,7 +761,7 @@ describe("ensureTerminal", () => {
 
   it("reports a network failure", async () => {
     offline();
-    expect(await api.ensureTerminal("s1")).toEqual({ ok: false, message: "offline" });
+    expect(await api.ensureTerminal("s1")).toEqual({ ok: false, error: "no_answer", message: "offline" });
   });
 });
 describe("startSession", () => {
@@ -1336,37 +1336,46 @@ it("native queue sends preserve the supplied original delivery ID in the request
   });
 });
 
-it("never upgrades a queued or uncertain For you reply to received", async () => {
-  const unknown = "Delivery unknown. Your draft is here.";
-  for (const [response, expected] of [
-    [json({ sent: true, stage: "queued", digest: "abc" }), { stage: "queued", digest: "abc" }],
-    [json({ sent: true, stage: "received" }), { stage: "received" }],
-    [json({ sent: true, stage: "sent" }), { stage: "sent" }],
-    [json({ sent: true, stage: "unknown" }), unknown],
-    [json({ sent: true, queued: false }), { stage: "queued" }],
-    [json({ error: "native_delivery_held", message: "Traceback..." }, 409), unknown],
-    [json({ error: "native_queue_rejected" }, 409), "Codex rejected the reply. Your draft is here."],
-    [
-      json(
-        {
-          error: "native_delivery_held",
-          message: "Lifecycle delivery locked or unavailable: Native RPC rejected thread/queue/add",
-        },
-        409,
-      ),
-      "Codex rejected the reply. Your draft is here.",
-    ],
-    [json({ error: "native_delivery_held", message: "Native RPC rejected thread/queue/start" }, 409), unknown],
-    [
-      json({ error: "native_delivery_held", message: "Session is busy. Try again shortly." }, 409),
-      "Session is busy. Try again shortly.",
-    ],
+it("only the server's word about a waiting message settles it", async () => {
+  const message = { id: "m1", kind: "message", session_id: "owner", text: "hi", at: "t", state: "waiting" } as const;
+  const answer = { ...message, kind: "answer", card: { posted_at: "stamp", line: "Merge?", n: 3 } } as const;
+  const held = (why: string) => json({ error: "native_delivery_held", message: why }, 409);
+  const again = { again: true };
+  for (const [row, response, expected] of [
+    [answer, json({ sent: true, stage: "queued", digest: "abc" }), { done: true, stage: "queued", digest: "abc" }],
+    [answer, json({ sent: true, stage: "received" }), { done: true, stage: "received" }],
+    [message, json({ n: 4, stage: "sent" }), { done: true, stage: "sent" }],
+    // For you lists its own unconfirmed messages; an answer has no other place to show.
+    [message, json({ repeated: true, stage: "unknown" }), { done: true, stage: "unknown" }],
+    [answer, json({ repeated: true, stage: "unknown" }), { unconfirmed: true }],
+    [answer, held("Traceback..."), { unconfirmed: true }],
+    [answer, held("Delivery locked: Native RPC rejected thread/queue/add"), { refused: "Codex rejected it" }],
+    [answer, held("Native RPC rejected thread/queue/start"), { unconfirmed: true }],
+    [answer, held("Session is busy. Try again shortly."), again],
+    [answer, json({ error: "card_closed", message: "This card is no longer open" }, 409), { refused: "card_closed" }],
+    [answer, json({ error: "not_typed" }, 500), { refused: "unconfirmed" }],
+    [message, json({ error: "session_not_found", message: "No such session" }, 404), { refused: "No such session" }],
+    // Signed out, a proxy's error, a hotel's login page.
+    [message, json({ error: "login_required" }, 401), again],
+    [message, json({ error: "internal" }, 500), again],
+    [message, new Response("<html>", { status: 502 }), again],
+    [message, new Response("<html>", { status: 200 }), again],
   ] as const) {
     fetchSpy.mockResolvedValueOnce(response);
-    expect(await api.answerForYou("owner", "stamp", "answer")).toEqual(expected);
+    expect(await api.deliverWaiting(row)).toEqual(expected);
   }
-  offline();
-  expect(await api.answerForYou("owner", "stamp", "answer")).toBe(unknown);
+  fetchSpy.mockResolvedValueOnce(json({ n: 4, stage: "sent" }));
+  await api.deliverWaiting({ ...message, kind: "terminal" });
+  expect(lastCall().url).toBe("/api/sessions/owner/for-you/message");
+  expect(JSON.parse(lastCall().init!.body as string)).toEqual({ id: "m1", message: "hi", terminal: true });
+  fetchSpy.mockResolvedValueOnce(json({ stage: "sent" }));
+  await api.deliverWaiting(answer);
+  expect(lastCall().url).toBe("/api/sessions/owner/for-you/answer");
+  expect(JSON.parse(lastCall().init!.body as string)).toEqual({
+    id: "m1",
+    posted_at: "stamp",
+    message: 'Re "Merge?": hi',
+  });
   fetchSpy.mockResolvedValueOnce(json({ stage: "received" }));
   expect(await api.checkForYouReceipt("owner", "10:15", "abc")).toBe("received");
   expect(lastCall().url).toBe("/api/sessions/owner/for-you/receipt/10%3A15/abc");

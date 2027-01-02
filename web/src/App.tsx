@@ -106,6 +106,9 @@ import {
   fetchPlugins,
   setSessionHidden,
 } from "./lib/api";
+import { deliverWaiting, serverAnswers } from "./lib/api";
+import { clearWaiting, startSending } from "./lib/waitingQueue";
+import { confirmSignOut } from "./lib/signOut";
 import type { DeleteSessionOptions, ServerAbout, SettingsResponse } from "./lib/api";
 import { getClientCapabilities } from "./lib/clientCapabilities";
 import { normalizeProjectPathKey } from "./lib/registeredProjects";
@@ -303,7 +306,9 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    if (!confirmSignOut()) return;
     await logout();
+    clearWaiting();
     setLoginAuthenticated(false);
   };
 
@@ -379,6 +384,8 @@ function AppContent({
   onLogout: () => void;
   resolvedTheme: ResolvedTheme | null;
 }) {
+  // Only past every auth gate: signed out, the queue stays on the device.
+  useEffect(() => startSending({ ready: serverAnswers, send: deliverWaiting }), []);
   // Wire the localStorage write chokepoint and pull the server-side UI-state
   // blob into localStorage. AppContent only mounts past auth, so this runs as
   // the authenticated user. Background (does NOT gate render): blocking first

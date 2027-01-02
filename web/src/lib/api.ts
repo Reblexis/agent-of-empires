@@ -24,6 +24,8 @@ import type {
 import type { ConfigOptionDescriptor } from "./acpTypes";
 import type { ResolvedTheme } from "./theme";
 import { clearDeviceBindingSecret, getOrCreateDeviceBindingSecret } from "./deviceBinding";
+import { answerMessage } from "./forYou";
+import { UNCONFIRMED, type SendResult, type Waiting } from "./waitingQueue";
 
 // --- Request helpers ---
 
@@ -112,7 +114,8 @@ export interface SessionsEnvelope {
 }
 
 export function fetchSessions(): Promise<SessionsEnvelope | null> {
-  return fetchJson<SessionsEnvelope>("/api/sessions");
+  // A half-dead connection never answers, and must count as none.
+  return fetchJson<SessionsEnvelope>("/api/sessions", { signal: AbortSignal.timeout(10_000) });
 }
 
 export interface ConversationSearchHit {
@@ -160,6 +163,9 @@ export interface EnsureSessionResult {
   message?: string;
 }
 
+/** `EnsureSessionResult.error` when the server was not reached at all. */
+export const NO_ANSWER = "no_answer";
+
 export async function ensureSession(id: string, signal?: AbortSignal): Promise<EnsureSessionResult> {
   try {
     const { ok, status, payload } = await send(`/api/sessions/${id}/ensure`, { method: "POST", signal });
@@ -177,7 +183,7 @@ export async function ensureSession(id: string, signal?: AbortSignal): Promise<E
     };
   } catch (e) {
     if ((e as { name?: string }).name === "AbortError") return { ok: false, error: "aborted" };
-    return { ok: false, message: e instanceof Error ? e.message : "Network error" };
+    return { ok: false, error: NO_ANSWER, message: e instanceof Error ? e.message : "Network error" };
   }
 }
 
@@ -192,7 +198,7 @@ export async function ensureTerminal(id: string, index = 0, container = false): 
       message: stringField(payload, "message") ?? `Server error (${status})`,
     };
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : "Network error" };
+    return { ok: false, error: NO_ANSWER, message: e instanceof Error ? e.message : "Network error" };
   }
 }
 
@@ -2473,75 +2479,57 @@ export async function checkForYouReceipt(id: string, postedAt: string, digest: s
     : "unknown";
 }
 
-export async function answerForYou(
-  id: string,
-  postedAt: string,
-  message: string,
-  revision?: string,
-): Promise<ReplyReceipt | string> {
-  const unknown = "Delivery unknown. Your draft is here.";
-  try {
-    const { ok, payload } = await send(
-      `/api/sessions/${encodeURIComponent(id)}/for-you/answer`,
-      jsonInit("POST", { posted_at: postedAt, message, html_revision: revision }),
-    );
-    if (!ok) {
-      if (payload?.error === "form_stale")
-        return "This form changed or already has a reply. Refresh before trying again.";
-      // Older servers put the same lifecycle prefix on every worker failure.
-      if (
-        payload?.error === "native_queue_rejected" ||
-        (payload?.error === "native_delivery_held" &&
-          /Native RPC rejected thread\/queue\/add(?: \(-?\d+\))?$/.test(stringField(payload, "message") ?? ""))
-      )
-        return "Codex rejected the reply. Your draft is here.";
-      if (
-        payload?.error === "native_delivery_held" &&
-        stringField(payload, "message")?.endsWith("Session is busy. Try again shortly.")
-      )
-        return "Session is busy. Try again shortly.";
-      if (
-        ["message_empty", "session_not_found", "session_not_ready", "read_only"].includes(
-          stringField(payload, "error") ?? "",
-        )
-      )
-        return stringField(payload, "message") ?? "Session unavailable.";
-      return unknown;
+const NATIVE_ADD_REJECTED = /Native RPC rejected thread\/queue\/add(?: \(-?\d+\))?$/;
+
+/** Send one waiting message under its own id and read what the server's answer says about it. Anything that is not
+ *  the server speaking about this message (no answer, a login page, a proxy's error) means: try again. */
+export async function deliverWaiting(row: Waiting): Promise<SendResult> {
+  const path = `/api/sessions/${encodeURIComponent(row.session_id)}/for-you`;
+  const { card } = row;
+  const { ok, status, payload } = await send(
+    card ? `${path}/answer` : `${path}/message`,
+    jsonInit(
+      "POST",
+      card
+        ? {
+            id: row.id,
+            posted_at: card.posted_at,
+            message: answerMessage(card.line, row.text),
+            html_revision: card.html_revision,
+          }
+        : { id: row.id, message: row.text, terminal: row.kind === "terminal" || undefined },
+    ),
+  );
+  if (ok) {
+    const stage = payload?.stage;
+    if (stage === "received" || stage === "sent" || stage === "queued") {
+      return { done: true, stage, digest: stringField(payload, "digest") };
     }
-    if (payload?.sent !== true) return unknown;
-    const stage = payload.stage;
-    if (stage === "received" || stage === "sent") return { stage };
-    if (stage === "queued") return { stage: "queued", digest: stringField(payload, "digest") };
-    // A legacy success proves acceptance only.
-    return stage === undefined ? { stage: "queued" } : unknown;
-  } catch {
-    return unknown;
+    if (stage !== "unknown") return { again: true };
+    // For you lists its own messages, unconfirmed ones too; nothing else would show these.
+    return row.kind === "message" ? { done: true, stage } : { unconfirmed: true };
   }
+  const error = stringField(payload, "error");
+  const message = stringField(payload, "message") ?? "";
+  if (error === "native_delivery_held") {
+    if (NATIVE_ADD_REJECTED.test(message)) return { refused: "Codex rejected it" };
+    if (message.endsWith("Session is busy. Try again shortly.")) return { again: true };
+    return row.kind === "message" ? { done: true, stage: "unknown" } : { unconfirmed: true };
+  }
+  // The text may be in the terminal without its Enter, so a second try could type it twice.
+  if (error === "not_typed") return { refused: UNCONFIRMED };
+  if (!error || status === 401 || status === 408 || status === 429 || status >= 500) return { again: true };
+  return { refused: error === "card_closed" || error === "form_stale" ? error : message || error };
+}
+
+/** Whether the server answers this signed-in page now. */
+export async function serverAnswers(): Promise<boolean> {
+  const res = await fetch("/api/login/status", { cache: "no-store", signal: AbortSignal.timeout(5_000) });
+  const status = (await res.json().catch(() => null)) as Payload | null;
+  return res.ok && (status?.required === false || status?.authenticated === true);
 }
 
 /** Close one For you item as done or answered. Null on success, else the error. */
-/**
- * Send what he wrote without a card. `id` makes a repeat the same message, so trying again never delivers it twice.
- * `unsure` means it may have arrived.
- */
-export async function sendForYouMessage(
-  sessionId: string,
-  id: string,
-  message: string,
-): Promise<{ error: string; unsure: boolean } | null> {
-  try {
-    const reply = await send(
-      `/api/sessions/${encodeURIComponent(sessionId)}/for-you/message`,
-      jsonInit("POST", { id, message }),
-    );
-    if (reply.ok) return null;
-    const error = stringField(reply.payload, "error") ?? `HTTP ${reply.status}`;
-    return { error, unsure: error === "native_delivery_held" || reply.status >= 502 };
-  } catch {
-    return { error: "network_error", unsure: true };
-  }
-}
-
 export async function closeForYou(
   id: string,
   postedAt: string,

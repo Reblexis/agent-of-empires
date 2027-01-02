@@ -327,6 +327,23 @@ describe("size owner", () => {
     ]);
   });
 
+  it("drops keys typed for a screen of more than three seconds ago instead of typing them into a new one", () => {
+    vi.useFakeTimers();
+    const { result, ws } = mount(false);
+    act(() => expect(result.current.sendData("a")).toBe(true));
+    expect(result.current.reaches()).toBe(false);
+    act(() => void vi.advanceTimersByTime(3_001));
+    act(() => expect(result.current.sendData("b")).toBe(false));
+    ws.open();
+    expect(ws.bytes()).toEqual([]);
+    expect(result.current.reaches()).toBe(true);
+    // The heartbeat stops while the socket still says open: what is sent now would go nowhere.
+    ws.deliver({ type: "hb" });
+    act(() => void vi.advanceTimersByTime(5_000));
+    expect(result.current.reaches()).toBe(false);
+    vi.useRealTimers();
+  });
+
   it("bounds disconnected input and discards it when switching sessions", () => {
     const { result, rerender } = renderHook(({ id }) => useLiveTerminal(id), { initialProps: { id: "old" } });
     act(() => {

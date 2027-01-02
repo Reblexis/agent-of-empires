@@ -5,13 +5,20 @@ import { useLiveTerminal } from "../hooks/useLiveTerminal";
 import { useMobileKeyboard } from "../hooks/useMobileKeyboard";
 import { MobileTerminalToolbar } from "./MobileTerminalToolbar";
 import { TerminalComposeSheet } from "./TerminalComposeSheet";
+import { addToComposeDraft } from "../lib/composeDrafts";
+import { SentRowView } from "./SentMarker";
+import { useWaiting } from "../hooks/useWaiting";
+import { submissionId } from "../hooks/useFollowUps";
+import { useServerDown } from "../lib/connectionState";
+import { enqueue } from "../lib/waitingQueue";
+import { waitingRow } from "../lib/waitingRow";
 import { MobileLiveTerminal } from "./MobileLiveTerminal";
 import { KeyboardFab } from "./KeyboardFab";
 import { ArrowJoystick } from "./ArrowJoystick";
 import { useWebSettings } from "../hooks/useWebSettings";
 import { invalidateRetainedImeContext } from "../lib/mobileKeyboardProxy";
 import { TerminalConnectionBanners } from "./TerminalConnectionBanners";
-import { ensureSession, ensureTerminal, isStartRefusal, pasteImage } from "../lib/api";
+import { ensureSession, ensureTerminal, isStartRefusal, NO_ANSWER, pasteImage } from "../lib/api";
 import { armClipboardWrite, writeClipboard } from "../lib/clipboard";
 import type { ArmedClipboardWrite } from "../lib/clipboard";
 import type { SessionResponse } from "../lib/types";
@@ -35,6 +42,9 @@ interface Props {
    *  Ignored for the agent surface; 0 is the primary paired shell. */
   terminalIndex?: number;
 }
+
+/** How long until a session that could not be reached is asked for again. */
+const ENSURE_RETRY_MS = 3_000;
 
 const SURFACES = {
   agent: { wsPath: "live-ws", focusTarget: "agent" as const, dataTerm: "agent" },
@@ -74,6 +84,8 @@ export function LiveTerminalView({ session, active = true, surface = "agent", te
   const [ensureError, setEnsureError] = useState<string | null>(null);
   // An archived or trashed session stays refused until unarchived or restored, so Retry is pointless.
   const [ensureRetryable, setEnsureRetryable] = useState(true);
+  // The server was not reached at all: the remembered screen stays and the start is tried again.
+  const [unreached, setUnreached] = useState(0);
   const clipboardArmRef = useRef<ArmedClipboardWrite | null>(null);
   const receiveAgentClipboard = useCallback((text: string) => {
     const armed = clipboardArmRef.current;
@@ -142,12 +154,23 @@ export function LiveTerminalView({ session, active = true, surface = "agent", te
     },
     [sendDataOrReport],
   );
+  const serverDown = useServerDown();
+  const draftKey = `${session.id}:${surface}:${terminalIndex}`;
+  // Only an agent takes whole messages; a paired shell has no queue on the server.
+  const queues = surface === "agent";
+  const offline = !live.state.connected && (serverDown || live.state.disconnectedLong || unreached > 0);
+  const waiting = useWaiting(offline);
+  const waitingHere = queues ? waiting.shown.filter((r) => r.kind === "terminal" && r.session_id === session.id) : [];
+  const { reaches } = live;
   const submitCompose = useCallback(
     (text: string, submit: boolean) => {
       invalidateRetainedImeContext(inputRef.current);
-      return sendPasteOrReport(text, submit);
+      if (!queues || !submit || reaches()) return sendPasteOrReport(text, submit);
+      const kept = enqueue({ id: submissionId(), kind: "terminal", session_id: session.id, text });
+      if (!kept) reportError("Not sent: this device has no room to keep it.");
+      return kept;
     },
-    [sendPasteOrReport],
+    [queues, reaches, sendPasteOrReport, session.id],
   );
   const { settings: webSettings } = useWebSettings();
   const openCompose = useCallback(() => flushSync(() => setComposeOpen(true)), []);
@@ -157,6 +180,29 @@ export function LiveTerminalView({ session, active = true, surface = "agent", te
     setComposeOpen(false);
   }, []);
 
+  // A key pressed without a connection has no screen to go to: writing goes on in the compose box.
+  const composeInstead = useCallback(
+    (text: string) => {
+      // eslint-disable-next-line no-control-regex
+      if (!queues || !offline || /[\x00-\x08\x0b-\x1f\x7f]/.test(text)) return false;
+      addToComposeDraft(draftKey, text);
+      openCompose();
+      return true;
+    },
+    [queues, offline, draftKey, openCompose],
+  );
+  const typeKeys = useCallback(
+    (data: string) => {
+      if (composeInstead(data)) return false;
+      return !offline && sendData(data);
+    },
+    [composeInstead, offline, sendData],
+  );
+  const pasteText = useCallback(
+    (text: string, submit: boolean) => composeInstead(text) || sendPasteOrReport(text, submit),
+    [composeInstead, sendPasteOrReport],
+  );
+
   const [trackedSessionId, setTrackedSessionId] = useState(session.id);
   if (session.id !== trackedSessionId) {
     setTrackedSessionId(session.id);
@@ -164,6 +210,7 @@ export function LiveTerminalView({ session, active = true, surface = "agent", te
     setEnsureState("pending");
     setEnsureWarning(null);
     setEnsureError(null);
+    setUnreached(0);
   }
   const lastEnsuredSessionIdRef = useRef<string | null>(null);
 
@@ -186,6 +233,7 @@ export function LiveTerminalView({ session, active = true, surface = "agent", te
       return;
     }
     const controller = new AbortController();
+    let again: ReturnType<typeof setTimeout> | undefined;
     const ensure =
       surface === "agent"
         ? ensureSession(session.id, controller.signal)
@@ -194,16 +242,22 @@ export function LiveTerminalView({ session, active = true, surface = "agent", te
       if (controller.signal.aborted) return;
       if (res.ok) {
         lastEnsuredSessionIdRef.current = session.id;
+        setUnreached(0);
         setEnsureWarning(res.message ?? null);
         setEnsureState("ready");
+      } else if (res.error === NO_ANSWER) {
+        again = setTimeout(() => setUnreached((n) => n + 1), unreached === 0 ? 0 : ENSURE_RETRY_MS);
       } else {
         setEnsureState("error");
         setEnsureError(res.message ?? "Could not start session.");
         setEnsureRetryable(!isStartRefusal(res.error));
       }
     });
-    return () => controller.abort();
-  }, [session.id, shelved, focusSelf, surface, focusTarget, terminalIndex]);
+    return () => {
+      clearTimeout(again);
+      controller.abort();
+    };
+  }, [session.id, shelved, focusSelf, surface, focusTarget, terminalIndex, unreached]);
 
   // Drain a pending focus latch once the pane is mounted.
   useEffect(() => {
@@ -295,7 +349,7 @@ export function LiveTerminalView({ session, active = true, surface = "agent", te
   // screen this page remembers (or the sidebar prefetched) stands in. A frameless render in between collapses the
   // pane to one empty screen: the content flashes away and the browser resets the scroll position.
   const remembered = live.state.frame ? undefined : recallFittingScreen(session.id, wsPath);
-  if (ensureState === "pending" && !remembered) {
+  if (ensureState === "pending" && !remembered && !offline) {
     return (
       <div
         role="status"
@@ -378,7 +432,7 @@ export function LiveTerminalView({ session, active = true, surface = "agent", te
       >
         {/* Until the live screen arrives the loading animation covers the pane: an older picture of the session is
            never shown. The remembered screen stays laid out underneath so the reading position holds. */}
-        {!live.state.frame && !live.state.paneDead && !live.state.gaveUp && (
+        {!live.state.frame && !live.state.paneDead && !live.state.gaveUp && !offline && (
           <div
             role="status"
             aria-label="Loading session"
@@ -400,9 +454,9 @@ export function LiveTerminalView({ session, active = true, surface = "agent", te
           setCadence={live.setCadence}
           enterReading={live.enterReading}
           returnToLive={live.returnToLive}
-          sendData={live.sendData}
+          sendData={typeKeys}
           inputSeq={live.inputSeq}
-          sendPaste={sendPasteOrReport}
+          sendPaste={pasteText}
           uploadPastedImage={uploadPastedImage}
           forwardWheel={live.forwardWheel}
           forwardButton={live.forwardButton}
@@ -419,6 +473,31 @@ export function LiveTerminalView({ session, active = true, surface = "agent", te
           echoWrapMargin={surface === "agent" ? (AGENT_WRAP_MARGIN[session.tool] ?? null) : undefined}
         />
       </div>
+
+      {waitingHere.length > 0 && (
+        <div className="max-h-[30vh] shrink-0 overflow-y-auto border-t border-surface-700/60 bg-surface-900 px-3">
+          {waitingHere.map((r) => (
+            <SentRowView
+              key={r.id}
+              row={waitingRow(r, (back) => {
+                addToComposeDraft(draftKey, back.text);
+                openCompose();
+              })}
+            />
+          ))}
+        </div>
+      )}
+      {queues && offline && !composeOpen && (
+        <div className="shrink-0 border-t border-surface-700/60 bg-surface-900 p-2">
+          <button
+            type="button"
+            onClick={openCompose}
+            className="h-11 w-full cursor-pointer rounded-md border border-surface-700 bg-surface-950 px-3 text-left text-sm text-text-dim"
+          >
+            Write a message, it goes out with the next connection
+          </button>
+        </div>
+      )}
 
       {coarse && live.state.connected && (
         <MobileTerminalToolbar
@@ -440,7 +519,8 @@ export function LiveTerminalView({ session, active = true, surface = "agent", te
 
       {composeOpen && (
         <TerminalComposeSheet
-          draftKey={`${session.id}:${surface}:${terminalIndex}`}
+          draftKey={draftKey}
+          offline={offline}
           bottomInset={keyboardHeight}
           onSubmit={submitCompose}
           onClose={closeCompose}

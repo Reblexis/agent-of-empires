@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ForYouPane } from "../ForYouPane";
 import { saveForYouDraft } from "../../lib/forYouDrafts";
 import type { ForYouItem } from "../../lib/api";
+import { startSending, type SendResult, type Waiting } from "../../lib/waitingQueue";
 
 const items: ForYouItem[] = [
   {
@@ -135,10 +136,18 @@ const queues: import("../../lib/api").ForAgentQueue[] = [
 const getForAgent = vi.fn(() => Promise.resolve({ queues }));
 const closeForYou = vi.fn((_id: string, _at: string, _how: string) => Promise.resolve(null as string | null));
 const checkForYouReceipt = vi.fn<typeof import("../../lib/api").checkForYouReceipt>(async () => "received");
-const answerForYou = vi.fn<typeof import("../../lib/api").answerForYou>(async () => ({ stage: "sent" }));
-const sendForYouMessage = vi.fn(
-  async (_to: string, _id: string, _text: string) => null as { error: string; unsure: boolean } | null,
-);
+/** The server: what reaches it from the queue on the device. */
+const deliver = vi.fn(async (_row: Waiting): Promise<SendResult> => ({ done: true, stage: "sent" }));
+let online = true;
+let stopSending = () => {};
+const answerOf = (card: ForYouItem, text: string, session_id = "s1") =>
+  expect.objectContaining({
+    kind: "answer",
+    session_id,
+    text,
+    card: expect.objectContaining({ posted_at: card.posted_at, line: card.line }),
+  });
+const messageOf = (session_id: string, text: string) => expect.objectContaining({ kind: "message", session_id, text });
 const pasteImage = vi.fn((_id: string) => Promise.resolve("/p/shot one.png" as string | null));
 const getForYouHtml = vi.fn(async () => null as string | null);
 vi.mock("../../lib/api", () => ({
@@ -147,22 +156,24 @@ vi.mock("../../lib/api", () => ({
   getGlobalForYou: () => getGlobalForYou(),
   getForAgent: () => getForAgent(),
   closeForYou: (id: string, at: string, how: string) => closeForYou(id, at, how),
-  answerForYou: (id: string, at: string, text: string) => answerForYou(id, at, text),
-  sendForYouMessage: (to: string, id: string, text: string) => sendForYouMessage(to, id, text),
   pasteImage: (id: string) => pasteImage(id),
 }));
 
 // Global is hidden behind this flag; the tests below keep covering it.
-beforeEach(() => localStorage.setItem("aoe.forYouGlobal", "1"));
+beforeEach(() => {
+  localStorage.setItem("aoe.forYouGlobal", "1");
+  online = true;
+  stopSending = startSending({ ready: async () => online, send: deliver });
+});
 
 afterEach(() => {
   cleanup();
+  stopSending();
   vi.useRealTimers();
   vi.restoreAllMocks();
   checkForYouReceipt.mockClear();
   closeForYou.mockClear();
-  answerForYou.mockClear();
-  sendForYouMessage.mockClear();
+  deliver.mockReset().mockResolvedValue({ done: true, stage: "sent" });
   getGlobalForYou.mockImplementation(() => Promise.resolve({ items: globalItems(items) }));
   localStorage.clear();
 });
@@ -188,13 +199,7 @@ it("lists what the session tells you, each item whole; an answer reaches the age
   fireEvent.click(within(listed[0]!).getByText("Build it as drawn"));
   // Viktor, 7 Dec: a reply on an item arrived bare, without what it answered. The answer goes
   // through the queue's own route, which never waits on the terminal's input box.
-  await waitFor(() =>
-    expect(answerForYou).toHaveBeenCalledWith(
-      "s1",
-      items[0]!.posted_at,
-      'Re "Build, change or drop the Timeline tree redraw (#2334)": Build it as drawn',
-    ),
-  );
+  await waitFor(() => expect(deliver).toHaveBeenCalledWith(answerOf(items[0]!, "Build it as drawn")));
   await waitFor(() => expect(screen.getAllByTestId("for-you-item")).toHaveLength(1));
 
   // a For you item is confirmed seen, which takes it out
@@ -202,12 +207,14 @@ it("lists what the session tells you, each item whole; an answer reaches the age
   expect(closeForYou).toHaveBeenCalledWith("s1", items[1]!.posted_at, "seen");
 });
 
-it("keeps a failed answer open and hides answering in read-only mode", async () => {
-  answerForYou.mockResolvedValueOnce("network_error");
+it("brings a refused answer's card back, keeps the words, and hides answering in read-only mode", async () => {
+  deliver.mockResolvedValueOnce({ refused: "The session is archived" });
   const { unmount } = render(<ForYouPane sessionId="s1" />);
   const [first] = await screen.findAllByTestId("for-you-item");
   fireEvent.click(within(first!).getByText("Build it as drawn"));
-  expect(await screen.findByText("Not sent: network_error")).toBeTruthy();
+  expect(await screen.findByText("The session is archived")).toBeTruthy();
+  expect(sentRow("Build it as drawn").textContent).toMatch(/^Not sent/);
+  expect(screen.getAllByTestId("for-you-item")).toHaveLength(2);
   expect(closeForYou).not.toHaveBeenCalled();
   unmount();
 
@@ -237,11 +244,9 @@ it("a long answer typed into a For you item survives a refresh", async () => {
 
   // Enter sends it whole and the draft is gone for good
   fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
-  expect(answerForYou).not.toHaveBeenCalled();
+  expect(deliver).not.toHaveBeenCalled();
   fireEvent.keyDown(box, { key: "Enter" });
-  await waitFor(() =>
-    expect(answerForYou).toHaveBeenCalledWith("s1", items[0]!.posted_at, expect.stringContaining(LONG)),
-  );
+  await waitFor(() => expect(deliver).toHaveBeenCalledWith(answerOf(items[0]!, LONG)));
   await waitFor(() => expect(Object.keys(localStorage).some((k) => k.startsWith("aoe.forYouDraft."))).toBe(false));
 });
 
@@ -270,12 +275,11 @@ it("a long answer typed into a For you item survives the item being replaced", a
     expect(within(kept).getByText(items[0]!.line)).toBeTruthy();
     expect((within(kept).getByLabelText("Answer") as HTMLTextAreaElement).value).toBe(LONG);
     // nothing is sent for him
-    expect(answerForYou).not.toHaveBeenCalled();
+    expect(deliver).not.toHaveBeenCalled();
 
+    // its card takes no answer any more, so the words go as a message that names it
     fireEvent.click(within(kept).getByText("Send"));
-    await waitFor(() =>
-      expect(answerForYou).toHaveBeenCalledWith("s1", items[0]!.posted_at, `Re "${items[0]!.line}": ${LONG}`),
-    );
+    await waitFor(() => expect(deliver).toHaveBeenCalledWith(messageOf("s1", `Re "${items[0]!.line}": ${LONG}`)));
     await waitFor(() => expect(screen.getAllByTestId("for-you-item")).toHaveLength(1));
 
     // a kept draft he does not want is discarded without closing anything on the server
@@ -297,13 +301,7 @@ it("an answer typed into a For you item reaches the session, and one held for th
   const box = (await screen.findAllByLabelText("Answer"))[0]!;
   fireEvent.change(box, { target: { value: "yes, pay from the laptop" } });
   fireEvent.keyDown(box, { key: "Enter" });
-  await waitFor(() =>
-    expect(answerForYou).toHaveBeenCalledWith(
-      "s1",
-      items[0]!.posted_at,
-      `Re "${items[0]!.line}": yes, pay from the laptop`,
-    ),
-  );
+  await waitFor(() => expect(deliver).toHaveBeenCalledWith(answerOf(items[0]!, "yes, pay from the laptop")));
   expect(screen.queryByTestId("for-you-held")).toBeNull();
   rerender(<ForYouPane sessionId="s1" queued={1} />);
   expect(screen.getByTestId("for-you-held").textContent).toBe("1 message waits until the terminal input is empty");
@@ -343,9 +341,7 @@ it("a For you item takes an answer too, and an image pasted into a box goes with
     expect(within(info).getByTestId("pasted-image").dataset.status).toBe("ready");
     // an image alone is an answer
     fireEvent.click(within(info).getByText("Send"));
-    await waitFor(() =>
-      expect(answerForYou).toHaveBeenCalledWith("s1", items[1]!.posted_at, `Re "${items[1]!.line}": /p/shot\\ one.png`),
-    );
+    await waitFor(() => expect(deliver).toHaveBeenCalledWith(answerOf(items[1]!, "/p/shot\\ one.png")));
   } finally {
     vi.unstubAllGlobals();
   }
@@ -367,13 +363,8 @@ it("keeps matching timestamps and numbers separate across owners and lanes", asy
   rerender(<ForYouPane sessionId="offline" />);
   expect(screen.getAllByRole("textbox", { name: "Answer" })).toEqual([box]);
   expect(within(first!).getByLabelText("Priority 3 of 10")).toBeTruthy();
-  answerForYou.mockResolvedValueOnce("offline");
-  fireEvent.keyDown(box, { key: "Enter" });
-  expect(await screen.findByText("Not sent: offline")).toBeTruthy();
   fireEvent.click(screen.getByText("Global"));
   expect((box as HTMLTextAreaElement).value).toBe("remote");
-  expect(answerForYou).toHaveBeenCalledTimes(1);
-  expect(answerForYou).toHaveBeenCalledWith("offline", offline.posted_at, 'Re "Sidebar tree built": remote');
   rerender(<ForYouPane sessionId="s1" />);
   closeForYou.mockResolvedValueOnce("offline");
   fireEvent.click(within(first!).getByText("Seen"));
@@ -460,7 +451,7 @@ const openDetails = () => {
 
 it("an answer leaves only a marker, whose details follow it until it is delivered", async () => {
   const digest = "a".repeat(64);
-  answerForYou.mockResolvedValueOnce({ stage: "queued", digest });
+  deliver.mockResolvedValueOnce({ done: true, stage: "queued", digest });
   const first = render(<ForYouPane sessionId="s1" profile="main" />);
   await screen.findAllByTestId("for-you-item");
   expect(screen.queryByRole("button", { name: /^Sent messages/ })).toBeNull();
@@ -480,7 +471,7 @@ it("an answer leaves only a marker, whose details follow it until it is delivere
   await waitFor(() => expect(sentRow("Build it as drawn").textContent).toMatch(/^Delivered/));
   expect(marker().getAttribute("aria-label")).toBe("Sent messages: none on its way");
   expect(checkForYouReceipt).toHaveBeenCalledWith("s1", items[0]!.posted_at, digest);
-  expect(answerForYou).toHaveBeenCalledTimes(1);
+  expect(deliver).toHaveBeenCalledTimes(1);
   fireEvent.keyDown(document, { key: "Escape" });
   expect(screen.queryByTestId("for-you-sent")).toBeNull();
   openDetails();
@@ -606,7 +597,7 @@ it("refreshes stale receipts without replaying replies or losing drafts", async 
   openDetails();
   expect(delivered()).toHaveLength(2);
   expect(checkForYouReceipt).toHaveBeenCalledTimes(2);
-  expect(answerForYou).not.toHaveBeenCalled();
+  expect(deliver).not.toHaveBeenCalled();
   expect(closeForYou).not.toHaveBeenCalled();
 });
 
@@ -764,9 +755,9 @@ it("writes to the open session without a card, to the Assistant with none open, 
   expect(box().placeholder).toBe("Write to Assistant");
   expect(box().value).toBe(LONG);
   fireEvent.keyDown(box(), { key: "Enter", shiftKey: true });
-  expect(sendForYouMessage).not.toHaveBeenCalled();
+  expect(deliver).not.toHaveBeenCalled();
   fireEvent.keyDown(box(), { key: "Enter" });
-  await waitFor(() => expect(sendForYouMessage).toHaveBeenCalledWith("a1", expect.any(String), LONG));
+  await waitFor(() => expect(deliver).toHaveBeenCalledWith(messageOf("a1", LONG)));
   expect(box().value).toBe("");
 
   for (const [open, to] of [
@@ -776,28 +767,54 @@ it("writes to the open session without a card, to the Assistant with none open, 
     rerender(pane(open));
     fireEvent.change(box(), { target: { value: `with ${open} open` } });
     fireEvent.keyDown(box(), { key: "Enter" });
-    await waitFor(() =>
-      expect(sendForYouMessage).toHaveBeenLastCalledWith(to, expect.any(String), `with ${open} open`),
-    );
+    await waitFor(() => expect(deliver).toHaveBeenLastCalledWith(messageOf(to, `with ${open} open`)));
   }
 });
 
-it("a message that did not go out keeps its words and is tried again as the same message", async () => {
+it("a refused message keeps its words and is tried again as the same message", async () => {
   getGlobalForYou.mockImplementation(() => Promise.resolve({ items: [] }));
-  sendForYouMessage.mockResolvedValueOnce({ error: "session_not_ready", unsure: false });
+  deliver.mockResolvedValueOnce({ refused: "The session is not ready" });
   render(<ForYouPane sessionId="a1" profile="main" sessions={team} />);
   fireEvent.change(screen.getByLabelText("Write to a session"), { target: { value: "hello" } });
   fireEvent.keyDown(screen.getByLabelText("Write to a session"), { key: "Enter" });
   await waitFor(() => expect(sentRow("hello").textContent).toContain("Not sent"));
-  sendForYouMessage.mockResolvedValueOnce({ error: "network_error", unsure: true });
   fireEvent.click(within(sentRow("hello")).getByText("Try again"));
-  await waitFor(() => expect(marker().getAttribute("aria-label")).toBe("Sent messages: 1 not confirmed"));
-  // Only a message that did not go out stays in view by itself.
+  // Taken, and not in the server's list yet: on its way, never gone.
+  await waitFor(() => expect(marker().getAttribute("aria-label")).toBe("Sent messages: 1 on its way"));
   expect(screen.queryByTestId("for-you-sent")).toBeNull();
-  openDetails();
-  expect(sentRow("hello").textContent).toContain("Not confirmed");
-  const [one, two] = sendForYouMessage.mock.calls;
-  expect(two).toEqual(one);
+  const [one, two] = deliver.mock.calls;
+  expect(two![0].id).toBe(one![0].id);
+});
+
+it("without a connection a message and an answer wait in view, survive a reload, and can be changed", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  online = false;
+  const pane = () => render(<ForYouPane sessionId="s1" profile="main" sessions={team} />);
+  const first = pane();
+  const box = () => screen.getByLabelText("Write to a session") as HTMLTextAreaElement;
+  fireEvent.click(within((await screen.findAllByTestId("for-you-item"))[0]!).getByText("Build it as drawn"));
+  fireEvent.change(box(), { target: { value: "hello" } });
+  fireEvent.keyDown(box(), { key: "Enter" });
+  expect(box().value).toBe("");
+  // The answered card is gone at once.
+  expect(screen.getAllByTestId("for-you-item")).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(sentRow("hello").textContent).toMatch(/^Waiting/);
+  first.unmount();
+
+  pane();
+  expect(await screen.findAllByTestId("for-you-item")).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(2000);
+  fireEvent.click(within(sentRow("hello")).getByText("Change"));
+  expect(box().value).toBe("hello");
+  fireEvent.click(within(sentRow("Build it as drawn")).getByText("Change"));
+  await waitFor(() => expect(screen.getAllByTestId("for-you-item")).toHaveLength(2));
+  expect(screen.getByDisplayValue("Build it as drawn")).toBeTruthy();
+  fireEvent.keyDown(box(), { key: "Enter" });
+  expect(deliver).not.toHaveBeenCalled();
+  online = true;
+  await vi.advanceTimersByTimeAsync(11_000);
+  expect(deliver.mock.calls.map(([row]) => row.text)).toEqual(["hello"]);
 });
 
 it("shows where each message is, and the answer card carries his words", async () => {
