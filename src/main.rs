@@ -42,6 +42,8 @@ fn serve_unavailable_error(cli: &Cli) -> Option<clap::Error> {
 }
 
 fn main() -> Result<()> {
+    // SAFETY: the first statement of main; no other thread exists.
+    unsafe { cli::serve::take_passphrase_env() };
     let mut args = std::env::args();
     let _ = args.next();
     let helper = args.next();

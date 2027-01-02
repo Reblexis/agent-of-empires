@@ -64,6 +64,24 @@ pub fn remove_hidden_env(session_name: &str, key: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Remove `key` from a running tmux server's global environment, which every
+/// new pane inherits. Without a server there is nothing to remove.
+pub(crate) fn forget_global_env(key: &str) {
+    match crate::tmux::tmux_command()
+        .args(["set-environment", "-g", "-u", key])
+        .output()
+    {
+        Ok(output) if output.status.success() => {}
+        Ok(output) => tracing::debug!(
+            target: "tmux.env",
+            key,
+            stderr = %String::from_utf8_lossy(&output.stderr).trim(),
+            "global environment not changed"
+        ),
+        Err(error) => tracing::warn!(target: "tmux.env", key, %error, "could not run tmux"),
+    }
+}
+
 /// Join per-entry argv segments with `;` into one tmux invocation.
 fn chain_segments<T>(entries: &[T], segment: impl Fn(usize, &T) -> Vec<String>) -> Vec<String> {
     let mut args = Vec::new();

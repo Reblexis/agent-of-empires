@@ -198,7 +198,7 @@ pub(super) fn spawn_daemon(
                 cmd.arg("--no-tailscale");
             }
             if let Some(pp) = passphrase {
-                cmd.env("AOE_SERVE_PASSPHRASE", pp);
+                cmd.env(crate::cli::serve::PASSPHRASE_ENV, pp);
             }
         }
         ServeMode::Local => {

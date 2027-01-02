@@ -4,6 +4,37 @@ use anyhow::{bail, Context, Result};
 use clap::{Args, ValueEnum};
 use std::path::PathBuf;
 
+pub const PASSPHRASE_ENV: &str = "AOE_SERVE_PASSPHRASE";
+
+static INHERITED_PASSPHRASE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Move an inherited passphrase out of the environment, so that no child
+/// process and no tmux server started from here can inherit it.
+///
+/// # Safety
+///
+/// Call before any other thread exists.
+pub unsafe fn take_passphrase_env() {
+    let Some(value) = std::env::var_os(PASSPHRASE_ENV) else {
+        return;
+    };
+    // Unsetting leaves the bytes readable in `/proc/<pid>/environ` and `ps -E`.
+    #[cfg(unix)]
+    {
+        let name = std::ffi::CString::new(PASSPHRASE_ENV).expect("no NUL in the name");
+        let mut byte = libc::getenv(name.as_ptr());
+        while !byte.is_null() && *byte != 0 {
+            byte.write_volatile(0);
+            byte = byte.add(1);
+        }
+    }
+    std::env::remove_var(PASSPHRASE_ENV);
+    if !value.is_empty() {
+        // Lossy on purpose: an unreadable passphrase must lock the login, not open it.
+        let _ = INHERITED_PASSPHRASE.set(value.to_string_lossy().into_owned());
+    }
+}
+
 /// How the dashboard authenticates HTTP/WS requests.
 ///
 /// `Token` is the historical default: a random URL token gates every
@@ -144,7 +175,7 @@ pub struct ServeArgs {
 
     /// Require a passphrase for login (second-factor auth).
     /// Can also be set via AOE_SERVE_PASSPHRASE environment variable.
-    #[arg(long, env = "AOE_SERVE_PASSPHRASE")]
+    #[arg(long, env = PASSPHRASE_ENV, hide_env_values = true)]
     pub passphrase: Option<String>,
 
     /// Open the dashboard URL in the default browser once the server is ready.
@@ -549,12 +580,7 @@ fn recall_serve_passphrase() -> Option<String> {
             }
         }
     }
-    if let Ok(p) = std::env::var("AOE_SERVE_PASSPHRASE") {
-        if !p.is_empty() {
-            return Some(p);
-        }
-    }
-    None
+    INHERITED_PASSPHRASE.get().cloned()
 }
 
 #[derive(Debug, Clone)]
@@ -834,6 +860,9 @@ pub async fn run(profile: &str, mut args: ServeArgs, serve_lock: Option<ServeLoc
     crate::session::require_known_profile(profile)?;
 
     args.cityhall = args.cityhall || std::env::var_os("AOE_CITYHALL_MODE").is_some();
+    args.passphrase = args
+        .passphrase
+        .or_else(|| INHERITED_PASSPHRASE.get().cloned());
 
     if let Some(existing) = daemon_pid() {
         if existing != std::process::id() {
@@ -958,6 +987,7 @@ pub async fn run(profile: &str, mut args: ServeArgs, serve_lock: Option<ServeLoc
     let _serve_lock = serve_lock;
 
     apply_cityhall_bundle().await?;
+    crate::tmux::env::forget_global_env(PASSPHRASE_ENV);
 
     tracing::info!(
         target: "serve.daemon",
@@ -1141,7 +1171,7 @@ fn start_daemon(profile: &str, args: &ServeArgs) -> Result<std::process::Child> 
         cmd.args(["--allowed-origin", o]);
     }
     if let Some(ref passphrase) = args.passphrase {
-        cmd.env("AOE_SERVE_PASSPHRASE", passphrase);
+        cmd.env(PASSPHRASE_ENV, passphrase);
     }
     if !profile.is_empty() {
         cmd.args(["--profile", profile]);
