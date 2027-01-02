@@ -199,6 +199,50 @@ The profile picker, shown beside the title of tabs that hold profile-overridable
 
 **Conversation display** (Sessions > Structured view) sets the base font size of the structured-view transcript, separately for mobile and desktop, from 6px to 28px with a 14px default. Prose, headings, lists, tables, and code all scale from it. The mobile value applies on a coarse pointer under 768px, switching live as you resize or rotate. The size is relative to your browser's own font setting, so it stacks with zoom and accessibility preferences. Both values are dashboard preferences stored with your web settings, not agent config, so they follow you across devices and never appear in `config.toml`.
 
+## Without a connection
+
+The dashboard opens, shows what it last knew and takes your messages without a
+connection. A connection that is slow or half dead counts as none: nothing you
+do waits for an answer from the server.
+
+### Messages wait on the device
+
+- A message from the For you box, an answer to a card and a line written in
+  Terminal show at once, marked **Waiting**, and are kept on the device before
+  anything is sent. They survive closing the page, the app and the device.
+- They go out by themselves as soon as the server answers, oldest first per
+  session. One that cannot go holds back only later ones for the same session.
+- Only the server's answer takes a message out of the queue. Every try carries
+  the same id, and the server delivers one id once, so a lost answer never
+  makes a message arrive twice. Of several open tabs, one sends.
+- A waiting message can be changed or taken back. Once a try has started it may
+  have arrived, so from then on it can no longer be changed.
+- A card that was closed or replaced meanwhile does not take the answer. The
+  words stay, marked **Not sent**, with the reason, and can be sent as a message
+  or discarded.
+- Signed out, the queue stays and goes out after the next sign-in. Signing out
+  yourself while messages wait asks first, and then removes them.
+
+### Terminal
+
+- Without a connection the terminal opens the compose box. What you write there
+  waits as a whole message. Single keys are never kept: a key pressed without a
+  connection does nothing, since the screen it was meant for may have changed.
+- A message from the queue is typed only when the agent's input box is empty and
+  no menu is open. Until then it waits on the server, as `aoe send` does
+  ([send-queue.md](../send-queue.md)).
+- Scrolling uses the copy on the device ([terminal.md](terminal.md#scrollback-is-local))
+  and never waits for a connection.
+
+### What is kept on the device
+
+- The page itself, the last session list, the open cards, and the last screen
+  and scrollback of the 8 sessions shown most recently, at most 20 MB. The
+  oldest go first. What is shown from the device is marked as not live.
+- The waiting messages are kept apart and never make room for history.
+- Signing out removes all of it. A session that ended by itself hides it until
+  the next sign-in.
+
 ## On mobile
 
 Below 660px the bottom bar switches between full-screen Sessions, Chat, For you, Task info and Timeline. A planner error stays readable and dismissible above the terminal keys and bottom bar. The Chat and Terminal switch and both rows of wrapped controls remain usable. The right-panel button swaps the main pane between **Agent terminal**, **Paired terminal**, and whichever panes the session allows: **Sub agents** in structured-view sessions, **For you**, **Task info**, **Timeline**, **Diff** and **Files** (hidden in CityHall mode), and plugin panes. Tapping Chat returns to the active conversation and its draft, even when Chat is already selected and Terminal is visible. The workspace requests Chat on the next animation frame after the agent view becomes active. Leaving that view or switching sessions cancels the pending request. The bottom bar provides the only For you shortcut on phones where the queue is available. Other panels keep their back chip. Both terminals stay alive in the background, preserving scrollback and focus.

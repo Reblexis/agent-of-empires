@@ -351,7 +351,10 @@ anything, also when no card is open.
   - **Answered**: a card answers it; **Open** goes to that card.
   - **Not sent**: it did not go out. This row alone stays above the box by itself,
     with your words; **Try again** sends them.
-  - **Not confirmed**: it may have arrived. It is never sent again by itself.
+  - **Waiting**: it is on this device and goes out by itself once there is a
+    connection ([Without a connection](web/dashboard.md#without-a-connection)).
+  - **Not confirmed**: the server has it and cannot tell whether the session got
+    it. It is never sent again by itself.
 - **The answer is a card.** The session answers with
   `aoe session for-you add 5 --state info "<line>" --re 387 [--body-file <md>]`.
   The card shows your message on top and closes like any other card.
@@ -430,9 +433,11 @@ The [Inbox](session-inbox.md) keeps its own rules.
   `null` until the turn's reply is found.
 - An attached item includes `html_revision`. `GET /api/sessions/{id}/for-you/html/{revision}`
   returns the current attachment as plain text, or 404 if unavailable.
-- `POST /api/sessions/{id}/for-you/answer` with `{"posted_at", "message"}`:
+- `POST /api/sessions/{id}/for-you/answer` with `{"posted_at", "message", "id"}`:
   delivers the message as above and closes that item as answered if it is
-  still open. A success returns `sent`, `queued`, `stage` and, for queued
+  still open. A repeated `id` is never delivered again and returns
+  `{"repeated": true}`. With an `id`, a card that is no longer open returns 409
+  `card_closed` and nothing is delivered. A success returns `sent`, `queued`, `stage` and, for queued
   Codex replies, the message digest. Empty messages return 400.
   Form replies include `html_revision`. The server checks the original owner,
   open card and revision before delivery and rejects a stale or concurrent
@@ -444,7 +449,9 @@ The [Inbox](session-inbox.md) keeps its own rules.
   reply, then sent.
 - `POST /api/sessions/{id}/for-you/message` with `{"id", "message"}`:
   delivers what you wrote without a card, as an answer is delivered, and
-  returns its number and stage. A repeated `id` is never delivered again. A
+  returns its number and stage. A repeated `id` is never delivered again. With
+  `"terminal": true` it is a line written in Terminal: it arrives as written,
+  without a number, and is not listed in `messages`. A
   refused message is not kept and returns the error.
 - `GET /api/for-you` also returns `messages`: those of the last day that no
   closed card answers, each with `id`, `session_id`, `n`, `text`, `sent_at`,
