@@ -89,6 +89,8 @@ export interface ServeHandle {
   /** Raw `tmux` calls must pass `-S <tmuxSocket>`. */
   tmuxSocket: string;
   stop(): Promise<void>;
+  /** Kill the daemon and leave it down, terminals running: to the page the connection is gone. `restart` brings it back. */
+  cut(): Promise<void>;
   /** Kill and respawn on the same port; does not repeat harness login or structured view enable. */
   restart(): Promise<void>;
 }
@@ -749,6 +751,9 @@ export async function spawnAoeServe(opts: SpawnOptions): Promise<ServeHandle> {
       tokenFile,
       tmuxPrefix: tmuxPrefixFor(aoeBinary),
       tmuxSocket: tmuxSocketPath(home),
+      async cut() {
+        if (proc) await killProc(proc);
+      },
       async restart() {
         if (proc) await killProc(proc);
         const next = await spawnOnce(buildArgs(port), baseUrl);

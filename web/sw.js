@@ -1,26 +1,106 @@
-// Minimal service worker: enables PWA installability but does not precache.
-// The previous version precached `/static/*` paths that no longer exist
-// (the app is Vite-built with hashed `/assets/*` files), which generated
-// a burst of auth-failing 404s on install and contributed to rate-limit
-// lockouts for mobile PWA users.
+// Keeps the page itself on the device, so the dashboard opens without a connection (docs/guides/web/dashboard.md,
+// "Without a connection"). Nothing is fetched ahead: an earlier version precached paths that no longer existed and
+// ran into rate limits. What a page loaded is kept; API answers never are.
+const PAGE_CACHE = "aoe-page-v1";
+const SHELL = "/";
+/** A connection slower than this counts as none when the page is already here. */
+const SLOW_MS = 3000;
+/** Old builds' files go once there are more than this. */
+const MAX_FILES = 400;
 
 self.addEventListener("install", () => {
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (e) => {
-  // Clear any cache from the old precache-all strategy.
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== PAGE_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
 
-// No fetch handler: requests go to the network directly. The Vite build
-// output is content-hashed, so HTTP caching headers handle offline/cache
-// behavior without us re-implementing cache-first logic.
+// Content-hashed by the build: a name's content never changes.
+const isAsset = (path) => path.startsWith("/assets/");
+const isPageFile = (path) =>
+  path.startsWith("/fonts/") ||
+  path.startsWith("/icon-") ||
+  path === "/manifest.json" ||
+  path === "/theme-bootstrap.js";
+// Every other address the dashboard serves as the one page.
+const isPage = (path) =>
+  path === "/" || path === "/login" || path.startsWith("/session/") || path.startsWith("/settings");
+
+async function keepFile(key, response) {
+  const type = response.headers.get("content-type") || "";
+  // A sign-in page or a proxy's error must never stand in for the dashboard or its code.
+  if (!response.ok || response.redirected || (key !== SHELL && type.startsWith("text/html"))) return;
+  if (key === SHELL && !type.startsWith("text/html")) return;
+  const copy = response.clone();
+  try {
+    const cache = await caches.open(PAGE_CACHE);
+    await cache.put(key, copy);
+    const keys = await cache.keys();
+    const old = keys.filter((k) => isAsset(new URL(k.url).pathname)).slice(0, Math.max(0, keys.length - MAX_FILES));
+    await Promise.all(old.map((k) => cache.delete(k)));
+  } catch {
+    /* no room: the page still works with a connection */
+  }
+}
+
+/** From the network, or the kept copy when that fails or is slow. */
+async function freshOrKept(event, key) {
+  const network = fetch(event.request).then(async (response) => {
+    await keepFile(key, response);
+    return response;
+  });
+  const old = await caches.match(key, { cacheName: PAGE_CACHE });
+  if (!old) return network;
+  event.waitUntil(network.catch(() => {}));
+  const slow = new Promise((resolve) => setTimeout(() => resolve(old), SLOW_MS));
+  return Promise.race([network.then((r) => (r.status >= 502 ? old : r)).catch(() => old), slow]);
+}
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  if (request.mode === "navigate") {
+    // A link that carries a token must reach the server.
+    if (isPage(url.pathname) && !url.searchParams.has("token")) event.respondWith(freshOrKept(event, SHELL));
+  } else if (isAsset(url.pathname)) {
+    event.respondWith(
+      caches.match(url.pathname, { cacheName: PAGE_CACHE }).then(
+        (old) =>
+          old ||
+          fetch(request).then((response) => {
+            event.waitUntil(keepFile(url.pathname, response.clone()));
+            return response;
+          }),
+      ),
+    );
+  } else if (isPageFile(url.pathname)) {
+    event.respondWith(freshOrKept(event, url.pathname));
+  }
+});
+
+// The first visit loads before this worker runs, so the page names what it loaded.
+self.addEventListener("message", (event) => {
+  if (!event.data || event.data.type !== "aoe-keep" || !Array.isArray(event.data.paths)) return;
+  event.waitUntil(
+    (async () => {
+      for (const path of [SHELL, ...event.data.paths]) {
+        if (path !== SHELL && !isAsset(path) && !isPageFile(path)) continue;
+        if (await caches.match(path, { cacheName: PAGE_CACHE })) continue;
+        await fetch(path)
+          .then((response) => keepFile(path, response))
+          .catch(() => {});
+      }
+    })(),
+  );
+});
 
 // Web Push receiver. The server POSTs an AES-128-GCM encrypted payload
 // to the browser's push endpoint; the browser decrypts it and fires

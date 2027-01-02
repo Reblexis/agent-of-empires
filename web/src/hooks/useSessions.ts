@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { SessionResponse } from "../lib/types";
 import { fetchSessions, type SessionsEnvelope } from "../lib/api";
 import { setServerDown } from "../lib/connectionState";
+import { firstOrKept, keepList } from "../lib/lastKnown";
 import { beginRead, markReadApplied, readRequested } from "../lib/sessionReads";
 
 const POLL_INTERVAL = 3000;
@@ -69,6 +70,7 @@ export function useSessions() {
     if (data !== null) {
       if (read < lastReadRef.current) return;
       lastReadRef.current = read;
+      keepList("sessions", data);
       setSessions((prev) => keepUnchanged(prev, data.sessions));
       if (readRequested()) setAppliedRead(read);
       // Ignore server ordering while a local drag's PUT may still be landing.
@@ -92,10 +94,25 @@ export function useSessions() {
 
   useEffect(() => {
     let cancelled = false;
+    let first = true;
     const poll = () => {
       const read = beginRead();
-      void fetchSessions()
-        .then((data) => {
+      const answer = fetchSessions();
+      // A first read without an answer shows the kept list before it counts as loaded.
+      const shown =
+        first &&
+        firstOrKept("sessions", answer, (old) => {
+          if (cancelled || lastReadRef.current) return;
+          setSessions(old.sessions);
+          setWorkspaceOrdering(old.workspace_ordering);
+          setError(true);
+          setServerDown(true);
+          setLoaded(true);
+        });
+      first = false;
+      void answer
+        .then(async (data) => {
+          if (data === null) await shown;
           if (!cancelled) applyResult(data, read);
         })
         .finally(() => {

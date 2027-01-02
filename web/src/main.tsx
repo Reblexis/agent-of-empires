@@ -16,6 +16,17 @@ import "./styles/look.css";
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js");
+  // Its first visit loaded before the worker ran; parts opened later are kept as they load.
+  window.addEventListener("load", () => {
+    void navigator.serviceWorker.ready.then(({ active }) => {
+      const paths = performance
+        .getEntriesByType("resource")
+        .map((entry) => new URL(entry.name))
+        .filter((url) => url.origin === location.origin)
+        .map((url) => url.pathname);
+      active?.postMessage({ type: "aoe-keep", paths: [...new Set(paths)] });
+    });
+  });
 }
 
 installFetchErrorToasts();

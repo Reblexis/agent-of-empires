@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchDevices, revokeDevice, signOutAllDevices, type DeviceSession } from "../lib/api";
-import { confirmSignOut } from "../lib/signOut";
-import { clearWaiting } from "../lib/waitingQueue";
+import { confirmSignOut, forgetDevice } from "../lib/signOut";
 
 /** Parse a raw user-agent string into a short "Browser + OS" label. */
 function parseUserAgent(ua: string): string {
@@ -101,7 +100,7 @@ export function ConnectedDevices() {
     if (!confirmSignOut()) return;
     setBusy("__all__");
     const ok = await signOutAllDevices();
-    if (ok) clearWaiting();
+    if (ok) await forgetDevice();
     setBusy(null);
     if (ok) await load();
   };

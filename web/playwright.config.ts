@@ -14,6 +14,8 @@ export default defineConfig({
     baseURL: `http://localhost:${previewPort}`,
     headless: true,
     screenshot: "only-on-failure",
+    // Requests a worker answers never reach page.route; the live suite covers the kept page (offline.spec.ts).
+    serviceWorkers: "block",
   },
   webServer: {
     command: `npx vite preview --port ${previewPort}`,

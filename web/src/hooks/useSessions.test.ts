@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { usePendingSetting } from "../components/sidebar/usePendingSetting";
 import { useSessions } from "./useSessions";
 import * as api from "../lib/api";
+import { forgetKept, keep } from "../lib/deviceStore";
 import type { SessionResponse } from "../lib/types";
 
 describe("useSessions / loaded sentinel", () => {
@@ -36,6 +37,33 @@ describe("useSessions / loaded sentinel", () => {
       expect(result.current.error).toBe(error);
     },
   );
+});
+
+describe("useSessions / without a connection", () => {
+  const kept = { sessions: [{ id: "old" } as SessionResponse], workspace_ordering: [] };
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await forgetKept();
+  });
+
+  it.each([
+    ["fails", () => Promise.resolve(null)],
+    ["hangs", () => new Promise<null>(() => {})],
+  ])("opens on the kept list when the first read %s, never on an empty one", async (_label, read) => {
+    await keep("sessions", kept, 10);
+    vi.spyOn(api, "fetchSessions").mockImplementation(read);
+    const { result } = renderHook(() => useSessions());
+    const seen: string[][] = [];
+    await waitFor(
+      () => {
+        if (result.current.loaded) seen.push(result.current.sessions.map((s) => s.id));
+        expect(result.current.loaded).toBe(true);
+      },
+      { timeout: 4000, interval: 5 },
+    );
+    expect(seen[0]).toEqual(["old"]);
+    expect(result.current.error).toBe(true);
+  });
 });
 
 describe("useSessions / slow session-list polling", () => {

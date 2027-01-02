@@ -12,6 +12,10 @@ vi.mock("../../lib/api", () => ({
   signOutAllDevices: vi.fn(),
 }));
 
+// The test's fake timers would hold the device's database still.
+vi.mock("../../lib/deviceStore", () => ({ forgetKept: vi.fn(async () => {}) }));
+
+import { forgetKept } from "../../lib/deviceStore";
 import { fetchDevices, revokeDevice, signOutAllDevices } from "../../lib/api";
 
 const mockFetchDevices = vi.mocked(fetchDevices);
@@ -156,6 +160,8 @@ describe("ConnectedDevices", () => {
     expect(confirmSpy).toHaveBeenCalledTimes(1);
     expect(mockSignOutAllDevices).toHaveBeenCalledTimes(1);
     expect(mockFetchDevices).toHaveBeenCalledTimes(2);
+    // Nothing read on this device stays behind.
+    expect(forgetKept).toHaveBeenCalledTimes(1);
     expect(screen.getByText("No signed-in devices")).toBeTruthy();
   });
 

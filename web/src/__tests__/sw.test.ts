@@ -124,3 +124,101 @@ describe("service worker push handler (#2491)", () => {
     expect(showNotification).not.toHaveBeenCalled();
   });
 });
+
+describe("service worker keeps the page (#3795)", () => {
+  function page() {
+    const kept = new Map<string, Response>();
+    const handlers = new Map<string, Handler>();
+    const network = vi.fn<(url: string) => Promise<Response>>();
+    const pathOf = (key: string | { url: string }) => (typeof key === "string" ? key : new URL(key.url).pathname);
+    const cache = {
+      put: async (key: string, r: Response) => void kept.set(key, r),
+      keys: async () => [...kept.keys()].map((k) => ({ url: `https://aoe.test${k}` })),
+      delete: async (key: { url: string }) => kept.delete(pathOf(key)),
+    };
+    const caches = {
+      open: async () => cache,
+      match: async (key: string) => kept.get(key)?.clone(),
+      keys: async () => ["aoe-page-v1", "old"],
+      delete: vi.fn(),
+    };
+    const self = {
+      addEventListener: (type: string, fn: Handler) => void handlers.set(type, fn),
+      location: { origin: "https://aoe.test" },
+      clients: { claim: vi.fn() },
+      skipWaiting: vi.fn(),
+    };
+    const fetch = (r: string | { url: string }) => network(pathOf(r));
+    vm.runInNewContext(swSource, { self, URL, APP_NAME, caches, fetch, setTimeout, Response });
+    const get = async (path: string, mode = "no-cors", method = "GET") => {
+      let answer: Promise<Response> | undefined;
+      const rest: Promise<unknown>[] = [];
+      handlers.get("fetch")!({
+        request: { url: `https://aoe.test${path}`, mode, method },
+        respondWith: (r: Promise<Response>) => (answer = r),
+        waitUntil: (p: Promise<unknown>) => rest.push(p),
+      });
+      const text = await answer?.then((r) => r.text()).catch(() => "FAILED");
+      await Promise.allSettled(rest);
+      return text;
+    };
+    return { kept, network, get, handlers, caches };
+  }
+  const html = (text: string) => new Response(text, { headers: { "content-type": "text/html" } });
+  const js = (text: string) => new Response(text, { headers: { "content-type": "text/javascript" } });
+
+  it("opens any page of the dashboard without a connection once it was open", async () => {
+    const { get, network } = page();
+    network.mockImplementation(async (path) => (path.endsWith(".js") ? js("code") : html("shell")));
+    expect(await get("/", "navigate")).toBe("shell");
+    expect(await get("/assets/index-abcdefgh.js")).toBe("code");
+    network.mockRejectedValue(new TypeError("offline"));
+    expect(await get("/session/s1", "navigate")).toBe("shell");
+    expect(await get("/assets/index-abcdefgh.js")).toBe("code");
+    expect(await get("/assets/never-seen1.js")).toBe("FAILED");
+  });
+
+  it("takes the new page when there is a connection, and the kept one when that is slow or broken", async () => {
+    vi.useFakeTimers();
+    const { get, network } = page();
+    network.mockResolvedValueOnce(html("one"));
+    await get("/", "navigate");
+    network.mockResolvedValueOnce(html("two"));
+    expect(await get("/", "navigate")).toBe("two");
+    network.mockResolvedValueOnce(new Response("bad gateway", { status: 502 }));
+    expect(await get("/", "navigate")).toBe("two");
+    let late = (_r: Response) => {};
+    network.mockImplementationOnce(() => new Promise((r) => (late = r)));
+    const slow = get("/", "navigate");
+    await vi.advanceTimersByTimeAsync(3000);
+    late(html("three"));
+    expect(await slow).toBe("two");
+    vi.useRealTimers();
+  });
+
+  it("never answers for the API, a token link or a write, and keeps no web page as code", async () => {
+    const { get, network, kept, handlers, caches } = page();
+    network.mockImplementation(async () => html("sign in"));
+    expect(await get("/api/sessions")).toBeUndefined();
+    expect(await get("/?token=x", "navigate")).toBeUndefined();
+    expect(await get("/", "navigate", "POST")).toBeUndefined();
+    await get("/assets/index-abcdefgh.js");
+    expect([...kept.keys()]).toEqual([]);
+    let done: Promise<unknown> = Promise.resolve();
+    handlers.get("activate")!({ waitUntil: (p: Promise<unknown>) => (done = p) });
+    await done;
+    expect(caches.delete.mock.calls).toEqual([["old"]]);
+  });
+
+  it("keeps what the first visit loaded before the worker ran, nothing else", async () => {
+    const { network, kept, handlers } = page();
+    network.mockImplementation(async (path) => (path === "/" ? html("shell") : js("x")));
+    let done: Promise<unknown> = Promise.resolve();
+    handlers.get("message")!({
+      data: { type: "aoe-keep", paths: ["/assets/index-abcdefgh.js", "/api/sessions"] },
+      waitUntil: (p: Promise<unknown>) => (done = p),
+    });
+    await done;
+    expect([...kept.keys()]).toEqual(["/", "/assets/index-abcdefgh.js"]);
+  });
+});

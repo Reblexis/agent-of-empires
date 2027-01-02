@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { useIsCoarsePointer } from "../hooks/useIsCoarsePointer";
 import { useLiveTerminal } from "../hooks/useLiveTerminal";
@@ -30,7 +30,7 @@ import {
   type FocusTerminalDetail,
 } from "../lib/terminalFocus";
 import { isSessionActive } from "../lib/session";
-import { recallFittingScreen } from "../lib/screenCache";
+import { onScreensRestored, recallFittingScreen, recallWhole, restoredCount } from "../lib/screenCache";
 import { recallReadingRow } from "../lib/liveScrollMemory";
 
 interface Props {
@@ -348,7 +348,13 @@ export function LiveTerminalView({ session, active = true, surface = "agent", te
   // Until the live stream has a frame (while the session is ensured, and for the render after it is ready), a
   // screen this page remembers (or the sidebar prefetched) stands in. A frameless render in between collapses the
   // pane to one empty screen: the content flashes away and the browser resets the scroll position.
-  const remembered = live.state.frame ? undefined : recallFittingScreen(session.id, wsPath);
+  const restored = useSyncExternalStore(onScreensRestored, restoredCount);
+  const noFrame = !live.state.frame;
+  const lastSeen = useMemo(
+    () => (restored >= 0 && offline && noFrame ? recallWhole(session.id, wsPath) : undefined),
+    [restored, offline, noFrame, session.id, wsPath],
+  );
+  const remembered = noFrame ? (lastSeen ?? recallFittingScreen(session.id, wsPath)) : undefined;
   if (ensureState === "pending" && !remembered && !offline) {
     return (
       <div
@@ -439,6 +445,16 @@ export function LiveTerminalView({ session, active = true, surface = "agent", te
             className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center bg-[var(--term-bg)] text-text-dim"
           >
             <LoadingRing />
+          </div>
+        )}
+        {offline && !live.state.frame && (
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-[5] flex justify-center p-2">
+            <span
+              role="status"
+              className="rounded-full border border-surface-700/60 bg-surface-900/90 px-3 py-1 text-xs text-text-secondary"
+            >
+              {remembered ? "Last seen, not live" : "No connection, and nothing of this session is on this device"}
+            </span>
           </div>
         )}
         <MobileLiveTerminal

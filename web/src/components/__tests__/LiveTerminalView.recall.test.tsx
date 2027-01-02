@@ -5,14 +5,26 @@
 // the reading position holds (docs/guides/web/terminal.md, "Switching sessions").
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
-import { forgetAllScreens, noteGrid, rememberScreen, screenKey } from "../../lib/screenCache";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+  forgetAllScreens,
+  forgetPageOnly,
+  keepScreens,
+  noteGrid,
+  recallWhole,
+  rememberHistory,
+  rememberScreen,
+  restoreScreens,
+  screenKey,
+} from "../../lib/screenCache";
 import { LiveTerminalView } from "../LiveTerminalView";
 import { makeSession } from "./fixtures";
 
+let ensure: () => Promise<unknown> = () => new Promise(() => {});
 vi.mock("../../lib/api", () => ({
+  NO_ANSWER: "no_answer",
   // The session is still being ensured for the whole test.
-  ensureSession: () => new Promise(() => {}),
+  ensureSession: () => ensure(),
   ensureTerminal: () => new Promise(() => {}),
   pasteImage: vi.fn(),
   isStartRefusal: () => false,
@@ -61,5 +73,37 @@ describe("LiveTerminalView remembered screen", () => {
     render(<LiveTerminalView session={session} />);
     expect(screen.getByText("Starting session...")).toBeTruthy();
     expect(screen.getByRole("status", { name: "Loading session" })).toBeTruthy();
+  });
+
+  it("without a connection a reopened page shows the whole kept terminal, drawn at any size, and no spinner", async () => {
+    const line = (i: number) => `history ${i}`;
+    rememberHistory(screenKey("sess-1", "live-ws"), {
+      lines: Array.from({ length: 50 }, (_, i) => line(i)),
+      history: 50,
+    });
+    rememberScreen(screenKey("sess-1", "live-ws"), {
+      content: `${line(48)}\n${line(49)}\nthe prompt\n`,
+      rows: 1,
+      history: 50,
+      seq: 7,
+      grid: { cols: 200, rows: 1 },
+      cursor: null,
+      altScreen: false,
+      mouse: false,
+      mouseSgr: false,
+    });
+    await keepScreens();
+    expect(recallWhole("sess-1", "live-ws")?.lines).toHaveLength(51);
+    forgetPageOnly();
+    expect(recallWhole("sess-1", "live-ws")).toBeUndefined();
+    ensure = async () => ({ ok: false, error: "no_answer" });
+    render(<LiveTerminalView session={session} />);
+    expect(await screen.findByText(/nothing of this session is on this device/)).toBeTruthy();
+    await act(() => restoreScreens());
+    expect(screen.getByText("Last seen, not live")).toBeTruthy();
+    expect(document.body.textContent).toContain("the prompt");
+    expect(recallWhole("sess-1", "live-ws")).toMatchObject({ history: 50 });
+    expect(screen.queryByRole("status", { name: "Loading session" })).toBeNull();
+    expect(screen.getByText(/Write a message/)).toBeTruthy();
   });
 });

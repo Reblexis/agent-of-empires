@@ -696,7 +696,7 @@ const failureCases: [string, () => Promise<unknown>, unknown][] = [
   [
     "loginStatus",
     () => api.loginStatus(),
-    { required: false, authenticated: true, elevated: true, elevated_until_secs: null },
+    { required: false, authenticated: true, elevated: true, elevated_until_secs: null, unreached: true },
   ],
   ["verifyToken", () => api.verifyToken(), false],
   ["enqueueServerPrompt", () => api.enqueueServerPrompt("s1", { id: "q", text: "t" }), null],

@@ -1639,6 +1639,8 @@ export interface LoginStatus {
   elevated_until_secs: number | null;
   /** This origin has an enrolled passkey. */
   passkey_available?: boolean;
+  /** No answer came; the rest is a guess. */
+  unreached?: boolean;
 }
 
 export async function loginStatus(): Promise<LoginStatus> {
@@ -1648,6 +1650,7 @@ export async function loginStatus(): Promise<LoginStatus> {
       authenticated: true,
       elevated: true,
       elevated_until_secs: null,
+      unreached: true,
     }
   );
 }
@@ -2425,7 +2428,8 @@ export interface GlobalForYouItem extends ForYouItem {
 export function getGlobalForYou(
   signal?: AbortSignal,
 ): Promise<{ items: GlobalForYouItem[]; messages?: import("./forYouMessages").ForYouMessage[] } | null> {
-  return fetchJson("/api/for-you", { signal, cache: "no-store" });
+  const limit = AbortSignal.timeout(10_000);
+  return fetchJson("/api/for-you", { signal: signal ? AbortSignal.any([signal, limit]) : limit, cache: "no-store" });
 }
 
 export interface ForAgentItem {

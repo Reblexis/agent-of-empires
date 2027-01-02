@@ -107,8 +107,9 @@ import {
   setSessionHidden,
 } from "./lib/api";
 import { deliverWaiting, serverAnswers } from "./lib/api";
-import { clearWaiting, startSending } from "./lib/waitingQueue";
-import { confirmSignOut } from "./lib/signOut";
+import { startSending } from "./lib/waitingQueue";
+import { confirmSignOut, forgetDevice, noteSignedIn, wasSignedOut } from "./lib/signOut";
+import { restoreScreens } from "./lib/screenCache";
 import type { DeleteSessionOptions, ServerAbout, SettingsResponse } from "./lib/api";
 import { getClientCapabilities } from "./lib/clientCapabilities";
 import { normalizeProjectPathKey } from "./lib/registeredProjects";
@@ -264,6 +265,7 @@ export default function App() {
   // actually fine would keep getting shown the wrong screen.
   useEffect(() => {
     const onLoginRequired = () => {
+      noteSignedIn(false);
       setTokenExpired(false);
       setLoginRequired(true);
       setLoginAuthenticated(false);
@@ -276,7 +278,13 @@ export default function App() {
   // login-required server an early read is rejected, and nothing would fetch
   // again afterwards, so the whole session would run on defaults.
   useEffect(() => {
-    loginStatus().then(({ required, authenticated }) => {
+    loginStatus().then(({ required, authenticated, unreached }) => {
+      if (unreached && wasSignedOut()) {
+        setLoginRequired(true);
+        setLoginAuthenticated(false);
+        return;
+      }
+      if (!unreached) noteSignedIn(!required || authenticated);
       setLoginRequired(required);
       setLoginAuthenticated(authenticated);
       if (!required || authenticated) {
@@ -288,7 +296,13 @@ export default function App() {
   const handleTokenSuccess = () => {
     setTokenExpired(false);
     // Re-check login status now that token auth works
-    loginStatus().then(({ required, authenticated }) => {
+    loginStatus().then(({ required, authenticated, unreached }) => {
+      if (unreached && wasSignedOut()) {
+        setLoginRequired(true);
+        setLoginAuthenticated(false);
+        return;
+      }
+      if (!unreached) noteSignedIn(!required || authenticated);
       setLoginRequired(required);
       setLoginAuthenticated(authenticated);
       if (!required || authenticated) {
@@ -298,6 +312,7 @@ export default function App() {
   };
 
   const handleLoginSuccess = () => {
+    noteSignedIn(true);
     setLoginAuthenticated(true);
     // First point at which settings are readable on a login-walled server.
     void refreshAppSettings();
@@ -308,7 +323,8 @@ export default function App() {
   const handleLogout = async () => {
     if (!confirmSignOut()) return;
     await logout();
-    clearWaiting();
+    noteSignedIn(false);
+    await forgetDevice();
     setLoginAuthenticated(false);
   };
 
@@ -386,6 +402,7 @@ function AppContent({
 }) {
   // Only past every auth gate: signed out, the queue stays on the device.
   useEffect(() => startSending({ ready: serverAnswers, send: deliverWaiting }), []);
+  useEffect(() => void restoreScreens(), []);
   // Wire the localStorage write chokepoint and pull the server-side UI-state
   // blob into localStorage. AppContent only mounts past auth, so this runs as
   // the authenticated user. Background (does NOT gate render): blocking first
@@ -485,7 +502,7 @@ function AppContent({
   const attentionBadgeColors = useMemo(() => getAttentionBadgeColors(resolvedTheme), [resolvedTheme]);
 
   // One-shot orphan-draft sweep once useSessions has settled its first
-  // fetch (success or null). Catches acp:draft:<id> keys left behind
+  // successful fetch. Catches acp:draft:<id> keys left behind
   // by deletions that happened in another tab or on another device since
   // the last load (#1358). The local-tab delete path calls clearDraft
   // directly so it does not need to wait for this. Gating on
@@ -496,10 +513,11 @@ function AppContent({
   const sweptDraftsRef = useRef(false);
   useEffect(() => {
     if (sweptDraftsRef.current) return;
-    if (!sessionsLoaded) return;
+    // Only the server's own list says what was deleted: without a connection the page opens on a kept or empty one.
+    if (!sessionsLoaded || error) return;
     sweptDraftsRef.current = true;
     sweepOrphanDrafts(new Set(sessions.map((s) => s.id)));
-  }, [sessionsLoaded, sessions]);
+  }, [sessionsLoaded, error, sessions]);
 
   // Same once-on-mount sweep for diff-comments keys (#1842). Clears keys for
   // deleted sessions and retroactively removes empty keys written before the
@@ -507,10 +525,11 @@ function AppContent({
   const sweptCommentsRef = useRef(false);
   useEffect(() => {
     if (sweptCommentsRef.current) return;
-    if (!sessionsLoaded) return;
+    // Only the server's own list says what was deleted: without a connection the page opens on a kept or empty one.
+    if (!sessionsLoaded || error) return;
     sweptCommentsRef.current = true;
     sweepOrphanComments(new Set(sessions.map((s) => s.id)));
-  }, [sessionsLoaded, sessions]);
+  }, [sessionsLoaded, error, sessions]);
 
   const [sidebarSortMode, setSidebarSortMode] = useSidebarSortMode();
   const [sidebarAxis, setSidebarAxis] = useSidebarAxis();

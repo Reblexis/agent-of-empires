@@ -1066,6 +1066,29 @@
       "components": ["web/src/components/NotificationSettings.tsx"]
     },
     {
+      "id": "connectivity.offline-page",
+      "kind": "live",
+      "risk": "high",
+      "specs": ["tests/live/offline.spec.ts"],
+      "components": [
+        "web/sw.js",
+        "web/src/lib/lastKnown.ts",
+        "web/src/lib/deviceStore.ts",
+        "web/src/lib/screenCache.ts"
+      ]
+    },
+    {
+      "id": "connectivity.waiting-messages",
+      "kind": "vitest",
+      "risk": "high",
+      "specs": [
+        "src/lib/waitingQueue.test.ts",
+        "src/components/__tests__/ForYouPane.test.tsx",
+        "src/components/__tests__/LiveTerminalView.compose.test.tsx"
+      ],
+      "components": ["web/src/lib/waitingQueue.ts", "web/src/hooks/useWaiting.ts", "web/src/lib/signOut.ts"]
+    },
+    {
       "id": "notifications.service-worker-clear",
       "kind": "vitest",
       "risk": "medium",

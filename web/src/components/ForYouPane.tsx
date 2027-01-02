@@ -38,6 +38,7 @@ import { useMobileKeyboard } from "../hooks/useMobileKeyboard";
 import { clearForYouDraft, forYouDrafts, saveForYouDraft } from "../lib/forYouDrafts";
 import { requestOpenSession } from "../lib/sessionRoute";
 import { safeGetItem, safeSetItem } from "../lib/safeStorage";
+import { firstOrKept, keepList } from "../lib/lastKnown";
 import { reportError } from "../lib/toastBus";
 import { ago } from "../lib/forYouChart";
 import { ForYouBody } from "./ForYouBody";
@@ -903,17 +904,30 @@ export function ForYouPane({
   useEffect(() => {
     const ctrl = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    let first = true;
+    let known = false;
     async function refresh() {
       const start = version.current;
-      const response = await getGlobalForYou(ctrl.signal);
+      const answer = getGlobalForYou(ctrl.signal);
+      if (first) {
+        first = false;
+        void firstOrKept("for-you", answer, (old) => {
+          if (ctrl.signal.aborted || known) return;
+          setItems(old.items);
+          setMessages(old.messages ?? []);
+        });
+      }
+      const response = await answer;
       if (ctrl.signal.aborted) return;
       if (start === version.current) {
         setFailed(!response);
         if (response) {
+          known = true;
+          keepList("for-you", response);
           setItems(response.items);
           setMessages(response.messages ?? []);
-          const known = new Set(response.messages?.map((m) => m.id));
-          setTaken((rows) => (rows.some((r) => known.has(r.id)) ? rows.filter((r) => !known.has(r.id)) : rows));
+          const listed = new Set(response.messages?.map((m) => m.id));
+          setTaken((rows) => (rows.some((r) => listed.has(r.id)) ? rows.filter((r) => !listed.has(r.id)) : rows));
           setNow(Date.now());
         }
       }
